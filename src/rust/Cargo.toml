@@ -13,12 +13,14 @@ crate-type = ["staticlib"]
 
 [dependencies]
 extendr-api = "0.9"
-ergmkit = { path = "../../..", features = ["serde"] }
+ergmkit = { path = "ergmkit", features = ["serde"] }
 serde_json = "1"
 
 [profile.release]
 codegen-units = 1
 lto = "fat"
 
-# its own workspace (built by R CMD INSTALL), not part of ergmkit's
+# its own workspace (built by R CMD INSTALL); the crate (a git subtree) is a
+# dependency, not a member, so it keeps its own lints and profiles
 [workspace]
+exclude = ["ergmkit"]

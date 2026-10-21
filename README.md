@@ -1,6 +1,6 @@
 # ergmkit (R)
 
-R package for the Rust crate [ergmkit](../README.md), its statnet side: tergm's STERGM time step and exact
+R package for the Rust crate [ergmkit](https://github.com/AdrienLeGuillou/ergmkit), its statnet side: tergm's STERGM time step and exact
 draws from dyad-independent ERGMs, from ergm formulas and fits, with the engine's speed.
 
 - **Formulas and fits become model specs** (`ergm_spec()`, `from_ergm()`). A spec is the
@@ -11,12 +11,35 @@ draws from dyad-independent ERGMs, from ergm formulas and fits, with the engine'
 - **Simulation on edgelists** (`simulate_stergm()`, `simulate_exact()`, `change_stats()`). Nothing is kept
   between calls; the engine's random numbers are seeded from R's, so `set.seed()` makes runs reproducible.
 
-```sh
-R CMD INSTALL r        # from the ergmkit repository: needs cargo (rustc >= 1.85)
+## Install
+
+Needs cargo (rustc >= 1.85); cargo fetches the crates.io dependencies (extendr, serde) at the first build.
+
+```r
+remotes::install_github("AdrienLeGuillou/ergmkit-R")
 ```
 
-Install from the directory, not from a tarball: the package's Rust crate reaches the engine by a relative
-path (`../../..`). `CARGO_BUILD_JOBS` sets cargo's jobs (1 by default).
+or, from a clone, `R CMD INSTALL .` (or `R CMD build .` then install the tarball). `CARGO_BUILD_JOBS` sets
+cargo's jobs (1 by default).
+
+## Layout
+
+| | |
+|---|---|
+| `R/` | formulas to specs (`spec.R`), simulation (`simulate.R`) |
+| `src/rust/` | the package's Rust crate (extendr): JSON specs to the engine, edgelists in and out |
+| `src/rust/ergmkit/` | the ergmkit crate, a git subtree of github.com/AdrienLeGuillou/ergmkit (squashed), so a tarball is self-contained |
+| `tests/testthat/` | against ergm: names and change statistics of every term; draws, steps, inputs |
+
+The crate is updated from, and its changes go back to, its own repository:
+
+```sh
+git subtree pull --prefix=src/rust/ergmkit ergmkit main --squash
+git subtree push --prefix=src/rust/ergmkit ergmkit main     # changes to the crate made here
+```
+
+(remote `ergmkit` = `git@github.com:AdrienLeGuillou/ergmkit.git`). Commit changes to the crate separately from
+the package's.
 
 ## Example
 
@@ -41,8 +64,8 @@ nrow(el)
 
 The package stops at statnet and the engine: specs from formulas and fits, and simulations that take and
 return edgelists. A simulator that steps networks as part of a larger model calls these functions with its own
-state; for EpiModel, that layer lives outside this package (epimodel-libergm's `R/epimodel/ergmkit.R`, meant
-to move into EpiModel). For a caller that maps a fit's coefficients at every step (they change, their names
+state. For EpiModel, that layer lives outside this package, in epimodel-libergm's `R/epimodel/ergmkit.R`, which
+is meant to move into EpiModel. For a caller that maps a fit's coefficients at every step (they change, their names
 do not), `spec_coef_index()` gives the positions once.
 
 ## What is supported

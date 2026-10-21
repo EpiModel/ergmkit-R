@@ -1,7 +1,8 @@
-# Builds the Rust crate in rust/ (which depends on the ergmkit crate, ../../..,
-# through a relative path: install from this directory, not from a tarball)
-# and links its static library. cargo is incremental, so it runs on every
-# install. CARGO_BUILD_JOBS: 1 by default, for small machines.
+# Builds the Rust crate in rust/ (which depends on the ergmkit crate, a git
+# subtree in rust/ergmkit, so a tarball is self-contained) and links its
+# static library. cargo fetches the crates.io dependencies (extendr, serde)
+# and is incremental, so it runs on every install. CARGO_BUILD_JOBS: 1 by
+# default, for small machines.
 TARGET_DIR = $(CURDIR)/rust/target
 LIBDIR = $(TARGET_DIR)/release
 STATLIB = $(LIBDIR)/libergmkit_r.a

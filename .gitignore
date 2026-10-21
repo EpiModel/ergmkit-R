@@ -1,0 +1,5 @@
+/src/rust/target/
+/src/*.o
+/src/*.so
+*.tar.gz
+*.Rcheck/

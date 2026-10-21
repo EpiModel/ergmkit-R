@@ -1,2 +1,6 @@
 ^src/rust/target$
+^src/rust/ergmkit/target$
+^src/rust/ergmkit/tests$
+^src/rust/ergmkit/examples$
 ^README\.md$
+^\.gitignore$
