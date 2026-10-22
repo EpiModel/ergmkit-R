@@ -13,6 +13,14 @@ tergm's time step (\code{\link[=simulate_stergm]{simulate_stergm()}}) and exact 
 dyad-independent models (\code{\link[=simulate_exact]{simulate_exact()}}), on edgelists, so that any
 simulator (an EpiModel network step, for one) can call them.
 }
+\seealso{
+Useful links:
+\itemize{
+  \item \url{https://github.com/AdrienLeGuillou/ergmkit-R}
+  \item Report bugs at \url{https://github.com/AdrienLeGuillou/ergmkit-R/issues}
+}
+
+}
 \author{
 \strong{Maintainer}: Adrien Le Guillou \email{git@aleguillou.org}
 

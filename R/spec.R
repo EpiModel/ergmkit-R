@@ -98,6 +98,11 @@ print.ergmkit_spec <- function(x, ...) {
 #' @param json JSON text, or a path to a JSON file.
 #' @return `spec_json()`: the JSON text (invisibly when written to `file`).
 #'   `read_spec()`: an `ergmkit_spec`.
+#' @examples
+#' # an example spec, with every term and a blocks() constraint (see the README)
+#' spec <- read_spec(system.file("extdata", "spec-example.json", package = "ergmkit"))
+#' spec
+#' cat(spec_json(spec))
 #' @export
 spec_json <- function(spec, file = NULL) {
   text <- jsonlite::prettify(spec$json, indent = 2)

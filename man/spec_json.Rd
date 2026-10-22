@@ -24,3 +24,9 @@ read_spec(json)
 The JSON is the Rust crate's format (\code{ergmkit::ModelSpec}), the same for
 every binding: a spec written from R can be read in another language.
 }
+\examples{
+# an example spec, with every term and a blocks() constraint (see the README)
+spec <- read_spec(system.file("extdata", "spec-example.json", package = "ergmkit"))
+spec
+cat(spec_json(spec))
+}
