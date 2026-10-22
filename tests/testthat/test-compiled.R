@@ -43,6 +43,53 @@ test_that("compiled steps are the stateless steps", {
   expect_gt(nrow(el), 20)
 })
 
+## The same through compiled_sync(): ids, raw attributes (strings, integers,
+## numbers) and the network, departures anywhere and arrivals last.
+test_that("synced compiled steps are the stateless steps", {
+  set.seed(2)
+  n <- 300
+  attrs <- list(race = sample(c("B", "H", "W"), n, TRUE), deg = sample(0:3, n, TRUE), age = runif(n, 18, 65))
+  form <- ergm_spec(~ edges + nodematch("race") + nodefactor("deg") + absdiff("age") + concurrent, attrs)
+  pers <- ergm_spec(~ edges + nodematch("deg"), attrs)
+  coef_form <- c(-6.5, 0.6, 0, 0.1, 0.2, 0.3, -0.03, -0.5)
+  coef_pers <- c(3, 0.4)
+  ids <- 1:n
+  last <- n
+  el <- simulate_exact(n, ergm_spec(~edges, attrs), -5, attrs, seed = 2)
+  model <- compile_stergm(el, n, form, pers, coef_form, coef_pers, attrs, ids = ids)
+  for (t in 1:10) {
+    if (t %% 2 == 0) {
+      gone <- sort(sample(n, 4))
+      keep <- !(el[, 1] %in% gone | el[, 2] %in% gone)
+      shift <- function(v) v - findInterval(v, gone)
+      el <- cbind(shift(el[keep, 1]), shift(el[keep, 2]))
+      new <- list(race = sample(c("B", "H", "W"), 3, TRUE), deg = sample(0:3, 3, TRUE), age = runif(3, 18, 65))
+      attrs <- Map(function(x, y) c(x[-gone], y), attrs, new[names(attrs)])
+      ids <- c(ids[-gone], last + 1:3)
+      last <- last + 3
+      n <- n - 4 + 3
+    }
+    changed <- sample(n, 15)
+    attrs$deg[changed] <- sample(0:3, 15, TRUE)
+    if (t == 5) attrs$age <- attrs$age + 0.1
+    compiled_sync(model, if (t %% 3 == 0) as.numeric(ids) else ids, attrs, el)
+    compiled_set_coefs(model, coef_form, coef_pers)
+    a <- simulate_stergm(el, n, form, pers, coef_form, coef_pers, attrs, seed = 200 + t)
+    b <- compiled_step(model, seed = 200 + t)
+    expect_identical(b, a, label = paste("step", t))
+    el <- a
+  }
+  # any order is right: the nodes reversed, the network with them
+  rev_el <- cbind(n + 1L - el[, 2], n + 1L - el[, 1])
+  rev_attrs <- lapply(attrs, rev)
+  compiled_sync(model, rev(ids), rev_attrs, rev_el)
+  expect_identical(compiled_step(model, seed = 9),
+                   simulate_stergm(rev_el, n, form, pers, coef_form, coef_pers, rev_attrs, seed = 9))
+  expect_error(compiled_sync(model, ids, list(race = attrs$race), el), "no attribute `age`|no attribute `deg`")
+  attrs$race[3] <- "Q"
+  expect_error(compiled_sync(model, ids, attrs, el), "node 3 has a value outside its levels")
+})
+
 test_that("compiled models refuse what they fix", {
   attrs <- list(race = rep(c("B", "W"), 25))
   form <- ergm_spec(~ edges + nodematch("race"), attrs)

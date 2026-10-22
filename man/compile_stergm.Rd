@@ -12,7 +12,8 @@ compile_stergm(
   coef_form,
   coef_pers = NULL,
   attrs,
-  control = stergm_control()
+  control = stergm_control(),
+  ids = seq_len(n)
 )
 }
 \arguments{
@@ -30,6 +31,8 @@ compile_stergm(
 \item{attrs}{The nodes' attributes, a named list with those of both specs.}
 
 \item{control}{\code{\link[=stergm_control]{stergm_control()}}.}
+
+\item{ids}{The nodes' ids, for \code{\link[=compiled_sync]{compiled_sync()}}: numbers, one per node.}
 }
 \value{
 An \code{ergmkit_compiled}: an external pointer to the compiled model

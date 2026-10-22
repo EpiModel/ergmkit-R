@@ -13,7 +13,8 @@ use ergmkit::{
     StergmModel, TergmControl, TergmStop,
 };
 use extendr_api::prelude::*;
-use extendr_api::{Error, Result};
+use extendr_api::{Attributes as _, Error, Result};
+use std::collections::HashMap;
 
 fn engine_error(e: impl std::fmt::Display) -> Error {
     Error::Other(e.to_string())
@@ -268,12 +269,125 @@ fn rs_change_stats(
 }
 
 /// A compiled STERGM kept from step to step, with the specs its attributes
-/// are coded by.
+/// are coded by and, once tracked (`rs_compiled_track`), its nodes' ids and
+/// each categorical attribute's levels as R values, for `rs_compiled_sync`.
 #[derive(Debug)]
 struct Compiled {
     model: CompiledStergm,
     form: ModelSpec,
     pers: Option<ModelSpec>,
+    ids: Vec<f64>,
+    levels: HashMap<String, Levels>,
+}
+
+/// The levels of a categorical attribute as R values, to code raw values as
+/// R's `match()` would.
+#[derive(Debug)]
+enum Levels {
+    /// Integer levels in `min..min + table.len()`: the code of `v` is
+    /// `table[v - min]` (`u32::MAX` for no level).
+    Dense { min: i64, table: Vec<u32> },
+    /// Other numeric levels, by value.
+    Numbers(HashMap<u64, u32>),
+    /// String levels.
+    Strings(HashMap<String, u32>),
+}
+
+/// A number as a key: its bits, with -0 as 0.
+fn number_key(v: f64) -> u64 {
+    if v == 0.0 { 0 } else { v.to_bits() }
+}
+
+/// The numbers of an integer or double R vector.
+fn numbers(x: &Robj) -> Option<Vec<f64>> {
+    x.as_real_vector().or_else(|| x.as_integer_slice().map(|v| v.iter().map(|&c| f64::from(c)).collect()))
+}
+
+impl Levels {
+    /// The levels of a vector of R values (numbers or strings), in code order.
+    fn new(name: &str, values: &Robj) -> Result<Levels> {
+        if let Some(s) = values.as_str_iter() {
+            return Ok(Levels::Strings(s.enumerate().map(|(k, v)| (v.to_owned(), k as u32)).collect()));
+        }
+        let v = numbers(values)
+            .ok_or_else(|| Error::Other(format!("attribute `{name}`: levels neither numbers nor strings")))?;
+        let integral = v.iter().all(|x| x.is_finite() && x.fract() == 0.0);
+        let (min, max) = v.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &x| (a.min(x), b.max(x)));
+        if integral && !v.is_empty() && max - min < 65536.0 {
+            let mut table = vec![u32::MAX; (max - min) as usize + 1];
+            for (k, &x) in v.iter().enumerate() {
+                table[(x - min) as usize] = k as u32;
+            }
+            return Ok(Levels::Dense { min: min as i64, table });
+        }
+        Ok(Levels::Numbers(v.iter().enumerate().map(|(k, &x)| (number_key(x), k as u32)).collect()))
+    }
+
+    /// The code of a number, if it is a level.
+    fn number(&self, v: f64) -> Option<u32> {
+        match self {
+            Levels::Dense { min, table } if v.fract() == 0.0 => {
+                let k = (v as i64).checked_sub(*min)?;
+                usize::try_from(k).ok().and_then(|k| table.get(k)).copied().filter(|&c| c != u32::MAX)
+            }
+            Levels::Numbers(m) => m.get(&number_key(v)).copied(),
+            // as R's match(), a number against strings is its text
+            Levels::Strings(m) if v.fract() == 0.0 => m.get(&format!("{}", v as i64)).copied(),
+            _ => None,
+        }
+    }
+
+    /// The code of a string, if it is a level.
+    fn string(&self, s: &str) -> Option<u32> {
+        match self {
+            Levels::Strings(m) => m.get(s).copied(),
+            _ => s.parse::<f64>().ok().and_then(|v| self.number(v)),
+        }
+    }
+
+    /// The codes of an R vector of values (numbers, strings or a factor).
+    fn encode(&self, name: &str, x: &Robj) -> Result<Vec<u32>> {
+        let outside = |node: usize| {
+            Error::Other(format!("attribute `{name}`: node {} has a value outside its levels", node + 1))
+        };
+        if x.inherits("factor") {
+            let labels: Vec<Option<u32>> = x
+                .get_attrib("levels")
+                .and_then(|l| l.as_str_iter().map(|s| s.map(|s| self.string(s)).collect()))
+                .ok_or_else(|| Error::Other(format!("attribute `{name}`: a factor without levels")))?;
+            let codes = x.as_integer_slice().unwrap_or(&[]);
+            return codes
+                .iter()
+                .enumerate()
+                .map(|(node, &f)| {
+                    usize::try_from(f - 1)
+                        .ok()
+                        .and_then(|f| labels.get(f).copied().flatten())
+                        .ok_or_else(|| outside(node))
+                })
+                .collect();
+        }
+        if let Some(v) = x.as_integer_slice() {
+            return v
+                .iter()
+                .enumerate()
+                .map(|(node, &c)| {
+                    if c == i32::MIN { None } else { self.number(f64::from(c)) }.ok_or_else(|| outside(node))
+                })
+                .collect();
+        }
+        if let Some(v) = x.as_real_slice() {
+            return v
+                .iter()
+                .enumerate()
+                .map(|(node, &c)| self.number(c).ok_or_else(|| outside(node)))
+                .collect();
+        }
+        if let Some(s) = x.as_str_iter() {
+            return s.enumerate().map(|(node, v)| self.string(v).ok_or_else(|| outside(node))).collect();
+        }
+        Err(Error::Other(format!("attribute `{name}`: neither numbers, strings nor a factor")))
+    }
 }
 
 /// The models and the shared attribute table of a STERGM's specs.
@@ -339,7 +453,123 @@ fn rs_compile(
         edges(n_nodes, tails, heads)?,
     )
     .map_err(engine_error)?;
-    Ok(ExternalPtr::new(Compiled { model, form, pers }))
+    Ok(ExternalPtr::new(Compiled { model, form, pers, ids: Vec::new(), levels: HashMap::new() }))
+}
+
+/// Tracks a compiled STERGM's nodes for `rs_compiled_sync`: their ids (numbers,
+/// one per node) and each categorical attribute's levels as R values (a named
+/// list, in code order).
+#[extendr]
+fn rs_compiled_track(mut c: ExternalPtr<Compiled>, ids: Robj, levels: List) -> Result<()> {
+    quiet();
+    let ids = numbers(&ids).ok_or_else(|| Error::Other("ids: not a numeric vector".into()))?;
+    if ids.len() != c.model.attributes().n_nodes() {
+        return Err(Error::Other(format!("{} ids for {} nodes", ids.len(), c.model.attributes().n_nodes())));
+    }
+    let given: HashMap<&str, Robj> = levels.iter().collect();
+    let mut out = HashMap::new();
+    for name in c.model.attributes().categorical_names() {
+        let v = given.get(name).ok_or_else(|| Error::Other(format!("no levels for attribute `{name}`")))?;
+        let n_levels = c.model.attributes().get(name).map_err(engine_error)?.levels;
+        if v.len() != n_levels as usize {
+            return Err(Error::Other(format!(
+                "attribute `{name}`: {} levels where the model has {n_levels}",
+                v.len()
+            )));
+        }
+        out.insert(name.to_owned(), Levels::new(name, v)?);
+    }
+    c.ids = ids;
+    c.levels = out;
+    Ok(())
+}
+
+/// The population and network of a tracked compiled STERGM now: the nodes' ids
+/// (the kept ones matched in order to the last ones: the others departed, the
+/// new ones after the last match arrived), every attribute's raw values (a
+/// named list), and the network of an edgelist on these nodes. One rebuild,
+/// then the kept nodes whose codes or values changed.
+#[extendr]
+fn rs_compiled_sync(
+    mut c: ExternalPtr<Compiled>,
+    ids: Robj,
+    attrs: List,
+    tails: &[i32],
+    heads: &[i32],
+) -> Result<()> {
+    quiet();
+    let c = &mut *c;
+    let new = numbers(&ids).ok_or_else(|| Error::Other("ids: not a numeric vector".into()))?;
+    let (cat, num): (Vec<String>, Vec<String>) = {
+        let table = c.model.attributes();
+        (
+            table.categorical_names().into_iter().map(str::to_owned).collect(),
+            table.numeric_names().into_iter().map(str::to_owned).collect(),
+        )
+    };
+    if c.levels.len() != cat.len() {
+        return Err(Error::Other("the model's nodes are not tracked (rs_compiled_track)".into()));
+    }
+    // departures and arrivals: each id matched to the next equal old one
+    let (mut deleted, mut j, mut n_kept) = (Vec::new(), 0, new.len());
+    for (i, &id) in new.iter().enumerate() {
+        while j < c.ids.len() && c.ids[j] != id {
+            deleted.push(j as u32);
+            j += 1;
+        }
+        if j == c.ids.len() {
+            n_kept = i;
+            break;
+        }
+        j += 1;
+    }
+    deleted.extend(j as u32..c.ids.len() as u32);
+    let given: HashMap<&str, Robj> = attrs.iter().collect();
+    let column = |name: &str| -> Result<&Robj> {
+        let x = given.get(name).ok_or_else(|| Error::Other(format!("no attribute `{name}`")))?;
+        if x.len() != new.len() {
+            return Err(Error::Other(format!(
+                "attribute `{name}`: {} values for {} ids",
+                x.len(),
+                new.len()
+            )));
+        }
+        Ok(x)
+    };
+    let codes =
+        cat.iter().map(|name| c.levels[name].encode(name, column(name)?)).collect::<Result<Vec<_>>>()?;
+    let values = num
+        .iter()
+        .map(|name| {
+            numbers(column(name)?)
+                .ok_or_else(|| Error::Other(format!("attribute `{name}`: not a numeric vector")))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let added = codes
+        .iter()
+        .map(|v| AttrColumn::Codes(v[n_kept..].to_vec()))
+        .chain(values.iter().map(|v| AttrColumn::Values(v[n_kept..].to_vec())))
+        .collect();
+    let edges = edges(new.len() as i32, tails, heads)?;
+    c.model.rebuild(&deleted, new.len() - n_kept, added, edges).map_err(engine_error)?;
+    for (name, v) in cat.iter().zip(&codes) {
+        let (nodes, changed): (Vec<u32>, Vec<u32>) = {
+            let table = c.model.attributes();
+            let old = table.codes(table.get(name).map_err(engine_error)?.id);
+            (0..n_kept).filter(|&k| old[k] != v[k]).map(|k| (k as u32, v[k])).unzip()
+        };
+        if !nodes.is_empty() {
+            c.model.update_codes(name, &nodes, &changed).map_err(engine_error)?;
+        }
+    }
+    for (name, v) in num.iter().zip(values) {
+        let table = c.model.attributes();
+        if table.values(table.get_numeric(name).map_err(engine_error)?.id) != v.as_slice() {
+            c.model.set_values(name, v).map_err(engine_error)?;
+        }
+    }
+    c.ids = new;
+    Ok(())
 }
 
 /// New coefficients for a compiled STERGM.
@@ -465,4 +695,6 @@ extendr_module! {
     fn rs_compiled_rebuild;
     fn rs_compiled_step;
     fn rs_compiled_info;
+    fn rs_compiled_track;
+    fn rs_compiled_sync;
 }
