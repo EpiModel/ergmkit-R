@@ -173,6 +173,45 @@ impl Attributes {
         &self.numeric[id.0].name
     }
 
+    /// The names of the categorical columns, in the table's order.
+    pub fn categorical_names(&self) -> Vec<&str> {
+        self.columns.iter().map(|c| c.name.as_str()).collect()
+    }
+
+    /// The names of the numeric columns, in the table's order.
+    pub fn numeric_names(&self) -> Vec<&str> {
+        self.numeric.iter().map(|c| c.name.as_str()).collect()
+    }
+
+    /// Sets the codes of some nodes of a categorical column.
+    ///
+    /// # Errors
+    ///
+    /// If `nodes` and `codes` differ in length, a node is outside the table or
+    /// a code is out of range (then nothing changes).
+    pub fn set_codes_at(&mut self, attr: Categorical, nodes: &[u32], codes: &[u32]) -> Result<(), Error> {
+        let column = &self.columns[attr.id.0];
+        if nodes.len() != codes.len() {
+            return Err(Error::AttributeLength {
+                name: column.name.clone(),
+                expected: nodes.len(),
+                found: codes.len(),
+            });
+        }
+        if let Some(&v) = nodes.iter().find(|&&v| v as usize >= self.n_nodes) {
+            return Err(Error::InvalidNode(v));
+        }
+        if let Some((k, &code)) = codes.iter().enumerate().find(|&(_, &c)| c >= column.levels) {
+            let (name, levels) = (column.name.clone(), column.levels);
+            return Err(Error::CodeOutOfRange { name, node: nodes[k] as usize, code, levels });
+        }
+        let column = &mut self.columns[attr.id.0];
+        for (&v, &c) in nodes.iter().zip(codes) {
+            column.codes[v as usize] = c;
+        }
+        Ok(())
+    }
+
     /// The name of a column.
     pub fn name(&self, id: AttrId) -> &str {
         &self.columns[id.0].name
@@ -192,6 +231,78 @@ impl Attributes {
     #[inline]
     pub fn code(&self, id: AttrId, node: u32) -> u32 {
         self.columns[id.0].codes[node as usize]
+    }
+
+    /// Appends nodes: for each categorical column, in order, the new nodes'
+    /// codes; for each numeric column, their values.
+    ///
+    /// # Errors
+    ///
+    /// If the columns differ in number from the table's, or in length from each
+    /// other, or a code or value is out of range (then nothing changes).
+    pub fn push_nodes(&mut self, codes: &[Vec<u32>], values: &[Vec<f64>]) -> Result<(), Error> {
+        let n_new = codes.first().map(Vec::len).or_else(|| values.first().map(Vec::len)).unwrap_or(0);
+        if codes.len() != self.columns.len() || values.len() != self.numeric.len() {
+            return Err(Error::AttributeLength {
+                name: "(new nodes)".to_owned(),
+                expected: self.columns.len() + self.numeric.len(),
+                found: codes.len() + values.len(),
+            });
+        }
+        for (column, new) in self.columns.iter().zip(codes) {
+            if new.len() != n_new {
+                return Err(Error::AttributeLength {
+                    name: column.name.clone(),
+                    expected: n_new,
+                    found: new.len(),
+                });
+            }
+            if let Some((k, &code)) = new.iter().enumerate().find(|&(_, &c)| c >= column.levels) {
+                let (name, levels) = (column.name.clone(), column.levels);
+                return Err(Error::CodeOutOfRange { name, node: self.n_nodes + k, code, levels });
+            }
+        }
+        for (column, new) in self.numeric.iter().zip(values) {
+            if new.len() != n_new {
+                return Err(Error::AttributeLength {
+                    name: column.name.clone(),
+                    expected: n_new,
+                    found: new.len(),
+                });
+            }
+            if let Some(k) = new.iter().position(|v| !v.is_finite()) {
+                return Err(Error::NonFiniteValue { name: column.name.clone(), node: self.n_nodes + k });
+            }
+        }
+        for (column, new) in self.columns.iter_mut().zip(codes) {
+            column.codes.extend_from_slice(new);
+        }
+        for (column, new) in self.numeric.iter_mut().zip(values) {
+            column.values.extend_from_slice(new);
+        }
+        self.n_nodes += n_new;
+        Ok(())
+    }
+
+    /// A table with this one's columns (names, levels) for `n_nodes` nodes, the
+    /// codes from `code(column, node)` and the numeric values 0.
+    pub(crate) fn with_nodes(&self, n_nodes: usize, code: impl Fn(AttrId, usize) -> u32) -> Self {
+        let columns = self
+            .columns
+            .iter()
+            .enumerate()
+            .map(|(i, c)| Column {
+                name: c.name.clone(),
+                levels: c.levels,
+                codes: (0..n_nodes).map(|v| code(AttrId(i), v)).collect(),
+            })
+            .collect();
+        let numeric = self
+            .numeric
+            .iter()
+            .map(|c| NumColumn { name: c.name.clone(), values: vec![0.0; n_nodes] })
+            .collect();
+        Self { n_nodes, columns, numeric }
     }
 
     /// A table with the same columns, for the nodes `nodes` of this one
