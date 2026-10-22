@@ -9,8 +9,8 @@
 
 use ergmkit::term::Context;
 use ergmkit::{
-    AttrColumn, Attributes, Coefs, DiscordTnt, Dyad, DynNet, Model, ModelSpec, Network, Rng, StergmModel,
-    TergmControl, TergmStop,
+    AttrColumn, Attributes, Coefs, CompiledStergm, DiscordTnt, Dyad, DynNet, Model, ModelSpec, Network, Rng,
+    StergmModel, TergmControl, TergmStop,
 };
 use extendr_api::prelude::*;
 use extendr_api::{Error, Result};
@@ -267,6 +267,192 @@ fn rs_change_stats(
     Ok(out)
 }
 
+/// A compiled STERGM kept from step to step, with the specs its attributes
+/// are coded by.
+#[derive(Debug)]
+struct Compiled {
+    model: CompiledStergm,
+    form: ModelSpec,
+    pers: Option<ModelSpec>,
+}
+
+/// The models and the shared attribute table of a STERGM's specs.
+fn stergm_parts(
+    n_nodes: i32,
+    form: &ModelSpec,
+    form_attrs: &List,
+    pers: Option<&ModelSpec>,
+    pers_attrs: &List,
+) -> Result<(StergmModel, Attributes)> {
+    let mut attrs = form.attributes(n_nodes as usize, columns(form, form_attrs)?).map_err(engine_error)?;
+    if let Some(p) = pers {
+        p.insert_attributes(&mut attrs, columns(p, pers_attrs)?).map_err(engine_error)?;
+    }
+    let model = StergmModel {
+        formation: form.build(&attrs).map_err(engine_error)?,
+        persistence: pers.map(|p| p.build(&attrs)).transpose().map_err(engine_error)?,
+    };
+    Ok((model, attrs))
+}
+
+/// The full coefficients of both specs (the blocks appended).
+fn model_coefs(c: &Compiled, form_coefs: &[f64], pers_coefs: &[f64]) -> Result<(Vec<f64>, Option<Vec<f64>>)> {
+    let form = c.form.model_coefs(form_coefs).map_err(engine_error)?;
+    let pers = c.pers.as_ref().map(|p| p.model_coefs(pers_coefs)).transpose().map_err(engine_error)?;
+    Ok((form, pers))
+}
+
+/// Compiles a STERGM on the network of an edgelist. `pers` "" means no
+/// persistence model. `control`: `c(min_steps, max_steps, pval, add,
+/// discordance_fraction)`.
+#[extendr]
+#[allow(clippy::too_many_arguments)]
+fn rs_compile(
+    n_nodes: i32,
+    tails: &[i32],
+    heads: &[i32],
+    form: &str,
+    form_coefs: &[f64],
+    form_attrs: List,
+    pers: &str,
+    pers_coefs: &[f64],
+    pers_attrs: List,
+    control: &[f64],
+) -> Result<ExternalPtr<Compiled>> {
+    quiet();
+    let &[min, max, pval, add, df] = control else {
+        return Err(Error::Other("control: c(min_steps, max_steps, pval, add, discordance_fraction)".into()));
+    };
+    let form = parse(form)?;
+    let pers = if pers.is_empty() { None } else { Some(parse(pers)?) };
+    let (model, attrs) = stergm_parts(n_nodes, &form, &form_attrs, pers.as_ref(), &pers_attrs)?;
+    let form_full = form.model_coefs(form_coefs).map_err(engine_error)?;
+    let pers_full = pers.as_ref().map(|p| p.model_coefs(pers_coefs)).transpose().map_err(engine_error)?;
+    let control = TergmControl { min_steps: min as u32, max_steps: max as u32, pval, add };
+    let model = CompiledStergm::new(
+        model,
+        attrs,
+        &form_full,
+        pers_full.as_deref(),
+        control,
+        df,
+        edges(n_nodes, tails, heads)?,
+    )
+    .map_err(engine_error)?;
+    Ok(ExternalPtr::new(Compiled { model, form, pers }))
+}
+
+/// New coefficients for a compiled STERGM.
+#[extendr]
+fn rs_compiled_set_coefs(mut c: ExternalPtr<Compiled>, form_coefs: &[f64], pers_coefs: &[f64]) -> Result<()> {
+    quiet();
+    let (form, pers) = model_coefs(&c, form_coefs, pers_coefs)?;
+    c.model.set_coefs(&form, pers.as_deref()).map_err(engine_error)
+}
+
+/// New codes (0-based) of a categorical attribute for some nodes (1-based).
+#[extendr]
+fn rs_compiled_set_codes(
+    mut c: ExternalPtr<Compiled>,
+    name: &str,
+    nodes: &[i32],
+    codes: &[i32],
+) -> Result<()> {
+    quiet();
+    let nodes: Vec<u32> = nodes.iter().map(|&v| (v - 1) as u32).collect();
+    let codes = codes
+        .iter()
+        .map(|&x| {
+            u32::try_from(x)
+                .map_err(|_| Error::Other(format!("attribute `{name}`: a value outside its levels")))
+        })
+        .collect::<Result<Vec<u32>>>()?;
+    c.model.update_codes(name, &nodes, &codes).map_err(engine_error)
+}
+
+/// New values of a numeric attribute, for every node.
+#[extendr]
+fn rs_compiled_set_values(mut c: ExternalPtr<Compiled>, name: &str, values: &[f64]) -> Result<()> {
+    quiet();
+    c.model.set_values(name, values.to_vec()).map_err(engine_error)
+}
+
+/// Departures (1-based ids), arrivals (a named list of their coded
+/// attributes: every attribute of the specs) and the network of an edgelist
+/// on the new population, in one rebuild.
+#[extendr]
+fn rs_compiled_rebuild(
+    mut c: ExternalPtr<Compiled>,
+    deleted: &[i32],
+    added: List,
+    tails: &[i32],
+    heads: &[i32],
+) -> Result<()> {
+    quiet();
+    let deleted: Vec<u32> = deleted.iter().map(|&v| (v - 1) as u32).collect();
+    let mut by_name: std::collections::HashMap<String, Robj> =
+        added.iter().map(|(name, value)| (name.to_owned(), value)).collect();
+    let attrs = c.model.attributes();
+    let (cat, num): (Vec<String>, Vec<String>) = (
+        attrs.categorical_names().into_iter().map(str::to_owned).collect(),
+        attrs.numeric_names().into_iter().map(str::to_owned).collect(),
+    );
+    let mut columns = Vec::new();
+    for name in &cat {
+        let v =
+            by_name.remove(name).ok_or_else(|| Error::Other(format!("arrivals: no attribute `{name}`")))?;
+        let codes = v
+            .as_integer_slice()
+            .ok_or_else(|| Error::Other(format!("arrivals: attribute `{name}`: not integer codes")))?
+            .iter()
+            .map(|&x| {
+                u32::try_from(x).map_err(|_| {
+                    Error::Other(format!("arrivals: attribute `{name}`: a value outside its levels"))
+                })
+            })
+            .collect::<Result<Vec<u32>>>()?;
+        columns.push(AttrColumn::Codes(codes));
+    }
+    for name in &num {
+        let v =
+            by_name.remove(name).ok_or_else(|| Error::Other(format!("arrivals: no attribute `{name}`")))?;
+        let x = v
+            .as_real_vector()
+            .ok_or_else(|| Error::Other(format!("arrivals: attribute `{name}`: not a numeric vector")))?;
+        columns.push(AttrColumn::Values(x));
+    }
+    let n_new = c.model.attributes().n_nodes() as i32 - deleted.len() as i32
+        + columns.first().map_or(0, |col| match col {
+            AttrColumn::Codes(v) => v.len() as i32,
+            AttrColumn::Values(v) => v.len() as i32,
+        });
+    let edges = edges(n_new, tails, heads)?;
+    c.model.rebuild(&deleted, columns, edges).map_err(engine_error)
+}
+
+/// `n_steps` time steps of a compiled STERGM; `list(tails, heads, n_mh)`.
+#[extendr]
+fn rs_compiled_step(mut c: ExternalPtr<Compiled>, n_steps: i32, seed: &[f64]) -> Result<List> {
+    quiet();
+    let mut rng = rng(seed)?;
+    let n_mh: Vec<i32> = (0..n_steps).map(|_| c.model.step(&mut rng) as i32).collect();
+    let (tails, heads) = edgelist(c.model.network());
+    Ok(list!(tails = tails, heads = heads, n_mh = n_mh))
+}
+
+/// The number of nodes and edges of a compiled STERGM, and its tables' numbers
+/// of node types.
+#[extendr]
+fn rs_compiled_info(c: ExternalPtr<Compiled>) -> List {
+    let (f, p) = c.model.n_types();
+    list!(
+        n_nodes = c.model.attributes().n_nodes() as i32,
+        n_edges = c.model.network().n_edges() as i32,
+        types_formation = f as i32,
+        types_persistence = p as i32
+    )
+}
+
 extendr_module! {
     mod ergmkit;
     fn rs_spec_names;
@@ -274,4 +460,11 @@ extendr_module! {
     fn rs_stergm;
     fn rs_draw;
     fn rs_change_stats;
+    fn rs_compile;
+    fn rs_compiled_set_coefs;
+    fn rs_compiled_set_codes;
+    fn rs_compiled_set_values;
+    fn rs_compiled_rebuild;
+    fn rs_compiled_step;
+    fn rs_compiled_info;
 }
