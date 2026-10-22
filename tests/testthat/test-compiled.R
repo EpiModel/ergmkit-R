@@ -22,9 +22,9 @@ test_that("compiled steps are the stateless steps", {
       new <- list(race = sample(c("B", "H", "W"), 6, TRUE), deg = sample(0:3, 6, TRUE), age = runif(6, 18, 65))
       attrs <- Map(function(x, y) c(x[-deleted], y), attrs, new[names(attrs)])
       n <- n - 5 + 6
-      compiled_rebuild(model, deleted, new, el)
+      compiled_rebuild(model, deleted, new, el, n)
     } else {
-      compiled_rebuild(model, integer(), lapply(attrs, `[`, 0), el)
+      compiled_rebuild(model, integer(), lapply(attrs, `[`, 0), el, n)
     }
     changed <- sample(n, 20)
     attrs$deg[changed] <- sample(0:3, 20, TRUE)

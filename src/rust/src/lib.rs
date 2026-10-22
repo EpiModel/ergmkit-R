@@ -378,13 +378,14 @@ fn rs_compiled_set_values(mut c: ExternalPtr<Compiled>, name: &str, values: &[f6
 }
 
 /// Departures (1-based ids), arrivals (a named list of their coded
-/// attributes: every attribute of the specs) and the network of an edgelist
-/// on the new population, in one rebuild.
+/// attributes: every attribute of the specs), the new population's size and
+/// the network of an edgelist on it, in one rebuild.
 #[extendr]
 fn rs_compiled_rebuild(
     mut c: ExternalPtr<Compiled>,
     deleted: &[i32],
     added: List,
+    n_nodes: i32,
     tails: &[i32],
     heads: &[i32],
 ) -> Result<()> {
@@ -421,13 +422,10 @@ fn rs_compiled_rebuild(
             .ok_or_else(|| Error::Other(format!("arrivals: attribute `{name}`: not a numeric vector")))?;
         columns.push(AttrColumn::Values(x));
     }
-    let n_new = c.model.attributes().n_nodes() as i32 - deleted.len() as i32
-        + columns.first().map_or(0, |col| match col {
-            AttrColumn::Codes(v) => v.len() as i32,
-            AttrColumn::Values(v) => v.len() as i32,
-        });
-    let edges = edges(n_new, tails, heads)?;
-    c.model.rebuild(&deleted, columns, edges).map_err(engine_error)
+    let n_added = usize::try_from(n_nodes - (c.model.attributes().n_nodes() as i32 - deleted.len() as i32))
+        .map_err(|_| Error::Other(format!("{n_nodes} nodes after {} departures", deleted.len())))?;
+    let edges = edges(n_nodes, tails, heads)?;
+    c.model.rebuild(&deleted, n_added, columns, edges).map_err(engine_error)
 }
 
 /// `n_steps` time steps of a compiled STERGM; `list(tails, heads, n_mh)`.

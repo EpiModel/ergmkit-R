@@ -44,6 +44,7 @@ compile_stergm <- function(el, n, formation, persistence = NULL, coef_form, coef
 #'   attribute of the specs.
 #' @param el The network on the new population: a two-column matrix of node
 #'   ids, or `NULL`.
+#' @param n The new population's size.
 #' @return `model`, invisibly (it is updated in place).
 #' @export
 compiled_set_coefs <- function(model, coef_form, coef_pers = NULL) {
@@ -67,7 +68,7 @@ compiled_set_attr <- function(model, name, values, nodes = NULL) {
 
 #' @rdname compiled_set_coefs
 #' @export
-compiled_rebuild <- function(model, deleted, added, el) {
+compiled_rebuild <- function(model, deleted, added, el, n) {
   el <- el %||% matrix(0L, 0, 2)
   names <- unique(unlist(lapply(c(model$formation$spec$attributes, model$persistence$spec$attributes), `[[`, "name")))
   coded <- lapply(stats::setNames(nm = names), function(a) {
@@ -75,7 +76,8 @@ compiled_rebuild <- function(model, deleted, added, el) {
     if (isTRUE(Find(function(x) x$name == a, spec$spec$attributes)$numeric)) as.numeric(added[[a]])
     else code_values(spec, a, added[[a]])
   })
-  .Call(wrap__rs_compiled_rebuild, model$ptr, as.integer(deleted), coded, as.integer(el[, 1]), as.integer(el[, 2]))
+  .Call(wrap__rs_compiled_rebuild, model$ptr, as.integer(deleted), coded, as.integer(n), as.integer(el[, 1]),
+        as.integer(el[, 2]))
   invisible(model)
 }
 

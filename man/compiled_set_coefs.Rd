@@ -10,7 +10,7 @@ compiled_set_coefs(model, coef_form, coef_pers = NULL)
 
 compiled_set_attr(model, name, values, nodes = NULL)
 
-compiled_rebuild(model, deleted, added, el)
+compiled_rebuild(model, deleted, added, el, n)
 }
 \arguments{
 \item{model}{An \code{ergmkit_compiled} (\code{\link[=compile_stergm]{compile_stergm()}}).}
@@ -30,6 +30,8 @@ attribute of the specs.}
 
 \item{el}{The network on the new population: a two-column matrix of node
 ids, or \code{NULL}.}
+
+\item{n}{The new population's size.}
 }
 \value{
 \code{model}, invisibly (it is updated in place).
