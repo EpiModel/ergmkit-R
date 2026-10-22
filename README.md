@@ -27,7 +27,7 @@ cargo's jobs (1 by default).
 | | |
 |---|---|
 | `R/` | formulas to specs (`spec.R`), simulation (`simulate.R`) |
-| `inst/extdata/` | `spec-example.json`, an example model spec |
+| `inst/extdata/` | `spec-example.json`, a copy of the crate's reference example of the model spec |
 | `src/rust/` | the package's Rust crate (extendr): JSON specs to the engine, edgelists in and out |
 | `src/rust/ergmkit/` | the ergmkit crate, a git subtree of github.com/AdrienLeGuillou/ergmkit (squashed), so a tarball is self-contained |
 | `tests/testthat/` | against ergm: names and change statistics of every term; draws, steps, inputs |
@@ -63,9 +63,10 @@ nrow(el)
 
 ## The JSON model spec
 
-A spec is plain JSON, the same in every language, so a model written from R can be read elsewhere and the other
-way round. `inst/extdata/spec-example.json` (installed: `system.file("extdata", "spec-example.json", package =
-"ergmkit")`) is the spec of
+The format is the crate's: see [ergmkit's README](https://github.com/AdrienLeGuillou/ergmkit#the-model-spec-json)
+for its reference (fields, terms, statistics and their names). This package provides specs from ergm formulas
+and fits, and installs a copy of the crate's reference example, `examples/spec-example.json`, as
+`system.file("extdata", "spec-example.json", package = "ergmkit")`. It is the spec of
 
 ```r
 ergm_spec(~ edges + nodematch("age.grp", diff = TRUE) + nodefactor("race") +
@@ -74,51 +75,8 @@ ergm_spec(~ edges + nodematch("age.grp", diff = TRUE) + nodefactor("race") +
           attrs, constraints = ~blocks("role.class", levels2 = c(1, 3)))
 ```
 
-for nodes whose `age.grp` takes the values 1 to 5, `race` B, H and W, and `role.class` I, R and V:
-
-```json
-{
-  "ergmkit": 1,
-  "attributes": [
-    {"name": "age.grp", "levels": ["1", "2", "3", "4", "5"]},
-    {"name": "race", "levels": ["B", "H", "W"]},
-    {"name": "role.class", "levels": ["I", "R", "V"]},
-    {"name": "age", "numeric": true}
-  ],
-  "terms": [
-    {"term": "edges"},
-    {"term": "nodematch", "attr": "age.grp", "diff": true},
-    {"term": "nodefactor", "attr": "race"},
-    {"term": "nodematch", "attr": "race", "levels": ["B", "H"]},
-    {"term": "nodemix", "attr": "role.class"},
-    {"term": "nodecov", "attr": "age"},
-    {"term": "absdiff", "attr": "age", "pow": 0.5},
-    {"term": "concurrent"},
-    {"term": "degrange", "from": 3},
-    {"term": "isolates"}
-  ],
-  "blocks": [
-    {"attr": "role.class", "pairs": [["I", "I"], ["R", "R"]]}
-  ]
-}
-```
-
-| field | what |
-|---|---|
-| `ergmkit` | the format's version, 1 |
-| `attributes` | the attributes the terms read, in the order their values are given: a categorical one with `levels`, the labels of its levels in code order (a node with code k has level `levels[k]`); a numeric one with `"numeric": true` |
-| `terms` | the terms, in the order of the statistics; each takes only its own fields (anything else is an error) |
-| `blocks` | optional: pairs of levels of an attribute whose dyads cannot be edges (structural zeros, not statistics) |
-
-| term | fields | statistics |
-|---|---|---|
-| `edges`, `concurrent`, `isolates` | none | 1 |
-| `nodematch` | `attr`; `diff: true` for one statistic per level, or `levels` (labels) for one over those levels | 1, or one per level |
-| `nodefactor` | `attr` | one per level |
-| `nodemix` | `attr` | one per pair of levels a ≤ b, ordered by b then a |
-| `nodecov` | `attr`, numeric | 1 |
-| `absdiff` | `attr`, numeric; `pow` (1 by default) | 1 |
-| `degrange` | `from` (at least 1; `to` is infinite) | 1 |
+for nodes whose `age.grp` takes the values 1 to 5, `race` B, H and W, and `role.class` I, R and V
+(`tests/testthat/test-example.R` checks both, and that the copy is the crate's file).
 
 Every level is kept, so the example has 21 statistics, named as ergm names them (`spec$names`); a fit's
 coefficients map onto them by name, and the levels it dropped get 0:

@@ -99,7 +99,7 @@ print.ergmkit_spec <- function(x, ...) {
 #' @return `spec_json()`: the JSON text (invisibly when written to `file`).
 #'   `read_spec()`: an `ergmkit_spec`.
 #' @examples
-#' # an example spec, with every term and a blocks() constraint (see the README)
+#' # the crate's reference example: every term, a numeric attribute, blocks()
 #' spec <- read_spec(system.file("extdata", "spec-example.json", package = "ergmkit"))
 #' spec
 #' cat(spec_json(spec))

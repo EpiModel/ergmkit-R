@@ -34,3 +34,10 @@ test_that("the README's simulation from the example spec runs", {
   roles <- matrix(attrs$role.class[el], ncol = 2)
   expect_false(any(roles[, 1] == roles[, 2] & roles[, 1] %in% c("I", "R")))
 })
+
+test_that("the installed example is a copy of the crate's reference example", {
+  crate <- test_path("..", "..", "src", "rust", "ergmkit", "examples", "spec-example.json")
+  skip_if_not(file.exists(crate), "the crate's sources are not here (tests run from a built package)")
+  installed <- system.file("extdata", "spec-example.json", package = "ergmkit")
+  expect_identical(readLines(installed), readLines(crate))
+})
