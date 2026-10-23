@@ -59,11 +59,12 @@ as_stergm_control <- function(ctl, discordance_fraction = NULL) {
 simulate_stergm <- function(el, n, formation, persistence = NULL, coef_form, coef_pers = NULL, attrs,
                             control = stergm_control(), nsteps = 1L, seed = NULL) {
   el <- el %||% matrix(0L, 0, 2)
+  f <- spec_attrs(formation, attrs)
+  p <- spec_attrs(persistence, attrs)
   out <- .Call(wrap__rs_stergm, as.integer(n), as.integer(el[, 1]), as.integer(el[, 2]),
-               formation$json, as.numeric(coef_form), encode_attrs(formation, attrs),
+               formation$json, as.numeric(coef_form), f$values, f$levels,
                if (is.null(persistence)) "" else persistence$json, as.numeric(coef_pers %||% numeric()),
-               if (is.null(persistence)) list() else encode_attrs(persistence, attrs),
-               as.numeric(control), as.integer(nsteps), engine_seed(seed))
+               p$values, p$levels, as.numeric(control), as.integer(nsteps), engine_seed(seed))
   structure(cbind(out$tails, out$heads), n_mh = out$n_mh)
 }
 
@@ -82,8 +83,9 @@ simulate_stergm <- function(el, n, formation, persistence = NULL, coef_form, coe
 #' @return The edges, a sorted two-column matrix.
 #' @export
 simulate_exact <- function(n, spec, coef, attrs, method = c("thinning", "types"), seed = NULL) {
-  out <- .Call(wrap__rs_draw, as.integer(n), spec$json, as.numeric(coef), encode_attrs(spec, attrs),
-               match.arg(method), engine_seed(seed))
+  a <- spec_attrs(spec, attrs)
+  out <- .Call(wrap__rs_draw, as.integer(n), spec$json, as.numeric(coef), a$values, a$levels, match.arg(method),
+               engine_seed(seed))
   cbind(out$tails, out$heads)
 }
 
@@ -100,23 +102,20 @@ simulate_exact <- function(n, spec, coef, attrs, method = c("thinning", "types")
 #' @export
 change_stats <- function(spec, attrs, el, n, dyads) {
   el <- el %||% matrix(0L, 0, 2)
+  a <- spec_attrs(spec, attrs)
   x <- .Call(wrap__rs_change_stats, as.integer(n), as.integer(el[, 1]), as.integer(el[, 2]), spec$json,
-             encode_attrs(spec, attrs), as.integer(dyads[, 1]), as.integer(dyads[, 2]))
+             a$values, a$levels, as.integer(dyads[, 1]), as.integer(dyads[, 2]))
   matrix(x, nrow = nrow(dyads), dimnames = list(NULL, spec$names))
 }
 
-#' The attributes of a spec, in its order: 0-based codes into the levels of a
-#' categorical attribute (NA for a value outside them, an error on the Rust
-#' side), values of a numeric one
+#' The attributes a spec reads, in its order: the raw vectors of `attrs`
+#' (coded on the Rust side, as `match()` would) and each categorical
+#' attribute's levels (`NULL` for a numeric one). Empty lists for no spec.
 #' @noRd
-encode_attrs <- function(spec, attrs) {
-  lapply(spec$spec$attributes, function(a) {
-    x <- attrs[[a$name]]
-    if (isTRUE(a$numeric)) return(as.numeric(x))
-    v <- spec$values[[a$name]]
-    if (is.character(v) && !is.character(x)) x <- as.character(x)
-    match(x, v) - 1L
-  })
+spec_attrs <- function(spec, attrs) {
+  a <- spec$spec$attributes
+  list(values = lapply(a, function(x) attrs[[x$name]]),
+       levels = lapply(a, function(x) if (!isTRUE(x$numeric)) spec$values[[x$name]]))
 }
 
 #' Two numbers from R's generator, or the seed given

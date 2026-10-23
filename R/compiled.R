@@ -1,9 +1,10 @@
-## Compiled STERGMs kept from step to step (experiment). A simulation compiles
-## its model once; between steps it passes the population and network now
+## Compiled STERGMs kept from step to step. A simulation compiles its model
+## once; between steps it passes the population and network now
 ## (compiled_sync(): the model finds what changed) or what changed
-## (coefficients, the codes of the nodes whose attributes changed, departures
-## and arrivals, the network). The chains are those of simulate_stergm() for
-## the same inputs and seeds.
+## (coefficients, the attributes of some nodes, departures and arrivals, the
+## network). Attribute values go to Rust raw, coded there with the levels kept
+## at compilation. The chains are those of simulate_stergm() for the same
+## inputs and seeds.
 
 #' Compile a STERGM, kept from step to step
 #'
@@ -21,12 +22,12 @@
 compile_stergm <- function(el, n, formation, persistence = NULL, coef_form, coef_pers = NULL, attrs,
                            control = stergm_control(), ids = seq_len(n)) {
   el <- el %||% matrix(0L, 0, 2)
+  f <- spec_attrs(formation, attrs)
+  p <- spec_attrs(persistence, attrs)
   ptr <- .Call(wrap__rs_compile, as.integer(n), as.integer(el[, 1]), as.integer(el[, 2]),
-               formation$json, as.numeric(coef_form), encode_attrs(formation, attrs),
+               formation$json, as.numeric(coef_form), f$values, f$levels,
                if (is.null(persistence)) "" else persistence$json, as.numeric(coef_pers %||% numeric()),
-               if (is.null(persistence)) list() else encode_attrs(persistence, attrs), as.numeric(control))
-  levels <- c(formation$values, persistence$values[setdiff(names(persistence$values), names(formation$values))])
-  .Call(wrap__rs_compiled_track, ptr, ids, levels)
+               p$values, p$levels, as.numeric(control), ids)
   structure(list(ptr = ptr, formation = formation, persistence = persistence), class = "ergmkit_compiled")
 }
 
@@ -84,14 +85,7 @@ compiled_set_coefs <- function(model, coef_form, coef_pers = NULL) {
 #' @rdname compiled_set_coefs
 #' @export
 compiled_set_attr <- function(model, name, values, nodes = NULL) {
-  spec <- spec_reading(model, name)
-  a <- Find(function(a) a$name == name, spec$spec$attributes)
-  if (isTRUE(a$numeric)) {
-    .Call(wrap__rs_compiled_set_values, model$ptr, name, as.numeric(values))
-  } else {
-    nodes <- nodes %||% seq_along(values)
-    .Call(wrap__rs_compiled_set_codes, model$ptr, name, as.integer(nodes), code_values(spec, name, values))
-  }
+  .Call(wrap__rs_compiled_set_attr, model$ptr, name, values, if (!is.null(nodes)) as.integer(nodes))
   invisible(model)
 }
 
@@ -99,13 +93,7 @@ compiled_set_attr <- function(model, name, values, nodes = NULL) {
 #' @export
 compiled_rebuild <- function(model, deleted, added, el, n) {
   el <- el %||% matrix(0L, 0, 2)
-  names <- unique(unlist(lapply(c(model$formation$spec$attributes, model$persistence$spec$attributes), `[[`, "name")))
-  coded <- lapply(stats::setNames(nm = names), function(a) {
-    spec <- spec_reading(model, a)
-    if (isTRUE(Find(function(x) x$name == a, spec$spec$attributes)$numeric)) as.numeric(added[[a]])
-    else code_values(spec, a, added[[a]])
-  })
-  .Call(wrap__rs_compiled_rebuild, model$ptr, as.integer(deleted), coded, as.integer(n), as.integer(el[, 1]),
+  .Call(wrap__rs_compiled_rebuild, model$ptr, as.integer(deleted), added, as.integer(n), as.integer(el[, 1]),
         as.integer(el[, 2]))
   invisible(model)
 }
@@ -142,21 +130,4 @@ print.ergmkit_compiled <- function(x, ...) {
                 info$n_nodes, info$n_edges, info$types_formation, info$types_persistence))
   }
   invisible(x)
-}
-
-#' The spec of a compiled model that reads attribute `name`
-#' @noRd
-spec_reading <- function(model, name) {
-  for (spec in list(model$formation, model$persistence)) {
-    if (!is.null(spec) && any(vapply(spec$spec$attributes, `[[`, "", "name") == name)) return(spec)
-  }
-  stop("attribute `", name, "` is not read by the model", call. = FALSE)
-}
-
-#' 0-based codes of `values` among the levels of attribute `name` in `spec`
-#' @noRd
-code_values <- function(spec, name, values) {
-  v <- spec$values[[name]]
-  if (is.character(v) && !is.character(values)) values <- as.character(values)
-  match(values, v) - 1L
 }

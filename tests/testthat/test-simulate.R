@@ -76,3 +76,25 @@ test_that("tergm controls convert", {
   expect_identical(unname(as_stergm_control(ctl)), c(2000, 5e4, 0.2, 1, 0.3))
   expect_identical(unname(as_stergm_control(ctl, 0)), c(2000, 5e4, 0.2, 1, 0))
 })
+
+## Raw attributes are coded on the Rust side as match() would: the same chain
+## whatever the vectors' type, and an error naming the node for a value
+## outside the levels.
+test_that("attributes are coded the same whatever their type", {
+  set.seed(5)
+  n <- 300
+  attrs <- list(race = sample(c("B", "H", "W"), n, TRUE), deg = sample(0:3, n, TRUE), hiv = sample(c(TRUE, FALSE), n, TRUE))
+  form <- ergm_spec(~ edges + nodematch("race") + nodefactor("deg") + nodefactor("hiv"), attrs)
+  coef <- c(-5, rep(0.2, length(form$names) - 1))
+  run <- function(a) simulate_stergm(NULL, n, form, NULL, coef, NULL, a, stergm_control(discordance_fraction = 0),
+                                     nsteps = 3, seed = 2)
+  ref <- run(attrs)
+  expect_gt(nrow(ref), 10)
+  expect_identical(run(modifyList(attrs, list(race = factor(attrs$race, levels = c("W", "H", "B"))))), ref)
+  expect_identical(run(modifyList(attrs, list(deg = as.numeric(attrs$deg)))), ref)
+  expect_identical(run(modifyList(attrs, list(hiv = as.integer(attrs$hiv)))), ref)
+  bad <- attrs
+  bad$deg[7] <- 9L
+  expect_error(run(bad), "attribute `deg`: node 7 has a value outside its levels")
+  expect_error(run(attrs[c("race", "hiv")]), "attribute `deg` is missing")
+})
