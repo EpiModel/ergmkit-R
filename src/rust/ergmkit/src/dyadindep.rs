@@ -12,13 +12,17 @@
 //! (`DynNet::draw_dyadindep` uses one). Cached or not, the draws are the same,
 //! draw for draw.
 
+use crate::math::log1p_exp;
 use crate::network::Network;
 use crate::term::{Context, Term};
 use crate::{Attributes, Coefs, Dyad, Error, Model, Rng};
 use std::collections::HashMap;
 
 /// The nodes grouped by type, types in order of first appearance; the
-/// members of each type in node order. The code of a node is its tuple of the
+/// members of each type in node order. Unlike the node types of
+/// [`Parts`](crate::Parts) (the table terms' attributes only, in mixed radix),
+/// these tuple every attribute the model reads, and their order fixes the
+/// order of the drawn edges. The code of a node is its tuple of the
 /// attributes the model reads, in mixed radix with radix the range (largest
 /// code + 1) of each attribute; `n_codes` is the size of that code space.
 pub(crate) struct Types {
@@ -89,6 +93,26 @@ impl Types {
     /// The type of each node.
     pub(crate) fn type_of(&self) -> &[u32] {
         &self.type_of
+    }
+
+    /// Representatives of the types, to evaluate a pair of types' change
+    /// statistics on an empty network: `2 * len()` nodes, node t and node
+    /// `len() + t` both of type t (the two ends of a dyad within a type).
+    pub(crate) fn representatives(&self, attrs: &Attributes) -> Attributes {
+        let n = self.len();
+        let reps: Vec<u32> = (0..2 * n).map(|t| self.members(t % n)[0]).collect();
+        attrs.subset(&reps)
+    }
+
+    /// The dyad of representatives of types `a <= b`.
+    pub(crate) fn rep_dyad(&self, a: usize, b: usize) -> Dyad {
+        Dyad::new(a as u32, if a == b { (self.len() + a) as u32 } else { b as u32 })
+    }
+
+    /// The number of dyads between types `a` and `b` (within the type if equal).
+    pub(crate) fn pair_dyads(&self, a: usize, b: usize) -> u64 {
+        let (size_a, size_b) = (self.members(a).len() as u64, self.members(b).len() as u64);
+        if a == b { size_a * size_a.saturating_sub(1) / 2 } else { size_a * size_b }
     }
 }
 
@@ -171,7 +195,7 @@ impl HazardTable {
                     continue;
                 }
                 let eta = eta + shift;
-                let h = hazard(eta);
+                let h = log1p_exp(eta);
                 self.eta[i * n + j] = eta;
                 self.eta[j * n + i] = eta;
                 self.h[i * n + j] = h;
@@ -224,17 +248,6 @@ impl DrawCache {
             });
         }
         self.state.as_mut().and_then(|st| st.table.as_mut())
-    }
-}
-
-/// The hazard of a dyad: p = 1 - exp(-h) is its edge probability.
-fn hazard(eta: f64) -> f64 {
-    if eta == f64::NEG_INFINITY {
-        0.0
-    } else if eta > 35.0 {
-        eta
-    } else {
-        eta.exp().ln_1p()
     }
 }
 
@@ -309,8 +322,7 @@ fn draw(
     // The change statistics are evaluated on 2 * n_types representatives on
     // an empty network: node t has the attributes of type t, and so does
     // node n_types + t (the other end of a dyad within type t)
-    let reps: Vec<u32> = (0..2 * n_types).map(|t| types.members(t % n_types)[0]).collect();
-    let rep_attrs = attrs.subset(&reps);
+    let rep_attrs = types.representatives(attrs);
     let zero_degrees = vec![0; 2 * n_types];
     let ctx = Context { degrees: &zero_degrees, attrs: &rep_attrs };
     let mut changes = vec![0.0; model.len()];
@@ -319,10 +331,10 @@ fn draw(
         if let Some(h) = table.as_ref().map(|t| t.h[ab]).filter(|h| !h.is_nan()) {
             return h;
         }
-        let rep = Dyad::new(a as u32, if a == b { (n_types + a) as u32 } else { b as u32 });
+        let rep = types.rep_dyad(a, b);
         model.add_change(&ctx, rep, false, &mut changes);
         let eta = coefs.eta(&changes);
-        let h = hazard(eta);
+        let h = log1p_exp(eta);
         if let Some(t) = table.as_deref_mut() {
             t.note_changes(&changes);
             let ba = (types.codes[b] * types.n_codes + types.codes[a]) as usize;
