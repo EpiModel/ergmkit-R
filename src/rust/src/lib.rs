@@ -15,8 +15,8 @@
 
 use ergmkit::term::Context;
 use ergmkit::{
-    AttrColumn, Attributes, Coefs, CompiledStergm, DiscordTnt, Dyad, DynNet, Model, ModelSpec, Network, Rng,
-    StergmModel, TergmControl, TergmStop,
+    AnyStop, AttrColumn, Attributes, Coefs, CompiledStergm, DiscordTnt, Dyad, DynNet, Model, ModelSpec,
+    Network, Rng, StergmModel, StopControl, TergmControl,
 };
 use extendr_api::prelude::*;
 use extendr_api::{Attributes as _, Error, Result};
@@ -44,12 +44,27 @@ fn parse(json: &str) -> Result<ModelSpec> {
     Ok(spec)
 }
 
-/// The step's control: `c(min_steps, max_steps, pval, add, discordance_fraction)`.
-fn control(v: &[f64]) -> Result<(TergmControl, f64)> {
-    let &[min, max, pval, add, df] = v else {
-        return Err(error("control: c(min_steps, max_steps, pval, add, discordance_fraction)"));
+/// The step's control, from `c(min_steps, max_steps, pval, add,
+/// discordance_fraction, per_node, separable)`: `per_node` 0 means tergm's
+/// rule, `separable` 1 the separable step.
+struct Control {
+    stop: StopControl,
+    discordance_fraction: f64,
+    separable: bool,
+}
+
+fn control(v: &[f64]) -> Result<Control> {
+    let &[min, max, pval, add, discordance_fraction, per_node, separable] = v else {
+        return Err(error(
+            "control: c(min_steps, max_steps, pval, add, discordance_fraction, per_node, separable)",
+        ));
     };
-    Ok((TergmControl { min_steps: min as u32, max_steps: max as u32, pval, add }, df))
+    let stop = if per_node > 0.0 {
+        StopControl::PerNode(per_node)
+    } else {
+        StopControl::Tergm(TergmControl { min_steps: min as u32, max_steps: max as u32, pval, add })
+    };
+    Ok(Control { stop, discordance_fraction, separable: separable != 0.0 })
 }
 
 /// The generator of a seed: one number (as `libergmrs::set_seed()`), or two
@@ -387,7 +402,7 @@ fn rs_stergm(
     seed: &[f64],
 ) -> Result<List> {
     quiet();
-    let (control, df) = control(control_v)?;
+    let control = control(control_v)?;
     let s = StergmArgs {
         form,
         form_coefs,
@@ -400,13 +415,20 @@ fn rs_stergm(
     }
     .build(n_nodes)?;
     let coefs = s.model.coefs(&s.form_coefs, s.pers_coefs.as_deref()).map_err(engine_error)?;
-    let proposal = DiscordTnt::new(df).map_err(engine_error)?;
-    let mut stop = TergmStop::new(control).map_err(engine_error)?;
+    let proposal = DiscordTnt::new(control.discordance_fraction).map_err(engine_error)?;
+    let mut stop = AnyStop::new(control.stop).map_err(engine_error)?;
     let mut dn = DynNet::new(n_nodes as u32, edges(n_nodes, tails, heads)?);
     let mut rng = rng(seed)?;
-    let n_mh: Vec<i32> = (0..n_steps)
-        .map(|_| dn.step(&s.model, &coefs, &s.attrs, &proposal, &mut stop, &mut rng) as i32)
-        .collect();
+    let n_mh = (0..n_steps)
+        .map(|_| {
+            if control.separable {
+                dn.step_separable(&s.model, &coefs, &s.attrs, &mut stop, &mut rng).map_err(engine_error)
+            } else {
+                Ok(dn.step(&s.model, &coefs, &s.attrs, &proposal, &mut stop, &mut rng))
+            }
+            .map(|k| k as i32)
+        })
+        .collect::<Result<Vec<i32>>>()?;
     let (tails, heads) = edgelist(dn.network());
     Ok(list!(tails = tails, heads = heads, n_mh = n_mh))
 }
@@ -535,7 +557,7 @@ fn rs_compile(
     ids: Robj,
 ) -> Result<ExternalPtr<Compiled>> {
     quiet();
-    let (control, df) = control(control_v)?;
+    let control = control(control_v)?;
     let ids = numbers(&ids).ok_or_else(|| error("ids: not a numeric vector"))?;
     if ids.len() != n_nodes as usize {
         return Err(error(format!("{} ids for {n_nodes} nodes", ids.len())));
@@ -561,16 +583,17 @@ fn rs_compile(
             }
         }
     }
-    let model = CompiledStergm::new(
+    let mut model = CompiledStergm::new(
         s.model,
         s.attrs,
         &s.form_coefs,
         s.pers_coefs.as_deref(),
-        control,
-        df,
+        control.stop,
+        control.discordance_fraction,
         edges(n_nodes, tails, heads)?,
     )
     .map_err(engine_error)?;
+    model.set_separable(control.separable).map_err(engine_error)?;
     Ok(ExternalPtr::new(Compiled { model, form: s.form, pers: s.pers, ids, levels }))
 }
 

@@ -10,10 +10,17 @@ stergm_control(
   max_steps = 1e+05,
   pval = 0.5,
   add = 1,
-  discordance_fraction = 0.5
+  discordance_fraction = 0.5,
+  per_node = NULL,
+  separable = FALSE
 )
 
-as_stergm_control(ctl, discordance_fraction = NULL)
+as_stergm_control(
+  ctl,
+  discordance_fraction = NULL,
+  per_node = NULL,
+  separable = FALSE
+)
 }
 \arguments{
 \item{min_steps, max_steps, pval, add}{\code{MCMC.burnin.min}, \code{MCMC.burnin.max},
@@ -24,6 +31,11 @@ the dyads toggled during the step (tergm's 0.5; 0 for duration-1
 networks, as EpiModel does). For \code{as_stergm_control()}, \code{NULL} takes it
 from \code{ctl$MCMC.prop.args} (0.5 if not set).}
 
+\item{per_node}{\code{NULL} for tergm's rule, or a number of proposals per node
+per step.}
+
+\item{separable}{\code{TRUE} for the separable step (models with persistence).}
+
 \item{ctl}{A \code{control.simulate.formula.tergm()} list.}
 }
 \value{
@@ -32,6 +44,17 @@ A control vector for \code{\link[=simulate_stergm]{simulate_stergm()}}.
 \description{
 tergm's adaptive number of Metropolis-Hastings proposals per step
 (\verb{MCMC.burnin.*} of \code{tergm::control.simulate.formula.tergm()}) and the
-discordTNT proposal's discordance fraction. \code{as_stergm_control()} takes
-them from a tergm control list.
+discordTNT proposal's discordance fraction; or a number of proposals per
+node; and tergm's single chain or the separable step. \code{as_stergm_control()}
+takes tergm's settings from a tergm control list.
+}
+\details{
+tergm's rule takes fewer proposals per node as the population grows, and
+the networks thin at large sizes; \code{per_node} makes the work grow with the
+population instead. The separable step draws persistence exactly (one
+Bernoulli per edge of the previous network; the persistence model must be
+dyad-independent) and formation exactly by thinning when its terms allow it,
+by MCMC over the previous network's non-edges otherwise. Its target is the
+step's distribution, which tergm's chain reaches when it runs long enough;
+its draws are not tergm's.
 }

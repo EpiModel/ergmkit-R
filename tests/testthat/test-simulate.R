@@ -73,8 +73,9 @@ test_that("inputs are checked by the engine", {
 test_that("tergm controls convert", {
   ctl <- list(MCMC.burnin.min = 2000, MCMC.burnin.max = 5e4, MCMC.burnin.pval = 0.2, MCMC.burnin.add = 1,
               MCMC.prop.args = list(discordance_fraction = 0.3))
-  expect_identical(unname(as_stergm_control(ctl)), c(2000, 5e4, 0.2, 1, 0.3))
-  expect_identical(unname(as_stergm_control(ctl, 0)), c(2000, 5e4, 0.2, 1, 0))
+  expect_identical(unname(as_stergm_control(ctl)), c(2000, 5e4, 0.2, 1, 0.3, 0, 0))
+  expect_identical(unname(as_stergm_control(ctl, 0)), c(2000, 5e4, 0.2, 1, 0, 0, 0))
+  expect_identical(unname(as_stergm_control(ctl, 0, per_node = 2, separable = TRUE)), c(2000, 5e4, 0.2, 1, 0, 2, 1))
 })
 
 ## Raw attributes are coded on the Rust side as match() would: the same chain
@@ -97,4 +98,28 @@ test_that("attributes are coded the same whatever their type", {
   bad$deg[7] <- 9L
   expect_error(run(bad), "attribute `deg`: node 7 has a value outside its levels")
   expect_error(run(attrs[c("race", "hiv")]), "attribute `deg` is missing")
+})
+
+## Proposals per node, and the separable step: its persistence model must be
+## dyad-independent; a compiled model steps it as the stateless call does.
+test_that("per-node proposals and the separable step", {
+  set.seed(6)
+  n <- 400
+  attrs <- list(race = sample(c("B", "H", "W"), n, TRUE))
+  form <- ergm_spec(~ edges + nodematch("race") + concurrent, attrs)
+  pers <- ergm_spec(~ edges + nodematch("race"), attrs)
+  coef_form <- c(-6, 0.5, -0.5)
+  coef_pers <- c(3, 0.3)
+  el <- simulate_exact(n, ergm_spec(~edges, attrs), -5.5, attrs, seed = 1)
+  out <- simulate_stergm(el, n, form, pers, coef_form, coef_pers, attrs, stergm_control(per_node = 2), seed = 3)
+  expect_identical(attr(out, "n_mh"), 800L)
+  ctl <- stergm_control(per_node = 1, separable = TRUE)
+  a <- simulate_stergm(el, n, form, pers, coef_form, coef_pers, attrs, ctl, nsteps = 4, seed = 4)
+  expect_identical(attr(a, "n_mh"), rep(400L, 4))
+  expect_gt(nrow(a), nrow(el) / 2)
+  model <- compile_stergm(el, n, form, pers, coef_form, coef_pers, attrs, ctl)
+  expect_identical(compiled_step(model, 4, seed = 4), a)
+  deg <- ergm_spec(~ edges + concurrent, attrs)
+  expect_error(simulate_stergm(el, n, form, deg, coef_form, c(3, -1), attrs, ctl, seed = 1),
+               "dyad-independent persistence")
 })
