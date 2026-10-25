@@ -256,7 +256,7 @@ print.ergmkit_calibration <- function(x, ...) {
   if (nrow(untested) > 0) {
     untested <- untested[order(untested$needed, na.last = TRUE), ]
     shown <- utils::head(untested, 5)
-    needs <- ifelse(is.na(shown$needed), "mean 0", sprintf("needs %s replicates", format(shown$needed, big.mark = ",")))
+    needs <- ifelse(is.na(shown$needed), "mean 0", sprintf("needs %s replicates", format(shown$needed, big.mark = ",", trim = TRUE)))
     cat(sprintf("\nNot tested: %d of %d flows (too noisy for the margin, or of mean 0)%s\n", nrow(untested),
                 nrow(x$flows), if (nrow(untested) > 5) "; the closest to being tested:" else ":"))
     cat(paste0("  ", shown$name, " (", trimws(needs), ")"), sep = "\n")
