@@ -8,7 +8,7 @@ calibrate_proposals(
   model,
   ladder = 2^(-3:2),
   reference = 16,
-  replicates = 2000,
+  replicates = 4000,
   margin = 0.05,
   alpha = 0.05,
   safety = 2,
@@ -68,13 +68,16 @@ proposals never take a step further from its distribution); the
 recommendation is the threshold times \code{safety}.
 }
 \details{
-Only the flows the replicates resolve are tested: a flow of mean 0, or one
-too noisy for the margin (rare levels), is reported but left out of the
-decision; \code{flows$needed} is the number of replicates that would test it.
-The cost is about \code{replicates * (reference + sum(ladder))} proposals per
-node: with the defaults, 2,000 steps of 24 proposals per node, about a
-minute at 10,000 nodes. Per node, the result holds at other sizes. The
-model is not changed; it cannot be interrupted.
+Only the flows the replicates resolve are tested: those whose interval, for
+a candidate as good as the reference, would take at most a third of the
+margin (it then fails by chance with probability about 0.1\%). A flow of
+mean 0, or one too noisy for the margin (rare levels), is reported but left
+out of the decision; \code{flows$needed} is the number of replicates that would
+test it. The flows grow with the population, so a larger network needs
+fewer replicates. The cost is about \code{replicates * (reference + sum(ladder))}
+proposals per node: with the defaults, 4,000 steps of 24 proposals per node,
+about 2 minutes at 10,000 nodes on a recent core. Per node, the result holds
+at other sizes. The model is not changed; it cannot be interrupted.
 }
 \examples{
 n <- 400
