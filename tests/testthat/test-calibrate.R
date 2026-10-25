@@ -8,13 +8,13 @@ test_that("calibration finds the proposals a step needs", {
   model <- compile_stergm(NULL, n, formation, persistence, c(-8, -0.5), 2, list(),
                           control = stergm_control(per_node = 8))
   el <- compiled_step(model, 40, seed = 1)
-  cal <- calibrate_proposals(model, ladder = c(0.02, 0.5, 2, 4), reference = 8, replicates = 300, margin = 0.1,
+  cal <- calibrate_proposals(model, ladder = c(0.02, 0.5, 2, 4), reference = 8, replicates = 800, margin = 0.1,
                              seed = 2)
   expect_identical(compiled_info(model)$n_edges, nrow(el))
   expect_identical(cal$flows$name, c("formation: edges", "formation: concurrent", "dissolution: edges"))
   expect_true(all(cal$flows$tested))
   d <- cal$flows[3, ]
-  expect_lt(abs(d$mean - nrow(el) / (1 + exp(2))), 4 * d$sd / sqrt(300))
+  expect_lt(abs(d$mean - nrow(el) / (1 + exp(2))), 4 * d$sd / sqrt(800))
   expect_false(cal$candidates$passes[1])
   expect_gte(cal$threshold, 0.5)
   expect_identical(cal$per_node, 2 * cal$threshold)
