@@ -13,6 +13,10 @@ draws from dyad-independent ERGMs, from ergm formulas and fits, with the engine'
   `compiled_*()` functions). `simulate_stergm()` and `simulate_exact()` compile, step and drop a model in one
   call; `change_stats()` evaluates a spec's statistics. The engine's random numbers are seeded from R's, so
   `set.seed()` makes runs reproducible.
+- **How many proposals a step needs** (`calibrate_proposals()`): measured once per model, from its network,
+  by independent steps at a ladder of numbers per node against a long reference, compared on their formations
+  and dissolutions. The result goes to `stergm_control(per_node = )` or `compiled_set_control()`. The crate's
+  wiki has a tutorial on the stopping rules (`src/rust/ergmkit/docs/wiki/12-Stopping-rules.md`).
 
 ## Install
 
@@ -119,7 +123,8 @@ Anything else is an error that names the term, argument or constraint.
 ## Checks
 
 - `tests/testthat`: names and change statistics equal ergm's for every term; coefficients by name, ergm fits;
-  exact draws on target, by thinning and by types; blocks; reproducible STERGM steps; input errors.
+  exact draws on target, by thinning and by types; blocks; reproducible STERGM steps; a calibration; input
+  errors.
 - epimodel-libergm's `R/experiments/ergmkit-r-parity.R`: EpiModelHIV-p's three fits, compiled from their
   formulas by this package, give the same chains draw for draw as libergmrs's hand-written models (steps and
   exact draws).

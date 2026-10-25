@@ -12,8 +12,8 @@
 //! spec's statistics on a network.
 
 use ergmkit::{
-    AttrColumn, Columns, CompiledStergm, Control, Draw, Dyad, Mode, ModelSpec, Network, Rng, StopControl,
-    TergmControl,
+    AttrColumn, Calibration, Columns, CompiledStergm, Control, Draw, Dyad, Mode, ModelSpec, Network, Rng,
+    StopControl, TergmControl,
 };
 use extendr_api::prelude::*;
 use extendr_api::{Error, Result};
@@ -552,6 +552,59 @@ fn rs_compiled_step(mut c: ExternalPtr<Compiled>, n_steps: i32, seed: &[f64]) ->
     Ok(list!(tails = tails, heads = heads, n_mh = n_mh))
 }
 
+/// New controls for a compiled STERGM (as `rs_compile`'s).
+#[extendr]
+fn rs_compiled_set_control(mut c: ExternalPtr<Compiled>, control_v: &[f64]) -> Result<()> {
+    quiet();
+    let control = control(control_v)?;
+    c.model.set_control(control).map_err(engine_error)
+}
+
+/// Calibrates the number of proposals per node of a compiled STERGM's steps:
+/// `list(flows, per_node, passes, mean, lower, upper, equivalent, threshold,
+/// recommended)`, `flows` a list of the flows' `name`, `mean`, `sd`, `tested`
+/// and `needed` (NA if none), the rungs' values flow by flow within each rung.
+#[extendr]
+#[allow(clippy::too_many_arguments)]
+fn rs_compiled_calibrate(
+    c: ExternalPtr<Compiled>,
+    ladder: &[f64],
+    reference: f64,
+    replicates: i32,
+    margin: f64,
+    alpha: f64,
+    safety: f64,
+    seed: &[f64],
+) -> Result<List> {
+    quiet();
+    let mut rng = rng(seed)?;
+    let replicates = u32::try_from(replicates).map_err(|_| error("replicates: at least 2"))?;
+    let calibration = Calibration { ladder: ladder.to_vec(), reference, replicates, margin, alpha, safety };
+    let report = c.model.calibrate(&calibration, &mut rng).map_err(engine_error)?;
+    let flows = &report.flows;
+    let flows = list!(
+        name = flows.iter().map(|f| f.name.clone()).collect::<Vec<_>>(),
+        mean = flows.iter().map(|f| f.mean).collect::<Vec<_>>(),
+        sd = flows.iter().map(|f| f.sd).collect::<Vec<_>>(),
+        tested = flows.iter().map(|f| f.tested).collect::<Vec<_>>(),
+        needed = flows.iter().map(|f| f.needed.map_or(Rfloat::na(), |n| Rfloat::from(n as f64))).collect::<Vec<_>>()
+    );
+    let rungs = &report.rungs;
+    let flat = |f: &dyn Fn(&ergmkit::calibration::Rung) -> Vec<f64>| rungs.iter().flat_map(f).collect::<Vec<_>>();
+    let na = |x: Option<f64>| x.map_or(Rfloat::na(), Rfloat::from);
+    Ok(list!(
+        flows = flows,
+        per_node = rungs.iter().map(|r| r.per_node).collect::<Vec<_>>(),
+        passes = rungs.iter().map(|r| r.passes).collect::<Vec<_>>(),
+        mean = flat(&|r| r.mean.clone()),
+        lower = flat(&|r| r.lower.clone()),
+        upper = flat(&|r| r.upper.clone()),
+        equivalent = rungs.iter().flat_map(|r| r.equivalent.clone()).collect::<Vec<_>>(),
+        threshold = na(report.threshold),
+        recommended = na(report.per_node)
+    ))
+}
+
 /// The number of nodes and edges of a compiled STERGM, and its tables' numbers
 /// of node types.
 #[extendr]
@@ -576,5 +629,7 @@ extendr_module! {
     fn rs_compiled_set_attr;
     fn rs_compiled_rebuild;
     fn rs_compiled_step;
+    fn rs_compiled_set_control;
+    fn rs_compiled_calibrate;
     fn rs_compiled_info;
 }

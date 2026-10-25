@@ -131,3 +131,126 @@ print.ergmkit_compiled <- function(x, ...) {
   }
   invisible(x)
 }
+
+#' New controls for a compiled STERGM
+#'
+#' @param model An `ergmkit_compiled` ([compile_stergm()]).
+#' @param control [stergm_control()]; the mode must fit the model.
+#' @return `model`, invisibly (it is updated in place).
+#' @export
+compiled_set_control <- function(model, control) {
+  .Call(wrap__rs_compiled_set_control, model$ptr, as.numeric(control))
+  invisible(model)
+}
+
+#' Calibrate the number of proposals per node
+#'
+#' Measures how many Metropolis-Hastings proposals per node a compiled STERGM's
+#' time step needs, once per model: many independent steps from the model's
+#' current network with `reference` proposals per node, enough for the step to
+#' have converged, then the same with each number of `ladder`. Each step is
+#' summarized by its flows: the formations each formation statistic counts
+#' (its change from y0 to y0 | y1) and the dissolutions each persistence
+#' statistic counts (from y0 & y1 to y0; the formation statistics without a
+#' persistence model). A candidate passes when the mean of every flow is
+#' equivalent to the reference's: two one-sided tests at level `alpha` with a
+#' margin of `margin` times the reference's mean. The threshold is the smallest
+#' candidate from which every candidate up passes; the recommendation is the
+#' threshold times `safety`.
+#'
+#' Only the flows the replicates resolve are tested: a flow of mean 0, or one
+#' too noisy for the margin (rare levels), is reported but left out of the
+#' decision; `flows$needed` is the number of replicates that would test it.
+#' The cost is about `replicates * (reference + sum(ladder))` proposals per
+#' node: with the defaults, 2,000 steps of 24 proposals per node, about a
+#' minute at 10,000 nodes. Per node, the result holds at other sizes. The
+#' model is not changed; it cannot be interrupted.
+#'
+#' @param model An `ergmkit_compiled` ([compile_stergm()]) at equilibrium, on
+#'   its fit's network for instance. Its mode is calibrated: tergm's chain, or
+#'   the separable step's formation chain (a separable step whose formation is
+#'   drawn exactly, or an exact draw, makes no proposals).
+#' @param ladder The candidate numbers of proposals per node, increasing.
+#' @param reference The reference's number of proposals per node.
+#' @param replicates The number of steps of the reference and of each
+#'   candidate.
+#' @param margin The equivalence margin, relative to the reference's mean flow.
+#' @param alpha The level of each of the two one-sided tests.
+#' @param safety The recommendation is the threshold times this factor.
+#' @param seed `NULL` to seed the engine from R's generator, or a number.
+#' @return An `ergmkit_calibration`, a list:
+#'   - `per_node`: the recommended number of proposals per node, for
+#'     [stergm_control()]; `NA` if no candidate passes (or no flow is tested);
+#'   - `threshold`: the smallest passing candidate, `NA` if none;
+#'   - `candidates`: a data frame, per candidate, `per_node` and `passes`;
+#'   - `flows`: a data frame, per flow, its `name`, the reference's `mean` and
+#'     `sd`, whether it is `tested`, and the replicates `needed` to test it;
+#'   - `rungs`: a data frame, per candidate and flow, the candidate's `mean`,
+#'     the `lower` and `upper` bounds of the (1 - 2 `alpha`) confidence
+#'     interval of its difference with the reference's mean, relative to it,
+#'     and whether it is `equivalent` (the interval within the margin);
+#'   - `settings`: the arguments.
+#' @examples
+#' n <- 400
+#' formation <- ergm_spec(~ edges + concurrent, list())
+#' persistence <- ergm_spec(~ edges, list())
+#' model <- compile_stergm(NULL, n, formation, persistence, c(-8, -0.5), 2, list(),
+#'                         control = stergm_control(per_node = 8))
+#' invisible(compiled_step(model, 40, seed = 1))
+#' cal <- calibrate_proposals(model, replicates = 200, margin = 0.1, seed = 2)
+#' cal
+#' compiled_set_control(model, stergm_control(per_node = cal$per_node))
+#' @export
+calibrate_proposals <- function(model, ladder = 2^(-3:2), reference = 16, replicates = 2000, margin = 0.05,
+                                alpha = 0.05, safety = 2, seed = NULL) {
+  out <- .Call(wrap__rs_compiled_calibrate, model$ptr, as.numeric(ladder), as.numeric(reference),
+               as.integer(replicates), as.numeric(margin), as.numeric(alpha), as.numeric(safety),
+               engine_seed(seed))
+  flows <- as.data.frame(out$flows)
+  k <- nrow(flows)
+  rungs <- data.frame(per_node = rep(out$per_node, each = k), flow = rep(flows$name, length(out$per_node)),
+                      mean = out$mean, lower = out$lower, upper = out$upper, equivalent = out$equivalent)
+  structure(list(per_node = out$recommended, threshold = out$threshold,
+                 candidates = data.frame(per_node = out$per_node, passes = out$passes), flows = flows,
+                 rungs = rungs,
+                 settings = list(ladder = ladder, reference = reference, replicates = replicates, margin = margin,
+                                 alpha = alpha, safety = safety)),
+            class = "ergmkit_calibration")
+}
+
+#' @export
+print.ergmkit_calibration <- function(x, ...) {
+  s <- x$settings
+  if (!any(x$flows$tested)) {
+    cat("ergmkit calibration: no recommendation, the replicates resolve no flow at this margin\n")
+  } else if (is.na(x$per_node)) {
+    cat("ergmkit calibration: no recommendation, the largest candidate does not pass\n")
+  } else {
+    cat(sprintf("ergmkit calibration: %g proposals per node (threshold %g, safety factor %g)\n", x$per_node,
+                x$threshold, s$safety))
+  }
+  cat(sprintf("%d steps per candidate against %g per node; margin %g%%, tests at %g\n", s$replicates,
+              s$reference, 100 * s$margin, s$alpha))
+  tested <- x$flows$name[x$flows$tested]
+  r <- x$rungs[x$rungs$flow %in% tested, ]
+  worst <- do.call(rbind, lapply(split(r, r$per_node), function(d) {
+    d <- d[which.max(pmax(abs(d$lower), abs(d$upper))), ]
+    data.frame(per_node = d$per_node, flow = d$flow, lower = sprintf("%+.1f%%", 100 * d$lower),
+               upper = sprintf("%+.1f%%", 100 * d$upper))
+  }))
+  if (!is.null(worst)) {
+    worst$passes <- x$candidates$passes[match(worst$per_node, x$candidates$per_node)]
+    cat("\nThe farthest tested flow of each candidate (interval of the difference, relative):\n")
+    print(worst[c("per_node", "passes", "flow", "lower", "upper")], row.names = FALSE)
+  }
+  untested <- x$flows[!x$flows$tested, ]
+  if (nrow(untested) > 0) {
+    untested <- untested[order(untested$needed, na.last = TRUE), ]
+    shown <- utils::head(untested, 5)
+    needs <- ifelse(is.na(shown$needed), "mean 0", sprintf("needs %s replicates", format(shown$needed, big.mark = ",")))
+    cat(sprintf("\nNot tested: %d of %d flows (too noisy for the margin, or of mean 0)%s\n", nrow(untested),
+                nrow(x$flows), if (nrow(untested) > 5) "; the closest to being tested:" else ":"))
+    cat(paste0("  ", shown$name, " (", trimws(needs), ")"), sep = "\n")
+  }
+  invisible(x)
+}
