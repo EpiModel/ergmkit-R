@@ -8,8 +8,11 @@ draws from dyad-independent ERGMs, from ergm formulas and fits, with the engine'
   attribute's levels in code order. It is JSON (`spec_json()`, `read_spec()`), the same in every binding.
 - **Coefficients map by name** (`spec_coefs()`): ergm's names, `offset()` stripped; the levels a fit dropped
   get 0.
-- **Simulation on edgelists** (`simulate_stergm()`, `simulate_exact()`, `change_stats()`). Nothing is kept
-  between calls; the engine's random numbers are seeded from R's, so `set.seed()` makes runs reproducible.
+- **Simulation on edgelists.** A model is compiled once (`compile_stergm()`) and stepped, taking new
+  coefficients, attributes, departures, arrivals and networks between steps (`compiled_sync()` and the other
+  `compiled_*()` functions). `simulate_stergm()` and `simulate_exact()` compile, step and drop a model in one
+  call; `change_stats()` evaluates a spec's statistics. The engine's random numbers are seeded from R's, so
+  `set.seed()` makes runs reproducible.
 
 ## Install
 
@@ -26,7 +29,7 @@ cargo's jobs (1 by default).
 
 | | |
 |---|---|
-| `R/` | formulas to specs (`spec.R`), simulation (`simulate.R`) |
+| `R/` | formulas to specs (`spec.R`), compiled models (`compiled.R`), one-call simulation (`simulate.R`) |
 | `inst/extdata/` | `spec-example.json`, a copy of the crate's reference example of the model spec |
 | `src/rust/` | the package's Rust crate (extendr): JSON specs to the engine, edgelists in and out |
 | `src/rust/ergmkit/` | the ergmkit crate, a git subtree of github.com/AdrienLeGuillou/ergmkit (squashed), so a tarball is self-contained |

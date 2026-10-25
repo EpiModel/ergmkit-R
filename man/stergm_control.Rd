@@ -39,7 +39,9 @@ per step.}
 \item{ctl}{A \code{control.simulate.formula.tergm()} list.}
 }
 \value{
-A control vector for \code{\link[=simulate_stergm]{simulate_stergm()}}.
+A control vector for \code{\link[=simulate_stergm]{simulate_stergm()}} and \code{\link[=compile_stergm]{compile_stergm()}}:
+tergm's settings, \code{discordance_fraction}, \code{per_node} (0 for tergm's rule)
+and \code{mode} (0 tergm's chain, 1 the separable step).
 }
 \description{
 tergm's adaptive number of Metropolis-Hastings proposals per step

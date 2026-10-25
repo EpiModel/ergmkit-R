@@ -101,7 +101,7 @@ test_that("attributes are coded the same whatever their type", {
 })
 
 ## Proposals per node, and the separable step: its persistence model must be
-## dyad-independent; a compiled model steps it as the stateless call does.
+## dyad-independent; a kept model steps it as the one-call simulation does.
 test_that("per-node proposals and the separable step", {
   set.seed(6)
   n <- 400

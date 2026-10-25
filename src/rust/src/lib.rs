@@ -6,21 +6,18 @@
 //! as R values: they are coded here, as R's `match()` would, so that no call
 //! allocates codes on the R side.
 //!
-//! Two ways to run:
-//! - stateless calls (`rs_stergm`, `rs_draw`, `rs_change_stats`): nothing
-//!   lives between calls, so R objects holding specs can be saved, restored
-//!   and sent to other processes;
-//! - a compiled STERGM (`rs_compile` and the `rs_compiled_*` calls), kept
-//!   behind an external pointer and updated between steps.
+//! A model runs as a compiled STERGM (`rs_compile` and the `rs_compiled_*`
+//! calls), kept behind an external pointer and updated between steps; the R
+//! side's one-call simulations compile and step. `rs_change_stats` evaluates a
+//! spec's statistics on a network.
 
-use ergmkit::term::Context;
 use ergmkit::{
-    AnyStop, AttrColumn, Attributes, Coefs, CompiledStergm, DiscordTnt, Dyad, DynNet, Model, ModelSpec,
-    Network, Rng, StergmModel, StopControl, TergmControl,
+    AttrColumn, Columns, CompiledStergm, Control, Draw, Dyad, Mode, ModelSpec, Network, Rng, StopControl,
+    TergmControl,
 };
 use extendr_api::prelude::*;
-use extendr_api::{Attributes as _, Error, Result};
-use std::collections::HashMap;
+use extendr_api::{Error, Result};
+use std::collections::{HashMap, HashSet};
 
 fn engine_error(e: impl std::fmt::Display) -> Error {
     Error::Other(e.to_string())
@@ -45,18 +42,13 @@ fn parse(json: &str) -> Result<ModelSpec> {
 }
 
 /// The step's control, from `c(min_steps, max_steps, pval, add,
-/// discordance_fraction, per_node, separable)`: `per_node` 0 means tergm's
-/// rule, `separable` 1 the separable step.
-struct Control {
-    stop: StopControl,
-    discordance_fraction: f64,
-    separable: bool,
-}
-
+/// discordance_fraction, per_node, mode)`: `per_node` 0 means tergm's rule;
+/// `mode` 0 tergm's chain, 1 the separable step, 2 an exact draw by thinning,
+/// 3 by types.
 fn control(v: &[f64]) -> Result<Control> {
-    let &[min, max, pval, add, discordance_fraction, per_node, separable] = v else {
+    let &[min, max, pval, add, discordance_fraction, per_node, mode] = v else {
         return Err(error(
-            "control: c(min_steps, max_steps, pval, add, discordance_fraction, per_node, separable)",
+            "control: c(min_steps, max_steps, pval, add, discordance_fraction, per_node, mode)",
         ));
     };
     let stop = if per_node > 0.0 {
@@ -64,7 +56,14 @@ fn control(v: &[f64]) -> Result<Control> {
     } else {
         StopControl::Tergm(TergmControl { min_steps: min as u32, max_steps: max as u32, pval, add })
     };
-    Ok(Control { stop, discordance_fraction, separable: separable != 0.0 })
+    let mode = match mode as i32 {
+        0 => Mode::Chain,
+        1 => Mode::Separable,
+        2 => Mode::Exact(Draw::Thinning),
+        3 => Mode::Exact(Draw::Types),
+        _ => return Err(error("control: mode 0 (chain), 1 (separable), 2 or 3 (exact draw)")),
+    };
+    Ok(Control { stop, discordance_fraction, mode })
 }
 
 /// The generator of a seed: one number (as `libergmrs::set_seed()`), or two
@@ -83,17 +82,16 @@ fn edges(n_nodes: i32, tails: &[i32], heads: &[i32]) -> Result<Vec<Dyad>> {
     if tails.len() != heads.len() {
         return Err(error("the edgelist's columns differ in length"));
     }
-    let mut seen = Network::new(n_nodes.max(0) as u32);
+    let mut seen = HashSet::with_capacity(tails.len());
     let mut out = Vec::with_capacity(tails.len());
     for (k, (&i, &j)) in tails.iter().zip(heads).enumerate() {
         if !(1..=n_nodes).contains(&i) || !(1..=n_nodes).contains(&j) || i == j {
             return Err(error(format!("edge {}: ({i}, {j}) on {n_nodes} nodes", k + 1)));
         }
         let d = Dyad::new(i as u32 - 1, j as u32 - 1);
-        if seen.contains(d) {
+        if !seen.insert(d) {
             return Err(error(format!("edge {}: ({i}, {j}) given twice", k + 1)));
         }
-        seen.insert(d);
         out.push(d);
     }
     Ok(out)
@@ -285,9 +283,9 @@ fn spec_levels(spec: &ModelSpec, levels: &List) -> Result<Vec<Option<Levels>>> {
         .collect()
 }
 
-/// A spec's attribute columns from R's raw vectors and levels, both in the
-/// spec's order.
-fn columns(spec: &ModelSpec, attrs: &List, levels: &List) -> Result<Vec<AttrColumn>> {
+/// A spec's attribute columns by name, from R's raw vectors and levels, both
+/// in the spec's order.
+fn columns(spec: &ModelSpec, attrs: &List, levels: &List) -> Result<Columns> {
     if attrs.len() != spec.attributes.len() {
         return Err(error(format!(
             "{} attribute vectors for the spec's {} attributes",
@@ -300,68 +298,8 @@ fn columns(spec: &ModelSpec, attrs: &List, levels: &List) -> Result<Vec<AttrColu
         .iter()
         .zip(attrs.values())
         .zip(&levels)
-        .map(|((a, x), l)| column(&a.name, l.as_ref(), &x))
+        .map(|((a, x), l)| Ok((a.name.clone(), column(&a.name, l.as_ref(), &x)?)))
         .collect()
-}
-
-/// A spec's model on `n_nodes` nodes with its attributes, and its coefficients.
-fn model(
-    spec: &ModelSpec,
-    n_nodes: i32,
-    attrs: &List,
-    levels: &List,
-    coefs: &[f64],
-) -> Result<(Model, Attributes, Coefs)> {
-    let table = spec.attributes(n_nodes as usize, columns(spec, attrs, levels)?).map_err(engine_error)?;
-    let model = spec.build(&table).map_err(engine_error)?;
-    let coefs = spec.coefs(&model, coefs).map_err(engine_error)?;
-    Ok((model, table, coefs))
-}
-
-/// A STERGM's specs as given by R: JSON, coefficients, raw attributes and
-/// levels; `pers` "" for none.
-struct StergmArgs<'a> {
-    form: &'a str,
-    form_coefs: &'a [f64],
-    form_attrs: &'a List,
-    form_levels: &'a List,
-    pers: &'a str,
-    pers_coefs: &'a [f64],
-    pers_attrs: &'a List,
-    pers_levels: &'a List,
-}
-
-/// A STERGM built from its specs: the specs, the model, the shared attribute
-/// table and the full coefficients (blocks appended).
-struct Stergm {
-    form: ModelSpec,
-    pers: Option<ModelSpec>,
-    model: StergmModel,
-    attrs: Attributes,
-    form_coefs: Vec<f64>,
-    pers_coefs: Option<Vec<f64>>,
-}
-
-impl StergmArgs<'_> {
-    fn build(&self, n_nodes: i32) -> Result<Stergm> {
-        let form = parse(self.form)?;
-        let pers = if self.pers.is_empty() { None } else { Some(parse(self.pers)?) };
-        let mut attrs = form
-            .attributes(n_nodes as usize, columns(&form, self.form_attrs, self.form_levels)?)
-            .map_err(engine_error)?;
-        if let Some(p) = &pers {
-            p.insert_attributes(&mut attrs, columns(p, self.pers_attrs, self.pers_levels)?)
-                .map_err(engine_error)?;
-        }
-        let model = StergmModel {
-            formation: form.build(&attrs).map_err(engine_error)?,
-            persistence: pers.as_ref().map(|p| p.build(&attrs)).transpose().map_err(engine_error)?,
-        };
-        let form_coefs = form.model_coefs(self.form_coefs).map_err(engine_error)?;
-        let pers_coefs =
-            pers.as_ref().map(|p| p.model_coefs(self.pers_coefs)).transpose().map_err(engine_error)?;
-        Ok(Stergm { form, pers, model, attrs, form_coefs, pers_coefs })
-    }
 }
 
 /// ergm's names of a spec's statistics.
@@ -381,89 +319,9 @@ fn rs_coef_index(json: &str, names: Vec<String>) -> Result<Vec<i32>> {
     Ok(index.into_iter().map(|i| i as i32 + 1).collect())
 }
 
-/// `n_steps` STERGM time steps from an edgelist; `list(tails, heads, n_mh)`.
-/// `pers` "" means no persistence model (formation only).
-#[extendr]
-#[allow(clippy::too_many_arguments)]
-fn rs_stergm(
-    n_nodes: i32,
-    tails: &[i32],
-    heads: &[i32],
-    form: &str,
-    form_coefs: &[f64],
-    form_attrs: List,
-    form_levels: List,
-    pers: &str,
-    pers_coefs: &[f64],
-    pers_attrs: List,
-    pers_levels: List,
-    control_v: &[f64],
-    n_steps: i32,
-    seed: &[f64],
-) -> Result<List> {
-    quiet();
-    let control = control(control_v)?;
-    let s = StergmArgs {
-        form,
-        form_coefs,
-        form_attrs: &form_attrs,
-        form_levels: &form_levels,
-        pers,
-        pers_coefs,
-        pers_attrs: &pers_attrs,
-        pers_levels: &pers_levels,
-    }
-    .build(n_nodes)?;
-    let coefs = s.model.coefs(&s.form_coefs, s.pers_coefs.as_deref()).map_err(engine_error)?;
-    let proposal = DiscordTnt::new(control.discordance_fraction).map_err(engine_error)?;
-    let mut stop = AnyStop::new(control.stop).map_err(engine_error)?;
-    let mut dn = DynNet::new(n_nodes as u32, edges(n_nodes, tails, heads)?);
-    let mut rng = rng(seed)?;
-    let n_mh = (0..n_steps)
-        .map(|_| {
-            if control.separable {
-                dn.step_separable(&s.model, &coefs, &s.attrs, &mut stop, &mut rng).map_err(engine_error)
-            } else {
-                Ok(dn.step(&s.model, &coefs, &s.attrs, &proposal, &mut stop, &mut rng))
-            }
-            .map(|k| k as i32)
-        })
-        .collect::<Result<Vec<i32>>>()?;
-    let (tails, heads) = edgelist(dn.network());
-    Ok(list!(tails = tails, heads = heads, n_mh = n_mh))
-}
-
-/// An exact draw from a dyad-independent model on `n_nodes` nodes, by Poisson
-/// thinning (`method` "thinning") or by node types ("types");
-/// `list(tails, heads)`.
-#[extendr]
-fn rs_draw(
-    n_nodes: i32,
-    json: &str,
-    coefs: &[f64],
-    attrs: List,
-    levels: List,
-    method: &str,
-    seed: &[f64],
-) -> Result<List> {
-    quiet();
-    let spec = parse(json)?;
-    let (model, table, coefs) = model(&spec, n_nodes, &attrs, &levels, coefs)?;
-    let mut rng = rng(seed)?;
-    let mut dn = DynNet::new(n_nodes as u32, []);
-    match method {
-        "thinning" => dn.draw_dyadindep_thinned(&model, &coefs, &table, &mut rng).map(|_| ()),
-        "types" => dn.draw_dyadindep(&model, &coefs, &table, &mut rng).map(|_| ()),
-        _ => return Err(error(format!("method `{method}`: \"thinning\" or \"types\""))),
-    }
-    .map_err(engine_error)?;
-    let (tails, heads) = edgelist(dn.network());
-    Ok(list!(tails = tails, heads = heads))
-}
-
 /// The change statistics (with the dyad as an edge minus without) of a spec's
-/// statistics for `dyads` of the network of an edgelist: n_dyads x n_stats,
-/// by column.
+/// statistics for `dyads` of the network of an edgelist: one row of n_stats
+/// values per dyad, rows one after the other.
 #[extendr]
 #[allow(clippy::too_many_arguments)]
 fn rs_change_stats(
@@ -478,60 +336,44 @@ fn rs_change_stats(
 ) -> Result<Vec<f64>> {
     quiet();
     let spec = parse(json)?;
-    let n_stats = spec.n_stats().map_err(engine_error)?;
-    let (model, table, _) = model(&spec, n_nodes, &attrs, &levels, &vec![0.0; n_stats])?;
-    let mut nw = Network::from_edges(n_nodes as u32, edges(n_nodes, tails, heads)?);
-    nw.track_degrees();
-    let degrees = nw.degrees().unwrap_or(&[]);
-    let ctx = Context { degrees, attrs: &table };
+    let columns = columns(&spec, &attrs, &levels)?;
+    let edges = edges(n_nodes, tails, heads)?;
     let dyads = dyads(n_nodes, dyad_tails, dyad_heads)?;
-    let n = dyads.len();
-    let mut out = vec![0.0; n * n_stats];
-    let mut row = vec![0.0; model.len()];
-    for (k, &d) in dyads.iter().enumerate() {
-        row.fill(0.0);
-        model.add_change(&ctx, d, nw.contains(d), &mut row);
-        for (s, &x) in row[..n_stats].iter().enumerate() {
-            out[s * n + k] = x;
-        }
-    }
-    Ok(out)
+    spec.change_stats(n_nodes as u32, columns, &edges, &dyads).map_err(engine_error)
 }
 
-/// A compiled STERGM kept from step to step: its specs (to map coefficients),
-/// its nodes' ids, and each categorical attribute's levels by name (to code
-/// raw values).
+/// A compiled STERGM kept from step to step: its nodes' ids, and the
+/// attributes its specs read by name, with each categorical one's levels (to
+/// code raw values).
 #[derive(Debug)]
 struct Compiled {
     model: CompiledStergm,
-    form: ModelSpec,
-    pers: Option<ModelSpec>,
     ids: Vec<f64>,
+    names: Vec<String>,
     levels: HashMap<String, Levels>,
 }
 
 impl Compiled {
     /// The column of attribute `name` from raw values: coded if categorical.
     fn column(&self, name: &str, x: &Robj) -> Result<AttrColumn> {
-        if !self.levels.contains_key(name) && !self.model.attributes().numeric_names().contains(&name) {
+        if !self.names.iter().any(|n| n == name) {
             return Err(error(format!("attribute `{name}` is not read by the model")));
         }
         column(name, self.levels.get(name), x)
     }
 
-    /// Every attribute of the model, in its table's order (the categorical ones,
-    /// then the numeric ones), from a named list of raw vectors of `len` values.
-    fn columns(&self, attrs: &List, len: usize) -> Result<Vec<(String, AttrColumn)>> {
+    /// Every attribute of the model from a named list of raw vectors of `len`
+    /// values.
+    fn columns(&self, attrs: &List, len: usize) -> Result<Columns> {
         let given: HashMap<&str, Robj> = attrs.iter().collect();
-        let table = self.model.attributes();
-        let names = table.categorical_names().into_iter().chain(table.numeric_names());
-        names
+        self.names
+            .iter()
             .map(|name| {
-                let x = given.get(name).ok_or_else(|| error(format!("no attribute `{name}`")))?;
+                let x = given.get(name.as_str()).ok_or_else(|| error(format!("no attribute `{name}`")))?;
                 if x.len() != len {
                     return Err(error(format!("attribute `{name}`: {} values for {len} nodes", x.len())));
                 }
-                Ok((name.to_owned(), self.column(name, x)?))
+                Ok((name.clone(), self.column(name, x)?))
             })
             .collect()
     }
@@ -562,39 +404,40 @@ fn rs_compile(
     if ids.len() != n_nodes as usize {
         return Err(error(format!("{} ids for {n_nodes} nodes", ids.len())));
     }
-    let s = StergmArgs {
-        form,
-        form_coefs,
-        form_attrs: &form_attrs,
-        form_levels: &form_levels,
-        pers,
-        pers_coefs,
-        pers_attrs: &pers_attrs,
-        pers_levels: &pers_levels,
+    let form = parse(form)?;
+    let pers = if pers.is_empty() { None } else { Some(parse(pers)?) };
+    let mut all = columns(&form, &form_attrs, &form_levels)?;
+    if let Some(p) = &pers {
+        for (name, column) in columns(p, &pers_attrs, &pers_levels)? {
+            if !all.iter().any(|(n, _)| *n == name) {
+                all.push((name, column));
+            }
+        }
     }
-    .build(n_nodes)?;
+    let mut names = Vec::new();
     let mut levels = HashMap::new();
     for (spec, given) in
-        std::iter::once((&s.form, &form_levels)).chain(s.pers.as_ref().map(|p| (p, &pers_levels)))
+        std::iter::once((&form, &form_levels)).chain(pers.as_ref().map(|p| (p, &pers_levels)))
     {
         for (a, l) in spec.attributes.iter().zip(spec_levels(spec, given)?) {
+            if !names.contains(&a.name) {
+                names.push(a.name.clone());
+            }
             if let Some(l) = l {
                 levels.insert(a.name.clone(), l);
             }
         }
     }
-    let mut model = CompiledStergm::new(
-        s.model,
-        s.attrs,
-        &s.form_coefs,
-        s.pers_coefs.as_deref(),
-        control.stop,
-        control.discordance_fraction,
+    let model = CompiledStergm::new(
+        (&form, form_coefs),
+        pers.as_ref().map(|p| (p, pers_coefs)),
+        n_nodes as u32,
+        all,
         edges(n_nodes, tails, heads)?,
+        control,
     )
     .map_err(engine_error)?;
-    model.set_separable(control.separable).map_err(engine_error)?;
-    Ok(ExternalPtr::new(Compiled { model, form: s.form, pers: s.pers, ids, levels }))
+    Ok(ExternalPtr::new(Compiled { model, ids, names, levels }))
 }
 
 /// The population and network of a compiled STERGM now: the nodes' ids (the
@@ -630,30 +473,23 @@ fn rs_compiled_sync(
     let columns = c.columns(&attrs, new.len())?;
     let added = columns
         .iter()
-        .map(|(_, col)| match col {
-            AttrColumn::Codes(v) => AttrColumn::Codes(v[n_kept..].to_vec()),
-            AttrColumn::Values(v) => AttrColumn::Values(v[n_kept..].to_vec()),
+        .map(|(name, col)| {
+            let tail = match col {
+                AttrColumn::Codes(v) => AttrColumn::Codes(v[n_kept..].to_vec()),
+                AttrColumn::Values(v) => AttrColumn::Values(v[n_kept..].to_vec()),
+            };
+            (name.clone(), tail)
         })
         .collect();
     let edges = edges(new.len() as i32, tails, heads)?;
-    c.model.rebuild(&deleted, new.len() - n_kept, added, edges).map_err(engine_error)?;
+    c.model.rebuild(&deleted, (new.len() - n_kept) as u32, added, edges).map_err(engine_error)?;
+    // the crate updates only the nodes whose codes or values changed
     for (name, col) in columns {
-        let table = c.model.attributes();
         match col {
-            AttrColumn::Codes(v) => {
-                let old = table.codes(table.get(&name).map_err(engine_error)?.id);
-                let (nodes, codes): (Vec<u32>, Vec<u32>) =
-                    (0..n_kept).filter(|&k| old[k] != v[k]).map(|k| (k as u32, v[k])).unzip();
-                if !nodes.is_empty() {
-                    c.model.update_codes(&name, &nodes, &codes).map_err(engine_error)?;
-                }
-            }
-            AttrColumn::Values(v) => {
-                if table.values(table.get_numeric(&name).map_err(engine_error)?.id) != v.as_slice() {
-                    c.model.set_values(&name, v).map_err(engine_error)?;
-                }
-            }
+            AttrColumn::Codes(v) => c.model.set_codes(&name, v),
+            AttrColumn::Values(v) => c.model.set_values(&name, v),
         }
+        .map_err(engine_error)?;
     }
     c.ids = new;
     Ok(())
@@ -663,9 +499,8 @@ fn rs_compiled_sync(
 #[extendr]
 fn rs_compiled_set_coefs(mut c: ExternalPtr<Compiled>, form_coefs: &[f64], pers_coefs: &[f64]) -> Result<()> {
     quiet();
-    let form = c.form.model_coefs(form_coefs).map_err(engine_error)?;
-    let pers = c.pers.as_ref().map(|p| p.model_coefs(pers_coefs)).transpose().map_err(engine_error)?;
-    c.model.set_coefs(&form, pers.as_deref()).map_err(engine_error)
+    let pers = c.model.persistence().map(|_| pers_coefs);
+    c.model.set_coefs(form_coefs, pers).map_err(engine_error)
 }
 
 /// New raw values of an attribute: of some nodes (1-based) of a categorical
@@ -700,9 +535,9 @@ fn rs_compiled_rebuild(
 ) -> Result<()> {
     quiet();
     let deleted: Vec<u32> = deleted.iter().map(|&v| (v - 1) as u32).collect();
-    let n_added = usize::try_from(n_nodes - (c.model.attributes().n_nodes() as i32 - deleted.len() as i32))
+    let n_added = u32::try_from(n_nodes - (c.model.n_nodes() as i32 - deleted.len() as i32))
         .map_err(|_| error(format!("{n_nodes} nodes after {} departures", deleted.len())))?;
-    let columns = c.columns(&added, n_added)?.into_iter().map(|(_, col)| col).collect();
+    let columns = c.columns(&added, n_added as usize)?;
     let edges = edges(n_nodes, tails, heads)?;
     c.model.rebuild(&deleted, n_added, columns, edges).map_err(engine_error)
 }
@@ -723,7 +558,7 @@ fn rs_compiled_step(mut c: ExternalPtr<Compiled>, n_steps: i32, seed: &[f64]) ->
 fn rs_compiled_info(c: ExternalPtr<Compiled>) -> List {
     let (f, p) = c.model.n_types();
     list!(
-        n_nodes = c.model.attributes().n_nodes() as i32,
+        n_nodes = c.model.n_nodes() as i32,
         n_edges = c.model.network().n_edges() as i32,
         types_formation = f as i32,
         types_persistence = p as i32
@@ -734,8 +569,6 @@ extendr_module! {
     mod ergmkit;
     fn rs_spec_names;
     fn rs_coef_index;
-    fn rs_stergm;
-    fn rs_draw;
     fn rs_change_stats;
     fn rs_compile;
     fn rs_compiled_sync;

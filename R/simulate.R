@@ -1,6 +1,6 @@
 ## Simulation on edgelists. Thin wrappers: inputs are checked once, by the
-## Rust side's constructors (their errors become R errors), and nothing is
-## kept between calls. Random numbers come from the engine's own generator,
+## Rust side's constructors (their errors become R errors). A one-call
+## simulation compiles the model, steps it and drops it. Random numbers come from the engine's own generator,
 ## seeded from R's (`set.seed()` makes a run reproducible) unless `seed` is
 ## given.
 
@@ -31,12 +31,14 @@
 #'   per step.
 #' @param separable `TRUE` for the separable step (models with persistence).
 #' @param ctl A `control.simulate.formula.tergm()` list.
-#' @return A control vector for [simulate_stergm()].
+#' @return A control vector for [simulate_stergm()] and [compile_stergm()]:
+#'   tergm's settings, `discordance_fraction`, `per_node` (0 for tergm's rule)
+#'   and `mode` (0 tergm's chain, 1 the separable step).
 #' @export
 stergm_control <- function(min_steps = 1000, max_steps = 1e5, pval = 0.5, add = 1, discordance_fraction = 0.5,
                            per_node = NULL, separable = FALSE) {
   c(min_steps = min_steps, max_steps = max_steps, pval = pval, add = add,
-    discordance_fraction = discordance_fraction, per_node = per_node %||% 0, separable = as.numeric(separable))
+    discordance_fraction = discordance_fraction, per_node = per_node %||% 0, mode = as.numeric(separable))
 }
 
 #' @rdname stergm_control
@@ -72,14 +74,8 @@ as_stergm_control <- function(ctl, discordance_fraction = NULL, per_node = NULL,
 #' @export
 simulate_stergm <- function(el, n, formation, persistence = NULL, coef_form, coef_pers = NULL, attrs,
                             control = stergm_control(), nsteps = 1L, seed = NULL) {
-  el <- el %||% matrix(0L, 0, 2)
-  f <- spec_attrs(formation, attrs)
-  p <- spec_attrs(persistence, attrs)
-  out <- .Call(wrap__rs_stergm, as.integer(n), as.integer(el[, 1]), as.integer(el[, 2]),
-               formation$json, as.numeric(coef_form), f$values, f$levels,
-               if (is.null(persistence)) "" else persistence$json, as.numeric(coef_pers %||% numeric()),
-               p$values, p$levels, as.numeric(control), as.integer(nsteps), engine_seed(seed))
-  structure(cbind(out$tails, out$heads), n_mh = out$n_mh)
+  model <- compile_stergm(el, n, formation, persistence, coef_form, coef_pers, attrs, control)
+  compiled_step(model, nsteps, seed)
 }
 
 #' Exact draws from a dyad-independent ERGM
@@ -97,10 +93,12 @@ simulate_stergm <- function(el, n, formation, persistence = NULL, coef_form, coe
 #' @return The edges, a sorted two-column matrix.
 #' @export
 simulate_exact <- function(n, spec, coef, attrs, method = c("thinning", "types"), seed = NULL) {
-  a <- spec_attrs(spec, attrs)
-  out <- .Call(wrap__rs_draw, as.integer(n), spec$json, as.numeric(coef), a$values, a$levels, match.arg(method),
-               engine_seed(seed))
-  cbind(out$tails, out$heads)
+  control <- stergm_control()
+  control[["mode"]] <- c(thinning = 2, types = 3)[[match.arg(method)]]
+  model <- compile_stergm(NULL, n, spec, NULL, coef, NULL, attrs, control)
+  out <- compiled_step(model, 1L, seed)
+  attr(out, "n_mh") <- NULL
+  out
 }
 
 #' Change statistics
@@ -119,7 +117,7 @@ change_stats <- function(spec, attrs, el, n, dyads) {
   a <- spec_attrs(spec, attrs)
   x <- .Call(wrap__rs_change_stats, as.integer(n), as.integer(el[, 1]), as.integer(el[, 2]), spec$json,
              a$values, a$levels, as.integer(dyads[, 1]), as.integer(dyads[, 2]))
-  matrix(x, nrow = nrow(dyads), dimnames = list(NULL, spec$names))
+  matrix(x, nrow = nrow(dyads), byrow = TRUE, dimnames = list(NULL, spec$names))
 }
 
 #' The attributes a spec reads, in its order: the raw vectors of `attrs`

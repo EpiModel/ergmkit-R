@@ -1,7 +1,7 @@
 ## A compiled STERGM kept from step to step runs the chains of simulate_stergm()
-## with the same inputs and seeds, while coefficients, attributes, departures
+## (a model compiled for one call) with the same inputs and seeds, while coefficients, attributes, departures
 ## and arrivals change.
-test_that("compiled steps are the stateless steps", {
+test_that("a kept model steps as one-call simulations do", {
   set.seed(1)
   n <- 400
   attrs <- list(race = sample(c("B", "H", "W"), n, TRUE), deg = sample(0:3, n, TRUE), age = runif(n, 18, 65))
@@ -45,7 +45,7 @@ test_that("compiled steps are the stateless steps", {
 
 ## The same through compiled_sync(): ids, raw attributes (strings, integers,
 ## numbers) and the network, departures anywhere and arrivals last.
-test_that("synced compiled steps are the stateless steps", {
+test_that("a synced model steps as one-call simulations do", {
   set.seed(2)
   n <- 300
   attrs <- list(race = sample(c("B", "H", "W"), n, TRUE), deg = sample(0:3, n, TRUE), age = runif(n, 18, 65))
