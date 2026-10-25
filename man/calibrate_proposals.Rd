@@ -63,8 +63,9 @@ statistic counts (from y0 & y1 to y0; the formation statistics without a
 persistence model). A candidate passes when the mean of every flow is
 equivalent to the reference's: two one-sided tests at level \code{alpha} with a
 margin of \code{margin} times the reference's mean. The threshold is the smallest
-candidate from which every candidate up passes; the recommendation is the
-threshold times \code{safety}.
+candidate that passes (a failure above it means too few replicates, as more
+proposals never take a step further from its distribution); the
+recommendation is the threshold times \code{safety}.
 }
 \details{
 Only the flows the replicates resolve are tested: a flow of mean 0, or one
