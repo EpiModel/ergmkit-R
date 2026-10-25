@@ -155,8 +155,9 @@ compiled_set_control <- function(model, control) {
 #' persistence model). A candidate passes when the mean of every flow is
 #' equivalent to the reference's: two one-sided tests at level `alpha` with a
 #' margin of `margin` times the reference's mean. The threshold is the smallest
-#' candidate from which every candidate up passes; the recommendation is the
-#' threshold times `safety`.
+#' candidate that passes (a failure above it means too few replicates, as more
+#' proposals never take a step further from its distribution); the
+#' recommendation is the threshold times `safety`.
 #'
 #' Only the flows the replicates resolve are tested: a flow of mean 0, or one
 #' too noisy for the margin (rare levels), is reported but left out of the
@@ -224,7 +225,7 @@ print.ergmkit_calibration <- function(x, ...) {
   if (!any(x$flows$tested)) {
     cat("ergmkit calibration: no recommendation, the replicates resolve no flow at this margin\n")
   } else if (is.na(x$per_node)) {
-    cat("ergmkit calibration: no recommendation, the largest candidate does not pass\n")
+    cat("ergmkit calibration: no recommendation, no candidate passes\n")
   } else {
     cat(sprintf("ergmkit calibration: %g proposals per node (threshold %g, safety factor %g)\n", x$per_node,
                 x$threshold, s$safety))
@@ -242,6 +243,11 @@ print.ergmkit_calibration <- function(x, ...) {
     worst$passes <- x$candidates$passes[match(worst$per_node, x$candidates$per_node)]
     cat("\nThe farthest tested flow of each candidate (interval of the difference, relative):\n")
     print(worst[c("per_node", "passes", "flow", "lower", "upper")], row.names = FALSE)
+    above <- x$candidates$per_node > x$threshold & !x$candidates$passes
+    if (!is.na(x$threshold) && any(above)) {
+      cat("A candidate above the threshold does not pass: by chance, or the reference's own error; more\n",
+          "replicates would settle it.\n", sep = "")
+    }
   }
   untested <- x$flows[!x$flows$tested, ]
   if (nrow(untested) > 0) {
