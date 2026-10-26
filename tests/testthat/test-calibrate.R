@@ -24,7 +24,7 @@ test_that("calibration finds the proposals a step needs", {
   expect_identical(attr(compiled_step(model, seed = 3), "n_mh"), as.integer(round(cal$per_node * n)))
   # an exact draw makes no proposals; settings out of range
   exact <- compile_stergm(NULL, n, persistence, NULL, -6, NULL, list(),
-                          control = c(stergm_control()[1:6], mode = 2))
+                          control = stergm_control(exact = "thinning"))
   expect_error(calibrate_proposals(exact, replicates = 2), "no proposals")
   expect_error(calibrate_proposals(model, ladder = c(1, 0.5)), "increasing")
   expect_error(compiled_set_control(model, stergm_control(separable = TRUE, per_node = 1)[-7]), "control")

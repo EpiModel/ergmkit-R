@@ -9,8 +9,8 @@
 #' tergm's adaptive number of Metropolis-Hastings proposals per step
 #' (`MCMC.burnin.*` of `tergm::control.simulate.formula.tergm()`) and the
 #' discordTNT proposal's discordance fraction; or a number of proposals per
-#' node; and tergm's single chain or the separable step. `as_stergm_control()`
-#' takes tergm's settings from a tergm control list.
+#' node; and tergm's single chain, the separable step or an exact draw.
+#' `as_stergm_control()` takes tergm's settings from a tergm control list.
 #'
 #' tergm's rule takes fewer proposals per node as the population grows, and
 #' the networks thin at large sizes; `per_node` makes the work grow with the
@@ -19,7 +19,31 @@
 #' dyad-independent) and formation exactly by thinning when its terms allow it,
 #' by MCMC over the previous network's non-edges otherwise. Its target is the
 #' step's distribution, which tergm's chain reaches when it runs long enough;
-#' its draws are not tergm's.
+#' its draws are not tergm's. An exact draw replaces the network with a fresh
+#' draw from the formation model at every step (no persistence model, and a
+#' dyad-independent formation model).
+#'
+#' @section Which sampler:
+#' The crate's wiki page "Choosing a sampler"
+#' (`src/rust/ergmkit/docs/wiki/13-Choosing-a-sampler.md`) says why:
+#' - **parity with tergm:** `stergm_control()`, tergm's chain and rule, or
+#'   `as_stergm_control(ctl)`;
+#' - **a dyad-independent persistence model:** `separable = TRUE`, with
+#'   `per_node` from [calibrate_proposals()] if the formation model is
+#'   dyad-dependent (otherwise the step is exact and makes no proposals);
+#' - **a dyad-dependent persistence model:** `per_node` from
+#'   [calibrate_proposals()];
+#' - **duration 1 (no persistence model), dyad-independent formation:**
+#'   `exact = "thinning"`, or `"types"`, faster when the attributes are
+#'   categorical with few node types;
+#' - **duration 1, dyad-dependent formation:** `discordance_fraction = 0` and
+#'   a large `per_node`, from [calibrate_proposals()] with a longer ladder and
+#'   reference.
+#'
+#' `edges`, `nodematch`, `nodefactor`, `nodemix`, `nodecov`, `absdiff` and
+#' blocks are dyad-independent; `concurrent`, `degrange` and `isolates` are
+#' not. A mode that does not fit the model is refused when the model is
+#' compiled or its control set.
 #'
 #' @param min_steps,max_steps,pval,add `MCMC.burnin.min`, `MCMC.burnin.max`,
 #'   `MCMC.burnin.pval` and `MCMC.burnin.add`; tergm's defaults.
@@ -30,15 +54,21 @@
 #' @param per_node `NULL` for tergm's rule, or a number of proposals per node
 #'   per step.
 #' @param separable `TRUE` for the separable step (models with persistence).
+#' @param exact `NULL`, or `"thinning"` or `"types"` for an exact draw at every
+#'   step (see [simulate_exact()]).
 #' @param ctl A `control.simulate.formula.tergm()` list.
 #' @return A control vector for [simulate_stergm()] and [compile_stergm()]:
 #'   tergm's settings, `discordance_fraction`, `per_node` (0 for tergm's rule)
-#'   and `mode` (0 tergm's chain, 1 the separable step).
+#'   and `mode` (0 tergm's chain, 1 the separable step, 2 and 3 an exact draw
+#'   by thinning and by types).
 #' @export
 stergm_control <- function(min_steps = 1000, max_steps = 1e5, pval = 0.5, add = 1, discordance_fraction = 0.5,
-                           per_node = NULL, separable = FALSE) {
+                           per_node = NULL, separable = FALSE, exact = NULL) {
+  if (separable && !is.null(exact)) stop("`separable` or `exact`, not both")
+  mode <- if (is.null(exact)) as.numeric(separable)
+          else c(thinning = 2, types = 3)[[match.arg(exact, c("thinning", "types"))]]
   c(min_steps = min_steps, max_steps = max_steps, pval = pval, add = add,
-    discordance_fraction = discordance_fraction, per_node = per_node %||% 0, mode = as.numeric(separable))
+    discordance_fraction = discordance_fraction, per_node = per_node %||% 0, mode = mode)
 }
 
 #' @rdname stergm_control
@@ -93,9 +123,7 @@ simulate_stergm <- function(el, n, formation, persistence = NULL, coef_form, coe
 #' @return The edges, a sorted two-column matrix.
 #' @export
 simulate_exact <- function(n, spec, coef, attrs, method = c("thinning", "types"), seed = NULL) {
-  control <- stergm_control()
-  control[["mode"]] <- c(thinning = 2, types = 3)[[match.arg(method)]]
-  model <- compile_stergm(NULL, n, spec, NULL, coef, NULL, attrs, control)
+  model <- compile_stergm(NULL, n, spec, NULL, coef, NULL, attrs, stergm_control(exact = match.arg(method)))
   out <- compiled_step(model, 1L, seed)
   attr(out, "n_mh") <- NULL
   out

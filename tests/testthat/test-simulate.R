@@ -76,6 +76,9 @@ test_that("tergm controls convert", {
   expect_identical(unname(as_stergm_control(ctl)), c(2000, 5e4, 0.2, 1, 0.3, 0, 0))
   expect_identical(unname(as_stergm_control(ctl, 0)), c(2000, 5e4, 0.2, 1, 0, 0, 0))
   expect_identical(unname(as_stergm_control(ctl, 0, per_node = 2, separable = TRUE)), c(2000, 5e4, 0.2, 1, 0, 2, 1))
+  expect_identical(stergm_control(exact = "thinning")[["mode"]], 2)
+  expect_identical(stergm_control(exact = "types")[["mode"]], 3)
+  expect_error(stergm_control(separable = TRUE, exact = "types"), "not both")
 })
 
 ## Raw attributes are coded on the Rust side as match() would: the same chain

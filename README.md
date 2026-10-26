@@ -68,6 +68,20 @@ for (week in 1:52) el <- simulate_stergm(el, n, form, pers, coef_form, coef_pers
 nrow(el)
 ```
 
+## Which sampler
+
+The crate's wiki page [Choosing a sampler](src/rust/ergmkit/docs/wiki/13-Choosing-a-sampler.md) says which
+sampler to use in which case, and why. In R, with `c` from `calibrate_proposals()` (also in `?stergm_control`):
+
+| case | `stergm_control()` |
+|---|---|
+| parity with tergm | `stergm_control()`, or `as_stergm_control(ctl)` |
+| persistence and formation dyad-independent | `separable = TRUE`: the step is exact, without proposals |
+| persistence dyad-independent, formation dyad-dependent | `separable = TRUE, per_node = c` |
+| persistence dyad-dependent | `per_node = c` |
+| duration 1 (no persistence model), formation dyad-independent | `exact = "thinning"` |
+| duration 1, formation dyad-dependent | `per_node = c` (large), `discordance_fraction = 0` |
+
 ## The JSON model spec
 
 The format is the crate's: see [ergmkit's README](https://github.com/AdrienLeGuillou/ergmkit#the-model-spec-json)

@@ -12,7 +12,8 @@ stergm_control(
   add = 1,
   discordance_fraction = 0.5,
   per_node = NULL,
-  separable = FALSE
+  separable = FALSE,
+  exact = NULL
 )
 
 as_stergm_control(
@@ -36,19 +37,23 @@ per step.}
 
 \item{separable}{\code{TRUE} for the separable step (models with persistence).}
 
+\item{exact}{\code{NULL}, or \code{"thinning"} or \code{"types"} for an exact draw at every
+step (see \code{\link[=simulate_exact]{simulate_exact()}}).}
+
 \item{ctl}{A \code{control.simulate.formula.tergm()} list.}
 }
 \value{
 A control vector for \code{\link[=simulate_stergm]{simulate_stergm()}} and \code{\link[=compile_stergm]{compile_stergm()}}:
 tergm's settings, \code{discordance_fraction}, \code{per_node} (0 for tergm's rule)
-and \code{mode} (0 tergm's chain, 1 the separable step).
+and \code{mode} (0 tergm's chain, 1 the separable step, 2 and 3 an exact draw
+by thinning and by types).
 }
 \description{
 tergm's adaptive number of Metropolis-Hastings proposals per step
 (\verb{MCMC.burnin.*} of \code{tergm::control.simulate.formula.tergm()}) and the
 discordTNT proposal's discordance fraction; or a number of proposals per
-node; and tergm's single chain or the separable step. \code{as_stergm_control()}
-takes tergm's settings from a tergm control list.
+node; and tergm's single chain, the separable step or an exact draw.
+\code{as_stergm_control()} takes tergm's settings from a tergm control list.
 }
 \details{
 tergm's rule takes fewer proposals per node as the population grows, and
@@ -58,5 +63,33 @@ Bernoulli per edge of the previous network; the persistence model must be
 dyad-independent) and formation exactly by thinning when its terms allow it,
 by MCMC over the previous network's non-edges otherwise. Its target is the
 step's distribution, which tergm's chain reaches when it runs long enough;
-its draws are not tergm's.
+its draws are not tergm's. An exact draw replaces the network with a fresh
+draw from the formation model at every step (no persistence model, and a
+dyad-independent formation model).
 }
+\section{Which sampler}{
+
+The crate's wiki page "Choosing a sampler"
+(\code{src/rust/ergmkit/docs/wiki/13-Choosing-a-sampler.md}) says why:
+\itemize{
+\item \strong{parity with tergm:} \code{stergm_control()}, tergm's chain and rule, or
+\code{as_stergm_control(ctl)};
+\item \strong{a dyad-independent persistence model:} \code{separable = TRUE}, with
+\code{per_node} from \code{\link[=calibrate_proposals]{calibrate_proposals()}} if the formation model is
+dyad-dependent (otherwise the step is exact and makes no proposals);
+\item \strong{a dyad-dependent persistence model:} \code{per_node} from
+\code{\link[=calibrate_proposals]{calibrate_proposals()}};
+\item \strong{duration 1 (no persistence model), dyad-independent formation:}
+\code{exact = "thinning"}, or \code{"types"}, faster when the attributes are
+categorical with few node types;
+\item \strong{duration 1, dyad-dependent formation:} \code{discordance_fraction = 0} and
+a large \code{per_node}, from \code{\link[=calibrate_proposals]{calibrate_proposals()}} with a longer ladder and
+reference.
+}
+
+\code{edges}, \code{nodematch}, \code{nodefactor}, \code{nodemix}, \code{nodecov}, \code{absdiff} and
+blocks are dyad-independent; \code{concurrent}, \code{degrange} and \code{isolates} are
+not. A mode that does not fit the model is refused when the model is
+compiled or its control set.
+}
+
