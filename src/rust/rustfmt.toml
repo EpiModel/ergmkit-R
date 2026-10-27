@@ -1,2 +1,1 @@
-max_width = 110
-use_small_heuristics = "Max"
+# rustfmt's defaults (the crate in ergmkit/ has its own rustfmt.toml).

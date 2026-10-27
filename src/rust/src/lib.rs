@@ -12,8 +12,8 @@
 //! spec's statistics on a network.
 
 use ergmkit::{
-    AttrColumn, Calibration, Columns, CompiledStergm, Control, Draw, Dyad, Mode, ModelSpec, Network, Rng,
-    StopControl, TergmControl,
+    AttrColumn, Calibration, Columns, CompiledStergm, Control, Draw, Dyad, Mode, ModelSpec,
+    Network, Rng, StopControl, TergmControl,
 };
 use extendr_api::prelude::*;
 use extendr_api::{Error, Result};
@@ -36,7 +36,8 @@ fn quiet() {
 
 /// The spec of a JSON text, checked.
 fn parse(json: &str) -> Result<ModelSpec> {
-    let spec: ModelSpec = serde_json::from_str(json).map_err(|e| error(format!("model spec: {e}")))?;
+    let spec: ModelSpec =
+        serde_json::from_str(json).map_err(|e| error(format!("model spec: {e}")))?;
     spec.validate().map_err(engine_error)?;
     Ok(spec)
 }
@@ -54,16 +55,29 @@ fn control(v: &[f64]) -> Result<Control> {
     let stop = if per_node > 0.0 {
         StopControl::PerNode(per_node)
     } else {
-        StopControl::Tergm(TergmControl { min_proposals: min as u32, max_proposals: max as u32, pval, add })
+        StopControl::Tergm(TergmControl {
+            min_proposals: min as u32,
+            max_proposals: max as u32,
+            pval,
+            add,
+        })
     };
     let mode = match mode as i32 {
         0 => Mode::Chain,
         1 => Mode::Separable,
         2 => Mode::Exact(Draw::Thinning),
         3 => Mode::Exact(Draw::Types),
-        _ => return Err(error("control: mode 0 (chain), 1 (separable), 2 or 3 (exact draw)")),
+        _ => {
+            return Err(error(
+                "control: mode 0 (chain), 1 (separable), 2 or 3 (exact draw)",
+            ));
+        }
     };
-    Ok(Control { stop, discordance_fraction, mode })
+    Ok(Control {
+        stop,
+        discordance_fraction,
+        mode,
+    })
 }
 
 /// The generator of a seed: one number (as `libergmrs::set_seed()`), or two
@@ -86,7 +100,10 @@ fn edges(n_nodes: i32, tails: &[i32], heads: &[i32]) -> Result<Vec<Dyad>> {
     let mut out = Vec::with_capacity(tails.len());
     for (k, (&i, &j)) in tails.iter().zip(heads).enumerate() {
         if !(1..=n_nodes).contains(&i) || !(1..=n_nodes).contains(&j) || i == j {
-            return Err(error(format!("edge {}: ({i}, {j}) on {n_nodes} nodes", k + 1)));
+            return Err(error(format!(
+                "edge {}: ({i}, {j}) on {n_nodes} nodes",
+                k + 1
+            )));
         }
         let d = Dyad::new(i as u32 - 1, j as u32 - 1);
         if !seen.insert(d) {
@@ -119,7 +136,10 @@ fn dyads(n_nodes: i32, tails: &[i32], heads: &[i32]) -> Result<Vec<Dyad>> {
 fn edgelist(nw: &Network) -> (Vec<i32>, Vec<i32>) {
     let mut e: Vec<(u32, u32)> = nw.edges().iter().map(|d| d.nodes()).collect();
     e.sort_unstable();
-    (e.iter().map(|&(i, _)| i as i32 + 1).collect(), e.iter().map(|&(_, j)| j as i32 + 1).collect())
+    (
+        e.iter().map(|&(i, _)| i as i32 + 1).collect(),
+        e.iter().map(|&(_, j)| j as i32 + 1).collect(),
+    )
 }
 
 /// The numbers of an R vector: doubles, integers or logicals (NA as NaN).
@@ -128,7 +148,17 @@ fn numbers(x: &Robj) -> Option<Vec<f64>> {
         return Some(v.to_vec());
     }
     if let Some(v) = x.as_integer_slice() {
-        return Some(v.iter().map(|&c| if c == i32::MIN { f64::NAN } else { f64::from(c) }).collect());
+        return Some(
+            v.iter()
+                .map(|&c| {
+                    if c == i32::MIN {
+                        f64::NAN
+                    } else {
+                        f64::from(c)
+                    }
+                })
+                .collect(),
+        );
     }
     x.as_logical_slice().map(|v| {
         v.iter()
@@ -167,20 +197,39 @@ impl Levels {
     /// The levels of a vector of R values (numbers or strings), in code order.
     fn new(name: &str, values: &Robj) -> Result<Levels> {
         if let Some(s) = values.as_str_iter() {
-            return Ok(Levels::Strings(s.enumerate().map(|(k, v)| (v.to_owned(), k as u32)).collect()));
+            return Ok(Levels::Strings(
+                s.enumerate()
+                    .map(|(k, v)| (v.to_owned(), k as u32))
+                    .collect(),
+            ));
         }
-        let v = numbers(values)
-            .ok_or_else(|| error(format!("attribute `{name}`: levels neither numbers nor strings")))?;
+        let v = numbers(values).ok_or_else(|| {
+            error(format!(
+                "attribute `{name}`: levels neither numbers nor strings"
+            ))
+        })?;
         let integral = v.iter().all(|x| x.is_finite() && x.fract() == 0.0);
-        let (min, max) = v.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &x| (a.min(x), b.max(x)));
+        let (min, max) = v
+            .iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &x| {
+                (a.min(x), b.max(x))
+            });
         if integral && !v.is_empty() && max - min < 65536.0 {
             let mut table = vec![u32::MAX; (max - min) as usize + 1];
             for (k, &x) in v.iter().enumerate() {
                 table[(x - min) as usize] = k as u32;
             }
-            return Ok(Levels::Dense { min: min as i64, table });
+            return Ok(Levels::Dense {
+                min: min as i64,
+                table,
+            });
         }
-        Ok(Levels::Numbers(v.iter().enumerate().map(|(k, &x)| (number_key(x), k as u32)).collect()))
+        Ok(Levels::Numbers(
+            v.iter()
+                .enumerate()
+                .map(|(k, &x)| (number_key(x), k as u32))
+                .collect(),
+        ))
     }
 
     /// The code of a number, if it is a level.
@@ -188,7 +237,11 @@ impl Levels {
         match self {
             Levels::Dense { min, table } if v.fract() == 0.0 => {
                 let k = (v as i64).checked_sub(*min)?;
-                usize::try_from(k).ok().and_then(|k| table.get(k)).copied().filter(|&c| c != u32::MAX)
+                usize::try_from(k)
+                    .ok()
+                    .and_then(|k| table.get(k))
+                    .copied()
+                    .filter(|&c| c != u32::MAX)
             }
             Levels::Numbers(m) => m.get(&number_key(v)).copied(),
             // as R's match(), a number against strings is its text
@@ -209,7 +262,10 @@ impl Levels {
     /// factor).
     fn encode(&self, name: &str, x: &Robj) -> Result<Vec<u32>> {
         let outside = |node: usize| {
-            error(format!("attribute `{name}`: node {} has a value outside its levels", node + 1))
+            error(format!(
+                "attribute `{name}`: node {} has a value outside its levels",
+                node + 1
+            ))
         };
         if x.inherits("factor") {
             let labels: Vec<Option<u32>> = x
@@ -230,12 +286,20 @@ impl Levels {
                 .collect();
         }
         if let Some(s) = x.as_str_iter() {
-            return s.enumerate().map(|(node, v)| self.string(v).ok_or_else(|| outside(node))).collect();
+            return s
+                .enumerate()
+                .map(|(node, v)| self.string(v).ok_or_else(|| outside(node)))
+                .collect();
         }
         let v = numbers(x).ok_or_else(|| {
-            error(format!("attribute `{name}`: neither numbers, strings, logicals nor a factor"))
+            error(format!(
+                "attribute `{name}`: neither numbers, strings, logicals nor a factor"
+            ))
         })?;
-        v.iter().enumerate().map(|(node, &c)| self.number(c).ok_or_else(|| outside(node))).collect()
+        v.iter()
+            .enumerate()
+            .map(|(node, &c)| self.number(c).ok_or_else(|| outside(node)))
+            .collect()
     }
 }
 
@@ -339,7 +403,8 @@ fn rs_change_stats(
     let columns = columns(&spec, &attrs, &levels)?;
     let edges = edges(n_nodes, tails, heads)?;
     let dyads = dyads(n_nodes, dyad_tails, dyad_heads)?;
-    spec.change_stats(n_nodes as u32, columns, &edges, &dyads).map_err(engine_error)
+    spec.change_stats(n_nodes as u32, columns, &edges, &dyads)
+        .map_err(engine_error)
 }
 
 /// A compiled STERGM kept from step to step: its nodes' ids, and the
@@ -357,7 +422,9 @@ impl Compiled {
     /// The column of attribute `name` from raw values: coded if categorical.
     fn column(&self, name: &str, x: &Robj) -> Result<AttrColumn> {
         if !self.names.iter().any(|n| n == name) {
-            return Err(error(format!("attribute `{name}` is not read by the model")));
+            return Err(error(format!(
+                "attribute `{name}` is not read by the model"
+            )));
         }
         column(name, self.levels.get(name), x)
     }
@@ -369,9 +436,14 @@ impl Compiled {
         self.names
             .iter()
             .map(|name| {
-                let x = given.get(name.as_str()).ok_or_else(|| error(format!("no attribute `{name}`")))?;
+                let x = given
+                    .get(name.as_str())
+                    .ok_or_else(|| error(format!("no attribute `{name}`")))?;
                 if x.len() != len {
-                    return Err(error(format!("attribute `{name}`: {} values for {len} nodes", x.len())));
+                    return Err(error(format!(
+                        "attribute `{name}`: {} values for {len} nodes",
+                        x.len()
+                    )));
                 }
                 Ok((name.clone(), self.column(name, x)?))
             })
@@ -405,7 +477,11 @@ fn rs_compile(
         return Err(error(format!("{} ids for {n_nodes} nodes", ids.len())));
     }
     let form = parse(form)?;
-    let pers = if pers.is_empty() { None } else { Some(parse(pers)?) };
+    let pers = if pers.is_empty() {
+        None
+    } else {
+        Some(parse(pers)?)
+    };
     let mut all = columns(&form, &form_attrs, &form_levels)?;
     if let Some(p) = &pers {
         for (name, column) in columns(p, &pers_attrs, &pers_levels)? {
@@ -437,7 +513,12 @@ fn rs_compile(
         control,
     )
     .map_err(engine_error)?;
-    Ok(ExternalPtr::new(Compiled { model, ids, names, levels }))
+    Ok(ExternalPtr::new(Compiled {
+        model,
+        ids,
+        names,
+        levels,
+    }))
 }
 
 /// The population and network of a compiled STERGM now: the nodes' ids (the
@@ -482,7 +563,9 @@ fn rs_compiled_sync(
         })
         .collect();
     let edges = edges(new.len() as i32, tails, heads)?;
-    c.model.rebuild(&deleted, (new.len() - n_kept) as u32, added, edges).map_err(engine_error)?;
+    c.model
+        .rebuild(&deleted, (new.len() - n_kept) as u32, added, edges)
+        .map_err(engine_error)?;
     // the crate updates only the nodes whose codes or values changed
     for (name, col) in columns {
         match col {
@@ -497,7 +580,11 @@ fn rs_compiled_sync(
 
 /// New coefficients for a compiled STERGM.
 #[extendr]
-fn rs_compiled_set_coefs(mut c: ExternalPtr<Compiled>, form_coefs: &[f64], pers_coefs: &[f64]) -> Result<()> {
+fn rs_compiled_set_coefs(
+    mut c: ExternalPtr<Compiled>,
+    form_coefs: &[f64],
+    pers_coefs: &[f64],
+) -> Result<()> {
     quiet();
     let pers = c.model.persistence().map(|_| pers_coefs);
     c.model.set_coefs(form_coefs, pers).map_err(engine_error)
@@ -506,18 +593,25 @@ fn rs_compiled_set_coefs(mut c: ExternalPtr<Compiled>, form_coefs: &[f64], pers_
 /// New raw values of an attribute: of some nodes (1-based) of a categorical
 /// one, or of every node (`nodes` NULL; always for a numeric one).
 #[extendr]
-fn rs_compiled_set_attr(mut c: ExternalPtr<Compiled>, name: &str, values: Robj, nodes: Robj) -> Result<()> {
+fn rs_compiled_set_attr(
+    mut c: ExternalPtr<Compiled>,
+    name: &str,
+    values: Robj,
+    nodes: Robj,
+) -> Result<()> {
     quiet();
     match (c.column(name, &values)?, nodes.as_integer_slice()) {
         (AttrColumn::Codes(codes), Some(nodes)) => {
             let nodes: Vec<u32> = nodes.iter().map(|&v| (v - 1) as u32).collect();
-            c.model.update_codes(name, &nodes, &codes).map_err(engine_error)
+            c.model
+                .update_codes(name, &nodes, &codes)
+                .map_err(engine_error)
         }
         (AttrColumn::Codes(codes), None) => c.model.set_codes(name, codes).map_err(engine_error),
         (AttrColumn::Values(v), None) => c.model.set_values(name, v).map_err(engine_error),
-        (AttrColumn::Values(_), Some(_)) => {
-            Err(error(format!("attribute `{name}`: a numeric attribute takes every node's values")))
-        }
+        (AttrColumn::Values(_), Some(_)) => Err(error(format!(
+            "attribute `{name}`: a numeric attribute takes every node's values"
+        ))),
     }
 }
 
@@ -536,10 +630,17 @@ fn rs_compiled_rebuild(
     quiet();
     let deleted: Vec<u32> = deleted.iter().map(|&v| (v - 1) as u32).collect();
     let n_added = u32::try_from(n_nodes - (c.model.n_nodes() as i32 - deleted.len() as i32))
-        .map_err(|_| error(format!("{n_nodes} nodes after {} departures", deleted.len())))?;
+        .map_err(|_| {
+            error(format!(
+                "{n_nodes} nodes after {} departures",
+                deleted.len()
+            ))
+        })?;
     let columns = c.columns(&added, n_added as usize)?;
     let edges = edges(n_nodes, tails, heads)?;
-    c.model.rebuild(&deleted, n_added, columns, edges).map_err(engine_error)
+    c.model
+        .rebuild(&deleted, n_added, columns, edges)
+        .map_err(engine_error)
 }
 
 /// `n_steps` time steps of a compiled STERGM; `list(tails, heads, n_mh)`.
@@ -547,7 +648,9 @@ fn rs_compiled_rebuild(
 fn rs_compiled_step(mut c: ExternalPtr<Compiled>, n_steps: i32, seed: &[f64]) -> Result<List> {
     quiet();
     let mut rng = rng(seed)?;
-    let n_mh: Vec<i32> = (0..n_steps).map(|_| c.model.step(&mut rng) as i32).collect();
+    let n_mh: Vec<i32> = (0..n_steps)
+        .map(|_| c.model.step(&mut rng) as i32)
+        .collect();
     let (tails, heads) = edgelist(c.model.network());
     Ok(list!(tails = tails, heads = heads, n_mh = n_mh))
 }
@@ -579,18 +682,33 @@ fn rs_compiled_calibrate(
     quiet();
     let mut rng = rng(seed)?;
     let replicates = u32::try_from(replicates).map_err(|_| error("replicates: at least 2"))?;
-    let calibration = Calibration { ladder: ladder.to_vec(), reference, replicates, margin, alpha, safety };
-    let report = c.model.calibrate(&calibration, &mut rng).map_err(engine_error)?;
+    let calibration = Calibration {
+        ladder: ladder.to_vec(),
+        reference,
+        replicates,
+        margin,
+        alpha,
+        safety,
+    };
+    let report = c
+        .model
+        .calibrate(&calibration, &mut rng)
+        .map_err(engine_error)?;
     let flows = &report.flows;
     let flows = list!(
         name = flows.iter().map(|f| f.name.clone()).collect::<Vec<_>>(),
         mean = flows.iter().map(|f| f.mean).collect::<Vec<_>>(),
         sd = flows.iter().map(|f| f.sd).collect::<Vec<_>>(),
         tested = flows.iter().map(|f| f.tested).collect::<Vec<_>>(),
-        needed = flows.iter().map(|f| f.needed.map_or(Rfloat::na(), |n| Rfloat::from(n as f64))).collect::<Vec<_>>()
+        needed = flows
+            .iter()
+            .map(|f| f.needed.map_or(Rfloat::na(), |n| Rfloat::from(n as f64)))
+            .collect::<Vec<_>>()
     );
     let rungs = &report.rungs;
-    let flat = |f: &dyn Fn(&ergmkit::calibration::Rung) -> Vec<f64>| rungs.iter().flat_map(f).collect::<Vec<_>>();
+    let flat = |f: &dyn Fn(&ergmkit::calibration::Rung) -> Vec<f64>| {
+        rungs.iter().flat_map(f).collect::<Vec<_>>()
+    };
     let na = |x: Option<f64>| x.map_or(Rfloat::na(), Rfloat::from);
     Ok(list!(
         flows = flows,
@@ -599,7 +717,10 @@ fn rs_compiled_calibrate(
         mean = flat(&|r| r.mean.clone()),
         lower = flat(&|r| r.lower.clone()),
         upper = flat(&|r| r.upper.clone()),
-        equivalent = rungs.iter().flat_map(|r| r.equivalent.clone()).collect::<Vec<_>>(),
+        equivalent = rungs
+            .iter()
+            .flat_map(|r| r.equivalent.clone())
+            .collect::<Vec<_>>(),
         threshold = na(report.threshold),
         recommended = na(report.per_node)
     ))
