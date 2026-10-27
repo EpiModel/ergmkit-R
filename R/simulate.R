@@ -45,8 +45,9 @@
 #' not. A mode that does not fit the model is refused when the model is
 #' compiled or its control set.
 #'
-#' @param min_steps,max_steps,pval,add `MCMC.burnin.min`, `MCMC.burnin.max`,
-#'   `MCMC.burnin.pval` and `MCMC.burnin.add`; tergm's defaults.
+#' @param min_proposals,max_proposals,pval,add tergm's `MCMC.burnin.min`,
+#'   `MCMC.burnin.max`, `MCMC.burnin.pval` and `MCMC.burnin.add`, with its
+#'   defaults: the bounds on the number of proposals of a step, and its test.
 #' @param discordance_fraction The probability that a proposal is drawn among
 #'   the dyads toggled during the step (tergm's 0.5; 0 for duration-1
 #'   networks, as EpiModel does). For `as_stergm_control()`, `NULL` takes it
@@ -62,12 +63,12 @@
 #'   and `mode` (0 tergm's chain, 1 the separable step, 2 and 3 an exact draw
 #'   by thinning and by types).
 #' @export
-stergm_control <- function(min_steps = 1000, max_steps = 1e5, pval = 0.5, add = 1, discordance_fraction = 0.5,
-                           per_node = NULL, separable = FALSE, exact = NULL) {
+stergm_control <- function(min_proposals = 1000, max_proposals = 1e5, pval = 0.5, add = 1,
+                           discordance_fraction = 0.5, per_node = NULL, separable = FALSE, exact = NULL) {
   if (separable && !is.null(exact)) stop("`separable` or `exact`, not both")
   mode <- if (is.null(exact)) as.numeric(separable)
           else c(thinning = 2, types = 3)[[match.arg(exact, c("thinning", "types"))]]
-  c(min_steps = min_steps, max_steps = max_steps, pval = pval, add = add,
+  c(min_proposals = min_proposals, max_proposals = max_proposals, pval = pval, add = add,
     discordance_fraction = discordance_fraction, per_node = per_node %||% 0, mode = mode)
 }
 

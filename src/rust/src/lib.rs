@@ -41,20 +41,20 @@ fn parse(json: &str) -> Result<ModelSpec> {
     Ok(spec)
 }
 
-/// The step's control, from `c(min_steps, max_steps, pval, add,
+/// The step's control, from `c(min_proposals, max_proposals, pval, add,
 /// discordance_fraction, per_node, mode)`: `per_node` 0 means tergm's rule;
 /// `mode` 0 tergm's chain, 1 the separable step, 2 an exact draw by thinning,
 /// 3 by types.
 fn control(v: &[f64]) -> Result<Control> {
     let &[min, max, pval, add, discordance_fraction, per_node, mode] = v else {
         return Err(error(
-            "control: c(min_steps, max_steps, pval, add, discordance_fraction, per_node, mode)",
+            "control: c(min_proposals, max_proposals, pval, add, discordance_fraction, per_node, mode)",
         ));
     };
     let stop = if per_node > 0.0 {
         StopControl::PerNode(per_node)
     } else {
-        StopControl::Tergm(TergmControl { min_steps: min as u32, max_steps: max as u32, pval, add })
+        StopControl::Tergm(TergmControl { min_proposals: min as u32, max_proposals: max as u32, pval, add })
     };
     let mode = match mode as i32 {
         0 => Mode::Chain,

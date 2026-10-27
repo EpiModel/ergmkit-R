@@ -6,8 +6,8 @@
 \title{Control of the STERGM time step}
 \usage{
 stergm_control(
-  min_steps = 1000,
-  max_steps = 1e+05,
+  min_proposals = 1000,
+  max_proposals = 1e+05,
   pval = 0.5,
   add = 1,
   discordance_fraction = 0.5,
@@ -24,8 +24,9 @@ as_stergm_control(
 )
 }
 \arguments{
-\item{min_steps, max_steps, pval, add}{\code{MCMC.burnin.min}, \code{MCMC.burnin.max},
-\code{MCMC.burnin.pval} and \code{MCMC.burnin.add}; tergm's defaults.}
+\item{min_proposals, max_proposals, pval, add}{tergm's \code{MCMC.burnin.min},
+\code{MCMC.burnin.max}, \code{MCMC.burnin.pval} and \code{MCMC.burnin.add}, with its
+defaults: the bounds on the number of proposals of a step, and its test.}
 
 \item{discordance_fraction}{The probability that a proposal is drawn among
 the dyads toggled during the step (tergm's 0.5; 0 for duration-1
