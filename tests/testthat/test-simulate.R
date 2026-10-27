@@ -5,9 +5,9 @@ test_that("exact draws are on target, by thinning and by types", {
   # the expected number of edges, summed over dyads
   pairs <- t(combn(x$n, 2))
   code <- match(x$attrs$race, c("B", "H", "W"))
-  log_odds <- coef[1] + c(0, 0.4, 0.8)[code[pairs[, 1]]] + c(0, 0.4, 0.8)[code[pairs[, 2]]] +
+  eta <- coef[1] + c(0, 0.4, 0.8)[code[pairs[, 1]]] + c(0, 0.4, 0.8)[code[pairs[, 2]]] +
     coef[5] * (x$attrs$grp[pairs[, 1]] == x$attrs$grp[pairs[, 2]])
-  p <- stats::plogis(log_odds)
+  p <- stats::plogis(eta)
   for (method in c("thinning", "types")) {
     set.seed(1)
     edges <- replicate(300, nrow(simulate_exact(x$n, spec, coef, x$attrs, method)))

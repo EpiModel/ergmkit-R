@@ -153,11 +153,11 @@ compiled_set_control <- function(model, control) {
 #' (its change from y0 to y0 | y1) and the dissolutions each persistence
 #' statistic counts (from y0 & y1 to y0; the formation statistics without a
 #' persistence model). A candidate passes when the mean of every flow is
-#' equivalent to the reference's: two one-sided tests at significance level
-#' `significance` with a margin of `margin` times the reference's mean. The
-#' threshold is the smallest candidate that passes (a failure above it means too
-#' few replicates, as more proposals never take a step further from its
-#' distribution); the recommendation is the threshold times `safety`.
+#' equivalent to the reference's: two one-sided tests at level `alpha` with a
+#' margin of `margin` times the reference's mean. The threshold is the smallest
+#' candidate that passes (a failure above it means too few replicates, as more
+#' proposals never take a step further from its distribution); the
+#' recommendation is the threshold times `safety`.
 #'
 #' Only the flows the replicates resolve are tested: those whose interval, for
 #' a candidate as good as the reference, would take at most a third of the
@@ -179,7 +179,7 @@ compiled_set_control <- function(model, control) {
 #' @param replicates The number of steps of the reference and of each
 #'   candidate.
 #' @param margin The equivalence margin, relative to the reference's mean flow.
-#' @param significance The significance level of each of the two one-sided tests.
+#' @param alpha The level of each of the two one-sided tests.
 #' @param safety The recommendation is the threshold times this factor.
 #' @param seed `NULL` to seed the engine from R's generator, or a number.
 #' @return An `ergmkit_calibration`, a list:
@@ -190,7 +190,7 @@ compiled_set_control <- function(model, control) {
 #'   - `flows`: a data frame, per flow, its `name`, the reference's `mean` and
 #'     `sd`, whether it is `tested`, and the replicates `needed` to test it;
 #'   - `rungs`: a data frame, per candidate and flow, the candidate's `mean`,
-#'     the `lower` and `upper` bounds of the (1 - 2 `significance`) confidence
+#'     the `lower` and `upper` bounds of the (1 - 2 `alpha`) confidence
 #'     interval of its difference with the reference's mean, relative to it,
 #'     and whether it is `equivalent` (the interval within the margin);
 #'   - `settings`: the arguments.
@@ -206,9 +206,9 @@ compiled_set_control <- function(model, control) {
 #' compiled_set_control(model, stergm_control(per_node = cal$per_node))
 #' @export
 calibrate_proposals <- function(model, ladder = 2^(-3:2), reference = 16, replicates = 4000, margin = 0.05,
-                                significance = 0.05, safety = 2, seed = NULL) {
+                                alpha = 0.05, safety = 2, seed = NULL) {
   out <- .Call(wrap__rs_compiled_calibrate, model$ptr, as.numeric(ladder), as.numeric(reference),
-               as.integer(replicates), as.numeric(margin), as.numeric(significance), as.numeric(safety),
+               as.integer(replicates), as.numeric(margin), as.numeric(alpha), as.numeric(safety),
                engine_seed(seed))
   flows <- as.data.frame(out$flows)
   k <- nrow(flows)
@@ -218,7 +218,7 @@ calibrate_proposals <- function(model, ladder = 2^(-3:2), reference = 16, replic
                  candidates = data.frame(per_node = out$per_node, passes = out$passes), flows = flows,
                  rungs = rungs,
                  settings = list(ladder = ladder, reference = reference, replicates = replicates, margin = margin,
-                                 significance = significance, safety = safety)),
+                                 alpha = alpha, safety = safety)),
             class = "ergmkit_calibration")
 }
 
@@ -234,7 +234,7 @@ print.ergmkit_calibration <- function(x, ...) {
                 x$threshold, s$safety))
   }
   cat(sprintf("%d steps per candidate against %g per node; margin %g%%, tests at %g\n", s$replicates,
-              s$reference, 100 * s$margin, s$significance))
+              s$reference, 100 * s$margin, s$alpha))
   tested <- x$flows$name[x$flows$tested]
   r <- x$rungs[x$rungs$flow %in% tested, ]
   worst <- do.call(rbind, lapply(split(r, r$per_node), function(d) {

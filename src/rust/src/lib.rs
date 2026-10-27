@@ -572,15 +572,14 @@ fn rs_compiled_calibrate(
     reference: f64,
     replicates: i32,
     margin: f64,
-    significance: f64,
+    alpha: f64,
     safety: f64,
     seed: &[f64],
 ) -> Result<List> {
     quiet();
     let mut rng = rng(seed)?;
     let replicates = u32::try_from(replicates).map_err(|_| error("replicates: at least 2"))?;
-    let calibration =
-        Calibration { ladder: ladder.to_vec(), reference, replicates, margin, significance, safety };
+    let calibration = Calibration { ladder: ladder.to_vec(), reference, replicates, margin, alpha, safety };
     let report = c.model.calibrate(&calibration, &mut rng).map_err(engine_error)?;
     let flows = &report.flows;
     let flows = list!(
@@ -588,14 +587,10 @@ fn rs_compiled_calibrate(
         mean = flows.iter().map(|f| f.mean).collect::<Vec<_>>(),
         sd = flows.iter().map(|f| f.sd).collect::<Vec<_>>(),
         tested = flows.iter().map(|f| f.tested).collect::<Vec<_>>(),
-        needed = flows
-            .iter()
-            .map(|f| f.needed.map_or(Rfloat::na(), |n| Rfloat::from(n as f64)))
-            .collect::<Vec<_>>()
+        needed = flows.iter().map(|f| f.needed.map_or(Rfloat::na(), |n| Rfloat::from(n as f64))).collect::<Vec<_>>()
     );
     let rungs = &report.rungs;
-    let flat =
-        |f: &dyn Fn(&ergmkit::calibration::Rung) -> Vec<f64>| rungs.iter().flat_map(f).collect::<Vec<_>>();
+    let flat = |f: &dyn Fn(&ergmkit::calibration::Rung) -> Vec<f64>| rungs.iter().flat_map(f).collect::<Vec<_>>();
     let na = |x: Option<f64>| x.map_or(Rfloat::na(), Rfloat::from);
     Ok(list!(
         flows = flows,
