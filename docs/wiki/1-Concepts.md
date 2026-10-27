@@ -1,6 +1,8 @@
 # Concepts
 
-What ergmkit's pieces are, without code. Each section ends with the page that explains it technically.
+What ergmkit's pieces are, without code. Each section ends with the page that explains it technically. The
+last one, [Notation](#notation-the-greek-letters), says what each Greek letter of the wiki and the code stands
+for.
 
 ## A network and its nodes
 
@@ -11,23 +13,21 @@ categorical ones (age group, race), given as codes into a list of levels, and nu
 
 ## ERGMs: statistics and coefficients
 
-An ERGM gives a network y a probability proportional to exp(coefs · g(y)). The statistics g count features of
-the network (edges, edges within an age group, nodes with two or more partners), and the coefficients `coefs`
-weigh them. A sampler never needs g itself, only how it changes when one dyad is toggled: the **change
-statistics**. The coefficients times a dyad's change statistics are its **log-odds** of being an edge, given the
-rest of the network (the linear predictor, `log_odds` in the code); they decide whether the sampler accepts a
-toggle. A coefficient of −∞ is a **structural zero**: a dyad whose change on that statistic is not 0 can never
-be an edge.
+An ERGM gives a network y the probability P(y) ∝ exp(θ · g(y)). The statistics g count features of the network
+(edges, edges within an age group, nodes with two or more partners), and the coefficients θ weigh them. A
+sampler never needs g itself, only how it changes when one dyad is toggled: the **change statistics**. The
+**linear predictor** of a toggle, η = θ · Δg, decides whether the sampler accepts it. A coefficient of −∞ is a
+**structural zero**: a dyad whose change on that statistic is not 0 can never be an edge.
 → [Terms and models](3-Terms-and-models.md)
 
 ## Dyad independence
 
 A term is **dyad-independent** when its change statistics at a dyad depend only on the two nodes' attributes
 (edges, nodematch, nodefactor, absdiff), not on the rest of the network (concurrent, degree terms). A model of
-such terms makes every dyad an edge independently, with probability logistic(log_odds). Two things follow:
+such terms makes every dyad an edge independently, with probability logistic(η). Two things follow:
 - the network can be drawn exactly, without MCMC (→ [Exact draws](6-Exact-draws.md));
-- the dyad-independent part of the log-odds can be computed before the chain runs: a constant, a value per node, a
-  table over pairs of node types (→ [The linear predictor in parts](4-Linear-predictor-parts.md)).
+- the dyad-independent part of η can be computed before the chain runs: a constant, a value per node, a table
+  over pairs of node types (→ [The linear predictor in parts](4-Linear-predictor-parts.md)).
 
 ## STERGMs: one time step
 
@@ -42,12 +42,12 @@ whose relations last one step (one-off contacts) has only a formation model, sim
 ## The within-step chain
 
 tergm draws y₁ by Metropolis–Hastings: from y₀, propose toggles (**discordTNT**: half the time an edge, half the
-time any dyad, sometimes a dyad already toggled in the step) and accept each with probability min(1, exp(log_odds)
-× proposal ratio). A **stopping rule** decides how many proposals a step makes: tergm's adaptive rule, a number
-per node, or a fixed number. How many per node a model needs can be measured once, by a **calibration** ([Stopping
-rules](12-Stopping-rules.md)). ergmkit can also draw the two parts separately (the **separable step**):
-persistence exactly, formation exactly or by MCMC over y₀'s non-edges alone. A duration-1 network can instead be
-drawn afresh at every step (an **exact draw**).
+time any dyad, sometimes a dyad already toggled in the step) and accept each with probability
+min(1, exp(η) × proposal ratio). A **stopping rule** decides how many proposals a step makes: tergm's adaptive
+rule, a number per node, or a fixed number. How many per node a model needs can be measured once, by a
+**calibration** ([Stopping rules](12-Stopping-rules.md)). ergmkit can also draw the two parts separately (the **separable
+step**): persistence exactly, formation exactly or by MCMC over y₀'s non-edges alone. A duration-1 network can
+instead be drawn afresh at every step (an **exact draw**).
 → [The time step](5-Time-step.md); which to use when: [Choosing a sampler](13-Choosing-a-sampler.md)
 
 ## One way in: specs, compiled once
@@ -76,6 +76,20 @@ lets changes be checked by equality, on top of statistical tests.
 
 ## What is not there
 
-Estimation (fitting the coefficients), directed and bipartite networks, shared-partner terms (triangles, gwesp),
-and an MCMC sampler for static ERGMs with dyad-dependent terms. [Extending](9-Extending.md) says what each would
-touch.
+Estimation (fitting θ), directed and bipartite networks, shared-partner terms (triangles, gwesp), and an MCMC
+sampler for static ERGMs with dyad-dependent terms. [Extending](9-Extending.md) says what each would touch.
+
+## Notation: the Greek letters
+
+The wiki and the code keep the usual statistical names. Each stands for:
+
+| letter | in the code | what it is |
+|---|---|---|
+| θ, theta | `theta`; a model's checked coefficients are `Coefs` | the coefficients, one per statistic, which weigh the statistics |
+| Δg | `changes`, `add_change` | a toggle's change statistics: the statistics with the dyad as an edge, minus without it |
+| η, eta | `eta` (`Coefs::eta`, `Parts::eta`, `math::eta_from`), `node_eta`, `eta_bound` | the linear predictor of a toggle, θ · Δg: the dyad's log-odds of being an edge, given the rest of the network. Under a dyad-independent model, the dyad is an edge with probability logistic(η) = 1 / (1 + e^−η) |
+| μ, mu | `mu`, `mu_ij`, in the thinning draw's docs | a dyad's hazard, ln(1 + e^η). The edge probability is 1 − e^−μ = logistic(η), so a Poisson count of mean μ is nonzero with exactly that probability |
+| τ, tau | `types` | a node's type: its codes of the attributes the table terms read, combined into one number |
+| α, alpha | `Calibration::alpha`; `alpha` in R's `calibrate_proposals()` | the calibration's significance level, for each one-sided test (0.05 by default) |
+| δ, delta | `delta`, in the calibration | the margin in a flow's own units: `margin` times the reference's mean |
+| χ², chi2 | `chi2`, in the exact-distribution tests | Pearson's chi-square statistic, which compares many steps' outcomes with their exact distribution |
