@@ -119,7 +119,8 @@ for (week in 1:52) el <- simulate_stergm(el, n, spec, pers, coef, coef_pers = lo
 The package stops at statnet and the engine: specs from formulas and fits, and simulations that take and
 return edgelists. A simulator that steps networks as part of a larger model calls these functions with its own
 state. For EpiModel, that layer lives outside this package, in epimodel-libergm's `R/epimodel/ergmkit.R`, which
-is meant to move into EpiModel. For a caller that maps a fit's coefficients at every step (they change, their names
+is meant to move into EpiModel. [docs/epimodelhiv-project.md](docs/epimodelhiv-project.md) says how to set up an
+EpiModelHIV-p project with it. For a caller that maps a fit's coefficients at every step (they change, their names
 do not), `spec_coef_index()` gives the positions once.
 
 ## What is supported

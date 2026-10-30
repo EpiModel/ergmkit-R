@@ -4,3 +4,4 @@
 ^src/rust/ergmkit/examples$
 ^README\.md$
 ^\.gitignore$
+^docs$
