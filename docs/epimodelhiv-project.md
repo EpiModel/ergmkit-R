@@ -1,7 +1,11 @@
 # An EpiModelHIV project with ergmkit
 
-How to run an EpiModelHIV-p project's networks with ergmkit: where the pieces are, how to install them, and the two
-controls that switch a simulation over.
+How to run an EpiModelHIV-p project's networks with ergmkit: where the pieces are, how to install them, the two
+controls that switch a simulation over, and the settings of the one-off network.
+
+This covers tergmLite simulations only (`control_msm(tergmLite = TRUE)`, its default). Every network runs with
+ergmkit. There is no fallback to tergm: a network or setting that ergmkit cannot run stops the simulation with an
+error saying why, so you can fix it.
 
 ergmkit takes over the network steps from step 1 on: EpiModel's `resim_nets` module, and step 1 at
 initialization. Everything else stays EpiModel's:
@@ -10,15 +14,13 @@ initialization. Everything else stays EpiModel's:
 - the edges correction (`edges_correct()`);
 - the `dat.updates` hooks, the cumulative edgelist and the network statistics.
 
-A network that ergmkit cannot simulate as tergm would is left to tergm, with a message.
-
 ## The pieces
 
 | Piece | Where | What it is |
 |---|---|---|
 | The R package ergmkit | this repository, github.com/AdrienLeGuillou/ergmkit-R | Model specs from the fits' formulas, and compiled models stepped on edgelists. It carries the Rust crate, so it is all you install |
 | The EpiModel layer | epimodel-libergm, [`R/epimodel/ergmkit.R`](https://github.com/AdrienLeGuillou/epimodel-libergm/blob/main/R/epimodel/ergmkit.R): one file, sourced | The modules: `resim_nets_ergmkit()`, `initialize_msm_ergmkit()`, `initialize_net_ergmkit()`, and `calibrate_netest()` |
-| The layer's tests | epimodel-libergm, `R/epimodel/test-ergmkit.R` | SI models through the layer: the fallback to tergm, the controls, restarts, EpiModel's t0 kept |
+| The layer's tests | epimodel-libergm, `R/epimodel/test-ergmkit.R` | SI models through the layer: the errors, the controls (the exact one-off draw included), restarts, EpiModel's t0 kept |
 | The Rust crate ergmkit | github.com/AdrienLeGuillou/ergmkit; here in `src/rust/ergmkit` | The engine. Its wiki is in `src/rust/ergmkit/docs/wiki/` |
 | A project that uses them | EMTemplate_libergm (the EpiModelHIV template with pixi) | `pixi.toml` (task `install-ergmkit`) and `R/hpc_configs.R`: the install, locally and on the HPC |
 
@@ -83,20 +85,24 @@ Nothing changes in the estimation: the layer reads the fits at the first step. I
 - the dissolution model and `coef.diss$coef.adj`;
 - the constraints, and tergm's controls.
 
-A network runs with ergmkit when:
+Every network must meet these requirements:
 
 | | |
 |---|---|
 | terms | `edges`, `nodematch` (`diff`, `levels`), `nodefactor`, `nodemix`, `nodecov`, `absdiff` (`pow`), `concurrent`, `degrange(from)` and `isolates`, in `offset()` or not |
-| constraints | none. Any constraint, `blocks()` included, sends the network to tergm |
+| constraints | none, `blocks()` included |
 | network | undirected, not bipartite |
-| EpiModel | tergmLite, without `tergmLite.track.duration`; proposals `discord + sparse` (tergm's default) |
+| EpiModel | `tergmLite = TRUE`, without `tergmLite.track.duration`; proposals `discord + sparse` (tergm's default) |
 
-Any other network is simulated by tergm. At its first step you get the message
-`ergmkit: network 2 is simulated by tergm (<why>)`.
+Anything else stops the simulation at the network's first step (step 1 with `initialize_msm_ergmkit()`, step 2
+otherwise) with an error such as:
 
-The template's three networks (main, casual, one-off) all run with ergmkit. When you change a formula, look for
-that message.
+```
+Error: ergmkit: network 2: constraints are not supported: ~bd(maxout = 2)
+```
+
+The template's three networks (main, casual, one-off) meet them. When you change a formula, run a few steps
+first: an unsupported term is an error the same way.
 
 ## 4. Switch the simulation over
 
@@ -113,6 +119,7 @@ control <- control_msm(
   - The edges correction, the `dat.updates` hooks and the cumulative edgelist stay EpiModel's.
   - Each network's model is compiled at its first step and kept, in `dat$run$ergmkit_compiled`.
   - At each step, the model takes in the departures, arrivals, attribute changes and new coefficients.
+- **tergmLite** must stay on (`control_msm()`'s default). With `tergmLite = FALSE`, the first step is an error.
 - **`initialize_msm_ergmkit()`** runs step 1 with ergmkit. t0 is the one EpiModel draws: with the same seed,
   t0 is identical to the t0 of `initialize_msm()`. Initialization is faster, 1.3 s
   against 2.2 s at 10k. Without this argument, step 1 is tergm's and ergmkit starts at step 2, which is also
@@ -130,12 +137,56 @@ branch's initializer differs, copy yours and make that same one-line change.
 The v3.3.x branch (3.3.4), for example, sets the time unit with `set_time_unit()`. With ARTnet's epistats it
 sets the same value.
 
-## 5. The sampler (optional)
+## 5. The sampler
 
-**The default** is tergm's chain and its adaptive number of proposals, with the project's `set.control.tergm`.
-The steps match tergm's statistically, tergm's shortfalls at large sizes included.
+`control_msm(ergmkit.control = )` sets the sampler of each network. It takes one list for every network, or an
+unnamed list of lists, one per network in the fits' order (for the template: main, casual, one-off). A list
+holds any of:
 
-**At large sizes,** tergm's rule makes too few proposals. On the main network, it makes these proposals per node,
+| setting | what it does | networks |
+|---|---|---|
+| `per_node` | proposals per node in place of tergm's rule | any |
+| `separable = TRUE` | the separable step | with persistence (duration > 1) |
+| `exact = "types"` or `"thinning"` | an exact draw from the formation model at every step, no MCMC | duration 1, dyad-independent formation |
+
+Any other name, a list of lists of the wrong length, or `exact` on a network with persistence or with
+`per_node` or `separable` is an error. A dyad-dependent formation model (`concurrent`, `degrange`, `isolates`)
+cannot be drawn exactly: also an error, at the first step.
+
+**The default** (no `ergmkit.control`, or an empty list for a network) is tergm's chain and its adaptive number of
+proposals, with the project's `set.control.tergm`. The steps match tergm's statistically, tergm's shortfalls at
+large sizes included.
+
+### The one-off network
+
+The template's one-off network has duration 1 and a dyad-independent formation model (`edges`, `nodematch`
+and `nodefactor` on age.grp, race, risk.grp, deg.tot and role.class). Draw it exactly:
+
+```r
+control <- control_msm(
+  ...,
+  initialize.FUN = ergmkit_layer$initialize_msm_ergmkit,
+  resim_nets.FUN = ergmkit_layer$resim_nets_ergmkit,
+  ergmkit.control = list(list(), list(), list(exact = "types"))   # main, casual, one-off
+)
+```
+
+- **Why exact.** Each step of a one-off network should be a fresh draw from its formation model. tergm's chain
+  starts from last week's network and, with its stopping rule, keeps part of it: 4% of the edges at 1k, 12% at
+  10k, 51% at 100k. The exact draw keeps only what chance gives (0.004%).
+- **`"types"` or `"thinning"`.** Both give the same distribution. `"types"` needs categorical attributes, which
+  the template's are, and is faster when they make few node types: 2.25 ms against 4.19 ms per step at 100k.
+  Use `"thinning"` if you add a numeric attribute (`nodecov`, `absdiff`).
+- **No proposals:** the draw makes none, so `ergmkit_n_mh` is 0 for that network and `per_node` does not apply.
+- **Changing attributes:** the model takes in `deg.tot`'s changes, arrivals and departures at each step, as in
+  the chain.
+- **It changes the model.** Over 70 years in EpiModelHIV-p, against tergm's chain: one-off formations +18% at
+  10k and +119% at 100k; HIV +1.2% and +6.8%; syphilis +69% and +548%. Calibrate the epidemic
+  parameters with the exact draw on.
+
+### Proposals per node (main and casual)
+
+At large sizes, tergm's rule makes too few proposals. On the main network, it makes these proposals per node,
 where the network's steps need 1:
 
 | size | proposals per node |
@@ -152,27 +203,29 @@ control:
 ```r
 ergmkit_layer$calibrate_netest(est$fit_main)                     # tergm's chain
 ergmkit_layer$calibrate_netest(est$fit_main, separable = TRUE)   # the separable step, for networks with persistence
-control <- control_msm(..., ergmkit.control = list(per_node = 2))        # every network
 control <- control_msm(..., ergmkit.control = list(list(per_node = 2, separable = TRUE),
-                                                   list(per_node = 1), list(per_node = 1)))  # per network, in est's order
+                                                   list(per_node = 0.5, separable = TRUE),
+                                                   list(exact = "types")))   # main, casual, one-off
 ```
 
 - **The template's fits:** the calibration recommended 2 per node for main, in both modes. For casual it
   recommended 1 in tergm's chain and 0.5 in the separable step.
 - **Results change:** a change from tergm's rule changes the simulation, so calibrate the epidemic parameters
   with the setting you will use.
-- **The exact one-off draw is not offered here.** It is a model change, and it is still undecided.
-- **Further reading:** the crate's wiki pages [Choosing a sampler](../src/rust/ergmkit/docs/wiki/13-Choosing-a-sampler.md)
-  and [Stopping rules](../src/rust/ergmkit/docs/wiki/12-Stopping-rules.md).
+- **Further reading:** the crate's wiki pages [Choosing a sampler](../src/rust/ergmkit/docs/wiki/13-Choosing-a-sampler.md),
+  [Exact draws](../src/rust/ergmkit/docs/wiki/6-Exact-draws.md) and
+  [Stopping rules](../src/rust/ergmkit/docs/wiki/12-Stopping-rules.md).
 
 ## 6. Check that it ran
 
-- **No fallback:** no `ergmkit: network ... is simulated by tergm` message at the start.
+- **It ran at all:** a simulation that finishes ran every network with ergmkit; anything unsupported would have
+  stopped it.
 - **The configurations:** with `save.run = TRUE` (`control_msm()`'s default), each simulation keeps the
-  configuration of each network in `sim$run[[s]]$ergmkit[[network]]`:
-  - `ok` must be `TRUE`;
-  - `control` shows `per_node` and `mode` (0 for tergm's chain, 1 for the separable step).
-- **The proposals:** `sim$run[[s]]$ergmkit_n_mh` is the number of proposals in each network's last step.
+  configuration of each network in `sim$run[[s]]$ergmkit[[network]]`. Its `control` shows `per_node` and
+  `mode`: 0 for tergm's chain, 1 for the separable step, 2 and 3 for an exact draw by thinning and by types.
+  With the one-off settings above, `sim$run[[s]]$ergmkit[[3]]$control["mode"]` is 3.
+- **The proposals:** `sim$run[[s]]$ergmkit_n_mh` is the number of proposals in each network's last step (0 for
+  an exact draw).
 - **The networks:** with `save.nwstats = TRUE`, compare the network statistics with their targets, as for a
   tergm run.
 
