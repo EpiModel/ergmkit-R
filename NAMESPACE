@@ -2,6 +2,7 @@
 
 S3method(print,ergmkit_calibration)
 S3method(print,ergmkit_compiled)
+S3method(print,ergmkit_control)
 S3method(print,ergmkit_spec)
 export(as_stergm_control)
 export(calibrate_proposals)

@@ -65,10 +65,14 @@
 #'   step (see [simulate_exact()]); it makes no proposals, so it goes without
 #'   `per_node` and `separable`.
 #' @param ctl A `control.simulate.formula.tergm()` list.
-#' @return A control vector for [simulate_stergm()] and [compile_stergm()]:
-#'   tergm's settings, `discordance_fraction`, `per_node` (0 for tergm's rule)
-#'   and `mode` (0 tergm's chain, 1 the separable step, 2 and 3 an exact draw
-#'   by thinning and by types).
+#' @return An `ergmkit_control`, for [simulate_stergm()], [compile_stergm()]
+#'   and [compiled_set_control()]: the arguments by name, checked. Its print
+#'   says the sampler in words. Edit it with `stergm_control()`, not by hand:
+#'   a control is checked again when used, and a name it does not know is an
+#'   error.
+#' @examples
+#' stergm_control(per_node = 2, separable = TRUE)
+#' stergm_control(exact = "types")
 #' @export
 stergm_control <- function(min_proposals = 1000, max_proposals = 1e5, pval = 0.5, add = 1,
                            discordance_fraction = 0.5, per_node = NULL, separable = FALSE, exact = NULL) {
@@ -82,10 +86,51 @@ stergm_control <- function(min_proposals = 1000, max_proposals = 1e5, pval = 0.5
   if (!is.null(exact) && !is.null(per_node)) {
     stop("`exact` makes no proposals: it goes without `per_node`", call. = FALSE)
   }
-  mode <- if (is.null(exact)) as.numeric(separable)
-          else c(thinning = 2, types = 3)[[match.arg(exact, c("thinning", "types"))]]
-  c(min_proposals = min_proposals, max_proposals = max_proposals, pval = pval, add = add,
-    discordance_fraction = discordance_fraction, per_node = per_node %||% 0, mode = mode)
+  if (!is.null(exact)) exact <- match.arg(exact, c("thinning", "types"))
+  if (!(isTRUE(separable) || isFALSE(separable))) stop("`separable` must be TRUE or FALSE", call. = FALSE)
+  structure(list(min_proposals = min_proposals, max_proposals = max_proposals, pval = pval, add = add,
+                 discordance_fraction = discordance_fraction, per_node = per_node, separable = separable,
+                 exact = exact),
+            class = "ergmkit_control")
+}
+
+#' @export
+print.ergmkit_control <- function(x, ...) {
+  x <- control_checked(x)
+  proposals <- if (is.null(x$per_node)) {
+    sprintf("tergm's adaptive rule (min_proposals %g, max_proposals %g, pval %g, add %g)", x$min_proposals,
+            x$max_proposals, x$pval, x$add)
+  } else {
+    sprintf("%g proposals per node", x$per_node)
+  }
+  cat("ergmkit control:", if (!is.null(x$exact)) {
+    paste("an exact draw by", x$exact, "at every step, no proposals")
+  } else if (x$separable) {
+    paste("the separable step,", proposals)
+  } else {
+    sprintf("tergm's chain, %s, discordance fraction %g", proposals, x$discordance_fraction)
+  }, "\n")
+  invisible(x)
+}
+
+#' A control checked again: one from [stergm_control()], with only its names
+#' @noRd
+control_checked <- function(control) {
+  if (!inherits(control, "ergmkit_control")) {
+    stop("`control` must come from stergm_control() or as_stergm_control()", call. = FALSE)
+  }
+  do.call(stergm_control, unclass(control))
+}
+
+#' A control as the Rust side reads it: the settings in a fixed order, the
+#' sampler as a code (0 tergm's chain, 1 the separable step, 2 and 3 an exact
+#' draw by thinning and by types) and `per_node` 0 for tergm's rule. Internal:
+#' the codes go no further than the call.
+#' @noRd
+control_values <- function(control) {
+  x <- control_checked(control)
+  mode <- if (is.null(x$exact)) as.numeric(x$separable) else c(thinning = 2, types = 3)[[x$exact]]
+  as.numeric(c(x$min_proposals, x$max_proposals, x$pval, x$add, x$discordance_fraction, x$per_node %||% 0, mode))
 }
 
 #' @rdname stergm_control
@@ -120,7 +165,8 @@ as_stergm_control <- function(ctl, discordance_fraction = NULL, per_node = NULL,
 #' @param attrs The nodes' attributes, a named list with those of both specs.
 #' @param control [stergm_control()].
 #' @param nsteps The number of time steps.
-#' @param seed `NULL` to seed the engine from R's generator, or a number.
+#' @param seed `NULL` to seed the engine from R's generator, or a whole number
+#'   from 0 to 2^32 - 1; anything else is an error.
 #' @return The edges after the steps, a sorted two-column matrix, with the
 #'   number of MH proposals of each step as attribute `n_mh`.
 #' @export
@@ -141,7 +187,8 @@ simulate_stergm <- function(el, n, formation, persistence = NULL, coef_form, coe
 #' @param coef Its coefficients, one per statistic ([spec_coefs()]).
 #' @param attrs The nodes' attributes, a named list.
 #' @param method `"thinning"` or `"types"`.
-#' @param seed `NULL` to seed the engine from R's generator, or a number.
+#' @param seed `NULL` to seed the engine from R's generator, or a whole number
+#'   from 0 to 2^32 - 1; anything else is an error.
 #' @return The edges, a sorted two-column matrix.
 #' @export
 simulate_exact <- function(n, spec, coef, attrs, method = c("thinning", "types"), seed = NULL) {
@@ -165,8 +212,8 @@ simulate_exact <- function(n, spec, coef, attrs, method = c("thinning", "types")
 change_stats <- function(spec, attrs, el, n, dyads) {
   el <- el %||% matrix(0L, 0, 2)
   a <- spec_attrs(spec, attrs)
-  x <- .Call(wrap__rs_change_stats, as.integer(n), as.integer(el[, 1]), as.integer(el[, 2]), spec$json,
-             a$values, a$levels, as.integer(dyads[, 1]), as.integer(dyads[, 2]))
+  x <- rs(.Call(wrap__rs_change_stats, as.integer(n), as.integer(el[, 1]), as.integer(el[, 2]), spec$json,
+             a$values, a$levels, as.integer(dyads[, 1]), as.integer(dyads[, 2])))
   matrix(x, nrow = nrow(dyads), byrow = TRUE, dimnames = list(NULL, spec$names))
 }
 
@@ -180,6 +227,9 @@ spec_attrs <- function(spec, attrs) {
        levels = lapply(a, function(x) if (!isTRUE(x$numeric)) spec$values[[x$name]]))
 }
 
-#' Two numbers from R's generator, or the seed given
+#' The engine's seed: `seed`, or one drawn from R's generator
 #' @noRd
-engine_seed <- function(seed) as.numeric(seed %||% sample.int(.Machine$integer.max, 2L))
+engine_seed <- function(seed) {
+  # a u32 from R's generator: two draws of 16 bits
+  as.numeric(seed %||% sum((sample.int(65536L, 2L, replace = TRUE) - 1) * c(65536, 1)))
+}

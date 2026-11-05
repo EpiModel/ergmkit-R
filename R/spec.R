@@ -75,7 +75,7 @@ ergm_spec <- function(formula, attrs, constraints = NULL) {
 
 new_spec <- function(spec, values, json = NULL) {
   json <- json %||% as.character(jsonlite::toJSON(spec, auto_unbox = TRUE, digits = NA))
-  structure(list(spec = spec, json = json, names = .Call(wrap__rs_spec_names, json), values = values),
+  structure(list(spec = spec, json = json, names = rs(.Call(wrap__rs_spec_names, json)), values = values),
             class = "ergmkit_spec")
 }
 
@@ -158,7 +158,7 @@ spec_coef_index <- function(spec, coef) {
     }
     return(seq_along(coef))
   }
-  .Call(wrap__rs_coef_index, spec$json, names(coef))
+  rs(.Call(wrap__rs_coef_index, spec$json, names(coef)))
 }
 
 #' The spec and coefficients of an ergm fit

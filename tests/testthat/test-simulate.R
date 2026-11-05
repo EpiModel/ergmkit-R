@@ -73,11 +73,19 @@ test_that("inputs are checked by the engine", {
 test_that("tergm controls convert", {
   ctl <- list(MCMC.burnin.min = 2000, MCMC.burnin.max = 5e4, MCMC.burnin.pval = 0.2, MCMC.burnin.add = 1,
               MCMC.prop.args = list(discordance_fraction = 0.3))
-  expect_identical(unname(as_stergm_control(ctl)), c(2000, 5e4, 0.2, 1, 0.3, 0, 0))
-  expect_identical(unname(as_stergm_control(ctl, 0)), c(2000, 5e4, 0.2, 1, 0, 0, 0))
-  expect_identical(unname(as_stergm_control(ctl, 0, per_node = 2, separable = TRUE)), c(2000, 5e4, 0.2, 1, 0, 2, 1))
-  expect_identical(stergm_control(exact = "thinning")[["mode"]], 2)
-  expect_identical(stergm_control(exact = "types")[["mode"]], 3)
+  x <- unclass(as_stergm_control(ctl))
+  expect_identical(x[c("min_proposals", "max_proposals", "pval", "add", "discordance_fraction")],
+                   list(min_proposals = 2000, max_proposals = 5e4, pval = 0.2, add = 1, discordance_fraction = 0.3))
+  expect_null(x$per_node)
+  expect_false(x$separable)
+  expect_identical(as_stergm_control(ctl, 0)$discordance_fraction, 0)
+  x <- as_stergm_control(ctl, 0, per_node = 2, separable = TRUE)
+  expect_identical(c(x$per_node, x$separable), c(2, TRUE))
+  # named, and said in words
+  expect_identical(stergm_control(exact = "types")$exact, "types")
+  expect_output(print(stergm_control(exact = "types")), "an exact draw by types")
+  expect_output(print(x), "the separable step, 2 proposals per node")
+  expect_output(print(stergm_control()), "tergm's chain, tergm's adaptive rule")
   expect_error(stergm_control(separable = TRUE, exact = "types"), "not both")
 })
 
@@ -92,8 +100,24 @@ test_that("controls never drop or replace a setting silently", {
   x <- test_network(n = 50, n_edges = 0)
   form <- ergm_spec(~ edges, x$attrs)
   ctl <- stergm_control()
-  ctl[["per_node"]] <- NA
-  expect_error(compile_stergm(NULL, x$n, form, NULL, -3, NULL, x$attrs, ctl), "not a positive number")
+  ctl$per_node <- NA
+  expect_error(compile_stergm(NULL, x$n, form, NULL, -3, NULL, x$attrs, ctl), "positive number")
+  ctl <- stergm_control()
+  ctl$per_nod <- 2
+  expect_error(compile_stergm(NULL, x$n, form, NULL, -3, NULL, x$attrs, ctl), "unused argument")
+  expect_error(compile_stergm(NULL, x$n, form, NULL, -3, NULL, x$attrs, c(1000, 1e5, 0.5, 1, 0.5, 0, 0)),
+               "must come from stergm_control")
+})
+
+test_that("seeds are u32 only, and errors come back as R conditions", {
+  x <- test_network(n = 50, n_edges = 0)
+  form <- ergm_spec(~ edges, x$attrs)
+  model <- compile_stergm(NULL, x$n, form, NULL, -3, NULL, x$attrs, stergm_control(exact = "thinning"))
+  expect_identical(compiled_step(model, seed = 2^32 - 1), compiled_step(model, seed = 2^32 - 1))
+  for (bad in list(2^32, -1, 1.5, NA, c(1, 2))) expect_error(compiled_step(model, seed = bad), "a u32")
+  # an engine error is an `ergmkit_error` condition raised in R, not a panic
+  expect_error(compiled_set_coefs(model, c(-3, 1)), class = "ergmkit_error")
+  expect_error(compiled_set_coefs(model, c(-3, 1)), "coefficients")
 })
 
 ## Raw attributes are coded on the Rust side as match() would: the same chain

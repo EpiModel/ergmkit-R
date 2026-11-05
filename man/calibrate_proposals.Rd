@@ -35,7 +35,8 @@ candidate.}
 
 \item{safety}{The recommendation is the threshold times this factor.}
 
-\item{seed}{\code{NULL} to seed the engine from R's generator, or a number.}
+\item{seed}{\code{NULL} to seed the engine from R's generator, or a whole number
+from 0 to 2^32 - 1; anything else is an error.}
 }
 \value{
 An \code{ergmkit_calibration}, a list:

@@ -29,5 +29,5 @@ test_that("calibration finds the proposals a step needs", {
                           control = stergm_control(exact = "thinning"))
   expect_error(calibrate_proposals(exact, replicates = 2), "no proposals")
   expect_error(calibrate_proposals(model, ladder = c(1, 0.5)), "increasing")
-  expect_error(compiled_set_control(model, stergm_control(separable = TRUE, per_node = 1)[-7]), "control")
+  expect_error(compiled_set_control(model, unclass(stergm_control(per_node = 1))), "must come from stergm_control")
 })

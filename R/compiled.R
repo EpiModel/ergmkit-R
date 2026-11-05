@@ -24,10 +24,10 @@ compile_stergm <- function(el, n, formation, persistence = NULL, coef_form, coef
   el <- el %||% matrix(0L, 0, 2)
   f <- spec_attrs(formation, attrs)
   p <- spec_attrs(persistence, attrs)
-  ptr <- .Call(wrap__rs_compile, as.integer(n), as.integer(el[, 1]), as.integer(el[, 2]),
+  ptr <- rs(.Call(wrap__rs_compile, as.integer(n), as.integer(el[, 1]), as.integer(el[, 2]),
                formation$json, as.numeric(coef_form), f$values, f$levels,
                if (is.null(persistence)) "" else persistence$json, as.numeric(coef_pers %||% numeric()),
-               p$values, p$levels, as.numeric(control), ids)
+               p$values, p$levels, control_values(control), ids))
   structure(list(ptr = ptr, formation = formation, persistence = persistence), class = "ergmkit_compiled")
 }
 
@@ -57,7 +57,7 @@ compile_stergm <- function(el, n, formation, persistence = NULL, coef_form, coef
 #' @export
 compiled_sync <- function(model, ids, attrs, el) {
   el <- el %||% matrix(0L, 0, 2)
-  .Call(wrap__rs_compiled_sync, model$ptr, ids, attrs, as.integer(el[, 1]), as.integer(el[, 2]))
+  rs(.Call(wrap__rs_compiled_sync, model$ptr, ids, attrs, as.integer(el[, 1]), as.integer(el[, 2])))
   invisible(model)
 }
 
@@ -83,14 +83,14 @@ compiled_sync <- function(model, ids, attrs, el) {
 #' @return `model`, invisibly (it is updated in place).
 #' @export
 compiled_set_coefs <- function(model, coef_form, coef_pers = NULL) {
-  .Call(wrap__rs_compiled_set_coefs, model$ptr, as.numeric(coef_form), as.numeric(coef_pers %||% numeric()))
+  rs(.Call(wrap__rs_compiled_set_coefs, model$ptr, as.numeric(coef_form), as.numeric(coef_pers %||% numeric())))
   invisible(model)
 }
 
 #' @rdname compiled_set_coefs
 #' @export
 compiled_set_attr <- function(model, name, values, nodes = NULL) {
-  .Call(wrap__rs_compiled_set_attr, model$ptr, name, values, if (!is.null(nodes)) as.integer(nodes))
+  rs(.Call(wrap__rs_compiled_set_attr, model$ptr, name, values, if (!is.null(nodes)) as.integer(nodes)))
   invisible(model)
 }
 
@@ -98,8 +98,8 @@ compiled_set_attr <- function(model, name, values, nodes = NULL) {
 #' @export
 compiled_rebuild <- function(model, deleted, added, el, n) {
   el <- el %||% matrix(0L, 0, 2)
-  .Call(wrap__rs_compiled_rebuild, model$ptr, as.integer(deleted), added, as.integer(n), as.integer(el[, 1]),
-        as.integer(el[, 2]))
+  rs(.Call(wrap__rs_compiled_rebuild, model$ptr, as.integer(deleted), added, as.integer(n), as.integer(el[, 1]),
+        as.integer(el[, 2])))
   invisible(model)
 }
 
@@ -107,12 +107,13 @@ compiled_rebuild <- function(model, deleted, added, el, n) {
 #'
 #' @param model An `ergmkit_compiled`.
 #' @param nsteps The number of time steps.
-#' @param seed `NULL` to seed the engine from R's generator, or a number.
+#' @param seed `NULL` to seed the engine from R's generator, or a whole number
+#'   from 0 to 2^32 - 1; anything else is an error.
 #' @return The edges after the steps, a sorted two-column matrix, with the
 #'   number of MH proposals of each step as attribute `n_mh`.
 #' @export
 compiled_step <- function(model, nsteps = 1L, seed = NULL) {
-  out <- .Call(wrap__rs_compiled_step, model$ptr, as.integer(nsteps), engine_seed(seed))
+  out <- rs(.Call(wrap__rs_compiled_step, model$ptr, as.integer(nsteps), engine_seed(seed)))
   structure(cbind(out$tails, out$heads), n_mh = out$n_mh)
 }
 
@@ -167,7 +168,7 @@ sampler_text <- function(info) {
 #' @return `model`, invisibly (it is updated in place).
 #' @export
 compiled_set_control <- function(model, control) {
-  .Call(wrap__rs_compiled_set_control, model$ptr, as.numeric(control))
+  rs(.Call(wrap__rs_compiled_set_control, model$ptr, control_values(control)))
   invisible(model)
 }
 
@@ -211,7 +212,8 @@ compiled_set_control <- function(model, control) {
 #' @param margin The equivalence margin, relative to the reference's mean flow.
 #' @param alpha The level of each of the two one-sided tests.
 #' @param safety The recommendation is the threshold times this factor.
-#' @param seed `NULL` to seed the engine from R's generator, or a number.
+#' @param seed `NULL` to seed the engine from R's generator, or a whole number
+#'   from 0 to 2^32 - 1; anything else is an error.
 #' @return An `ergmkit_calibration`, a list:
 #'   - `per_node`: the recommended number of proposals per node, for
 #'     [stergm_control()] with the same `mode`; `NA` if no candidate passes (or
@@ -240,9 +242,9 @@ compiled_set_control <- function(model, control) {
 #' @export
 calibrate_proposals <- function(model, ladder = 2^(-3:2), reference = 16, replicates = 4000, margin = 0.05,
                                 alpha = 0.05, safety = 2, seed = NULL) {
-  out <- .Call(wrap__rs_compiled_calibrate, model$ptr, as.numeric(ladder), as.numeric(reference),
+  out <- rs(.Call(wrap__rs_compiled_calibrate, model$ptr, as.numeric(ladder), as.numeric(reference),
                as.integer(replicates), as.numeric(margin), as.numeric(alpha), as.numeric(safety),
-               engine_seed(seed))
+               engine_seed(seed)))
   flows <- as.data.frame(out$flows)
   k <- nrow(flows)
   rungs <- data.frame(per_node = rep(out$per_node, each = k), flow = rep(flows$name, length(out$per_node)),

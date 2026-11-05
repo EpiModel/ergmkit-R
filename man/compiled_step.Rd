@@ -11,7 +11,8 @@ compiled_step(model, nsteps = 1L, seed = NULL)
 
 \item{nsteps}{The number of time steps.}
 
-\item{seed}{\code{NULL} to seed the engine from R's generator, or a number.}
+\item{seed}{\code{NULL} to seed the engine from R's generator, or a whole number
+from 0 to 2^32 - 1; anything else is an error.}
 }
 \value{
 The edges after the steps, a sorted two-column matrix, with the

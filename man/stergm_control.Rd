@@ -50,10 +50,11 @@ step (see \code{\link[=simulate_exact]{simulate_exact()}}); it makes no proposal
 \item{ctl}{A \code{control.simulate.formula.tergm()} list.}
 }
 \value{
-A control vector for \code{\link[=simulate_stergm]{simulate_stergm()}} and \code{\link[=compile_stergm]{compile_stergm()}}:
-tergm's settings, \code{discordance_fraction}, \code{per_node} (0 for tergm's rule)
-and \code{mode} (0 tergm's chain, 1 the separable step, 2 and 3 an exact draw
-by thinning and by types).
+An \code{ergmkit_control}, for \code{\link[=simulate_stergm]{simulate_stergm()}}, \code{\link[=compile_stergm]{compile_stergm()}}
+and \code{\link[=compiled_set_control]{compiled_set_control()}}: the arguments by name, checked. Its print
+says the sampler in words. Edit it with \code{stergm_control()}, not by hand:
+a control is checked again when used, and a name it does not know is an
+error.
 }
 \description{
 tergm's adaptive number of Metropolis-Hastings proposals per step
@@ -100,3 +101,7 @@ not. A mode that does not fit the model is refused when the model is
 compiled or its control set.
 }
 
+\examples{
+stergm_control(per_node = 2, separable = TRUE)
+stergm_control(exact = "types")
+}

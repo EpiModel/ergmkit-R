@@ -224,9 +224,9 @@ control <- control_msm(..., ergmkit.control = list(list(per_node = 2, separable 
 - **It ran at all:** a simulation that finishes ran every network with ergmkit; anything unsupported would have
   stopped it.
 - **The configurations:** with `save.run = TRUE` (`control_msm()`'s default), each simulation keeps the
-  configuration of each network in `sim$run[[s]]$ergmkit[[network]]`. Its `control` shows `per_node` and
-  `mode`: 0 for tergm's chain, 1 for the separable step, 2 and 3 for an exact draw by thinning and by types.
-  With the one-off settings above, `sim$run[[s]]$ergmkit[[3]]$control["mode"]` is 3.
+  configuration of each network in `sim$run[[s]]$ergmkit[[network]]`. Its `control` is an
+  `ergmkit::stergm_control()`, by name (`per_node`, `separable`, `exact`...), and printing it says the sampler
+  in words. With the one-off settings above, `sim$run[[s]]$ergmkit[[3]]$control$exact` is `"types"`.
 - **The proposals:** `sim$run[[s]]$ergmkit_n_mh` is the number of proposals in each network's last step (0 for
   an exact draw).
 - **The networks:** with `save.nwstats = TRUE`, compare the network statistics with their targets, as for a

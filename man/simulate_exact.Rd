@@ -24,7 +24,8 @@ simulate_exact(
 
 \item{method}{\code{"thinning"} or \code{"types"}.}
 
-\item{seed}{\code{NULL} to seed the engine from R's generator, or a number.}
+\item{seed}{\code{NULL} to seed the engine from R's generator, or a whole number
+from 0 to 2^32 - 1; anything else is an error.}
 }
 \value{
 The edges, a sorted two-column matrix.
