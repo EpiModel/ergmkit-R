@@ -147,20 +147,23 @@ holds any of:
 |---|---|---|
 | `per_node` | proposals per node in place of tergm's rule | any |
 | `separable = TRUE` | the separable step | with persistence (duration > 1) |
-| `exact = "types"` or `"thinning"` | an exact draw from the formation model at every step, no MCMC | duration 1, dyad-independent formation |
+| `exact = "thinning"` (the default) or `"types"`; `FALSE` for tergm's chain | an exact draw from the formation model at every step, no MCMC | duration 1, dyad-independent formation |
 
 Any other name, a list of lists of the wrong length, or `exact` on a network with persistence or with
 `per_node` or `separable` is an error. A dyad-dependent formation model (`concurrent`, `degrange`, `isolates`)
 cannot be drawn exactly: also an error, at the first step.
 
-**The default** (no `ergmkit.control`, or an empty list for a network) is tergm's chain and its adaptive number of
-proposals, with the project's `set.control.tergm`. The steps match tergm's statistically, tergm's shortfalls at
-large sizes included.
+**The default** (no `ergmkit.control`, or an empty list for a network):
+- a duration-1 network is drawn exactly at every step, by thinning. Its formation model must be
+  dyad-independent: otherwise the first step is an error, and `exact = FALSE` asks for tergm's chain instead;
+- a network with persistence runs tergm's chain and its adaptive number of proposals, with the project's
+  `set.control.tergm`. Its steps match tergm's statistically, tergm's shortfalls at large sizes included.
 
 ### The one-off network
 
 The template's one-off network has duration 1 and a dyad-independent formation model (`edges`, `nodematch`
-and `nodefactor` on age.grp, race, risk.grp, deg.tot and role.class). Draw it exactly:
+and `nodefactor` on age.grp, race, risk.grp, deg.tot and role.class), so it is drawn exactly by default, by
+thinning. Its attributes are categorical, so the draw by types is faster:
 
 ```r
 control <- control_msm(

@@ -79,7 +79,7 @@ sampler to use in which case, and why. In R, with `c` from `calibrate_proposals(
 | persistence and formation dyad-independent | `separable = TRUE`: the step is exact, without proposals |
 | persistence dyad-independent, formation dyad-dependent | `separable = TRUE, per_node = c` |
 | persistence dyad-dependent | `per_node = c` |
-| duration 1 (no persistence model), formation dyad-independent | `exact = "thinning"` |
+| duration 1 (no persistence model), formation dyad-independent | `exact = "thinning"`, or `exact = "types"` for categorical attributes making few node types |
 | duration 1, formation dyad-dependent | `per_node = c` (large), `discordance_fraction = 0` |
 
 ## The JSON model spec
