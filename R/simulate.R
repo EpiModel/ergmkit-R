@@ -52,11 +52,18 @@
 #'   the dyads toggled during the step (tergm's 0.5; 0 for duration-1
 #'   networks, as EpiModel does). For `as_stergm_control()`, `NULL` takes it
 #'   from `ctl$MCMC.prop.args` (0.5 if not set).
-#' @param per_node `NULL` for tergm's rule, or a number of proposals per node
-#'   per step.
+#' Nothing is dropped or replaced silently: `per_node` must be a positive
+#' number (a calibration that found none gives `NA`, an error here), and
+#' settings that do not go together are an error rather than one of them
+#' ignored. The sampler (`separable`, `exact`) is fixed when a model is
+#' compiled: [compiled_set_control()] refuses to change it.
+#'
+#' @param per_node `NULL` for tergm's rule, or a positive number of proposals
+#'   per node per step.
 #' @param separable `TRUE` for the separable step (models with persistence).
 #' @param exact `NULL`, or `"thinning"` or `"types"` for an exact draw at every
-#'   step (see [simulate_exact()]).
+#'   step (see [simulate_exact()]); it makes no proposals, so it goes without
+#'   `per_node` and `separable`.
 #' @param ctl A `control.simulate.formula.tergm()` list.
 #' @return A control vector for [simulate_stergm()] and [compile_stergm()]:
 #'   tergm's settings, `discordance_fraction`, `per_node` (0 for tergm's rule)
@@ -65,7 +72,16 @@
 #' @export
 stergm_control <- function(min_proposals = 1000, max_proposals = 1e5, pval = 0.5, add = 1,
                            discordance_fraction = 0.5, per_node = NULL, separable = FALSE, exact = NULL) {
-  if (separable && !is.null(exact)) stop("`separable` or `exact`, not both")
+  if (!is.null(per_node) && !(is.numeric(per_node) && length(per_node) == 1 && is.finite(per_node) &&
+                                per_node > 0)) {
+    stop("`per_node` must be one positive number, or NULL for tergm's rule, not ", deparse1(per_node),
+         if (identical(length(per_node), 1L) && is.na(per_node)) " (a calibration that found no number gives NA)",
+         call. = FALSE)
+  }
+  if (!is.null(exact) && separable) stop("`separable` or `exact`, not both", call. = FALSE)
+  if (!is.null(exact) && !is.null(per_node)) {
+    stop("`exact` makes no proposals: it goes without `per_node`", call. = FALSE)
+  }
   mode <- if (is.null(exact)) as.numeric(separable)
           else c(thinning = 2, types = 3)[[match.arg(exact, c("thinning", "types"))]]
   c(min_proposals = min_proposals, max_proposals = max_proposals, pval = pval, add = add,
@@ -75,6 +91,11 @@ stergm_control <- function(min_proposals = 1000, max_proposals = 1e5, pval = 0.5
 #' @rdname stergm_control
 #' @export
 as_stergm_control <- function(ctl, discordance_fraction = NULL, per_node = NULL, separable = FALSE) {
+  need <- c("MCMC.burnin.min", "MCMC.burnin.max", "MCMC.burnin.pval", "MCMC.burnin.add")
+  missing <- need[vapply(need, function(n) is.null(ctl[[n]]), TRUE)]
+  if (length(missing)) {
+    stop("`ctl` is not a tergm control list: no ", paste(missing, collapse = ", "), call. = FALSE)
+  }
   df <- discordance_fraction %||% ctl[["MCMC.prop.args"]][["discordance_fraction"]] %||% 0.5
   stergm_control(ctl[["MCMC.burnin.min"]], ctl[["MCMC.burnin.max"]], ctl[["MCMC.burnin.pval"]],
                  ctl[["MCMC.burnin.add"]], df, per_node, separable)
@@ -89,8 +110,8 @@ as_stergm_control <- function(ctl, discordance_fraction = NULL, per_node = NULL,
 #' network, as EpiModel does for duration-1 networks (with
 #' `discordance_fraction = 0`).
 #'
-#' @param el The current edges: a two-column matrix of node ids (1-based), or
-#'   `NULL` for none.
+#' @param el The current edges: a two-column matrix of 1-based node positions
+#'   (row k of `attrs`), or `NULL` for none.
 #' @param n The number of nodes.
 #' @param formation,persistence `ergmkit_spec`s ([ergm_spec()]); `persistence`
 #'   `NULL` for none.

@@ -23,7 +23,10 @@
 #' @param formula An ergm formula; its left-hand side, if any, is ignored.
 #' @param attrs The nodes' attributes: a named list, a data frame, or a
 #'   `network` or `networkLite` object. They give the levels of each
-#'   categorical attribute: its sorted unique values, as ergm takes them.
+#'   categorical attribute: its sorted unique values, as ergm takes them. Give
+#'   the fit's network ([from_ergm()] does): the levels are then the fit's, and
+#'   a compiled model refuses a value outside them, with an error naming it,
+#'   rather than simulating a level that has no coefficient.
 #' @param constraints `NULL` or `~.` for none, or a formula of `blocks()`
 #'   terms.
 #' @return An `ergmkit_spec`: `spec` (the spec, as a list), `json` (the same,

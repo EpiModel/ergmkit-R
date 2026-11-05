@@ -52,15 +52,22 @@ fn control(v: &[f64]) -> Result<Control> {
             "control: c(min_proposals, max_proposals, pval, add, discordance_fraction, per_node, mode)",
         ));
     };
-    let stop = if per_node > 0.0 {
-        StopControl::PerNode(per_node)
-    } else {
+    // 0 is tergm's rule; anything else must be a number of proposals per
+    // node: a NaN (an NA from a calibration that found none) or a negative
+    // number is an error, not tergm's rule
+    let stop = if per_node == 0.0 {
         StopControl::Tergm(TergmControl {
             min_proposals: min as u32,
             max_proposals: max as u32,
             pval,
             add,
         })
+    } else if per_node.is_finite() && per_node > 0.0 {
+        StopControl::PerNode(per_node)
+    } else {
+        return Err(error(format!(
+            "control: per_node {per_node}, not a positive number (0 for tergm's rule)"
+        )));
     };
     let mode = match mode as i32 {
         0 => Mode::Chain,
@@ -261,9 +268,9 @@ impl Levels {
     /// The codes of an R vector of values (numbers, strings, logicals or a
     /// factor).
     fn encode(&self, name: &str, x: &Robj) -> Result<Vec<u32>> {
-        let outside = |node: usize| {
+        let outside = |node: usize, value: &str| {
             error(format!(
-                "attribute `{name}`: node {} has a value outside its levels",
+                "attribute `{name}`: node {} has the value {value}, not one of the levels the model was compiled with (it has no coefficient)",
                 node + 1
             ))
         };
@@ -281,14 +288,14 @@ impl Levels {
                     usize::try_from(f - 1)
                         .ok()
                         .and_then(|f| labels.get(f).copied().flatten())
-                        .ok_or_else(|| outside(node))
+                        .ok_or_else(|| outside(node, &factor_label(x, f)))
                 })
                 .collect();
         }
         if let Some(s) = x.as_str_iter() {
             return s
                 .enumerate()
-                .map(|(node, v)| self.string(v).ok_or_else(|| outside(node)))
+                .map(|(node, v)| self.string(v).ok_or_else(|| outside(node, &format!("\"{v}\""))))
                 .collect();
         }
         let v = numbers(x).ok_or_else(|| {
@@ -298,9 +305,21 @@ impl Levels {
         })?;
         v.iter()
             .enumerate()
-            .map(|(node, &c)| self.number(c).ok_or_else(|| outside(node)))
+            .map(|(node, &c)| {
+                self.number(c).ok_or_else(|| {
+                    let value = if c.is_nan() { "NA".to_owned() } else { c.to_string() };
+                    outside(node, &value)
+                })
+            })
             .collect()
     }
+}
+
+/// The label of a factor's code `f` (1-based), as R prints it: `NA` for none.
+fn factor_label(x: &Robj, f: i32) -> String {
+    x.get_attrib("levels")
+        .and_then(|l| l.as_str_iter().and_then(|mut s| s.nth(usize::try_from(f - 1).ok()?)))
+        .map_or_else(|| "NA".to_owned(), |s| format!("\"{s}\""))
 }
 
 /// A column of R values: coded with `levels` if categorical, as numbers if
@@ -660,7 +679,25 @@ fn rs_compiled_step(mut c: ExternalPtr<Compiled>, n_steps: i32, seed: &[f64]) ->
 fn rs_compiled_set_control(mut c: ExternalPtr<Compiled>, control_v: &[f64]) -> Result<()> {
     quiet();
     let control = control(control_v)?;
+    let mode = c.model.control().mode;
+    if control.mode != mode {
+        return Err(error(format!(
+            "the sampler is fixed when the model is compiled: this model is {}, the control asks for {}; compile it again to change it",
+            mode_name(mode),
+            mode_name(control.mode)
+        )));
+    }
     c.model.set_control(control).map_err(engine_error)
+}
+
+/// A mode in words, as `compiled_info()` gives it.
+fn mode_name(mode: Mode) -> &'static str {
+    match mode {
+        Mode::Chain => "chain",
+        Mode::Separable => "separable",
+        Mode::Exact(Draw::Thinning) => "exact: thinning",
+        Mode::Exact(Draw::Types) => "exact: types",
+    }
 }
 
 /// Calibrates the number of proposals per node of a compiled STERGM's steps:
@@ -731,11 +768,21 @@ fn rs_compiled_calibrate(
 #[extendr]
 fn rs_compiled_info(c: ExternalPtr<Compiled>) -> List {
     let (f, p) = c.model.n_types();
+    let control = c.model.control();
+    let (stop, per_node) = match control.stop {
+        StopControl::Tergm(_) => ("tergm", f64::NAN),
+        StopControl::PerNode(x) => ("per_node", x),
+        StopControl::Fixed(_) => ("fixed", f64::NAN),
+    };
     list!(
         n_nodes = c.model.n_nodes() as i32,
         n_edges = c.model.network().n_edges() as i32,
         types_formation = f as i32,
-        types_persistence = p as i32
+        types_persistence = p as i32,
+        mode = mode_name(control.mode),
+        stop = stop,
+        per_node = Rfloat::from(per_node),
+        discordance_fraction = control.discordance_fraction
     )
 }
 

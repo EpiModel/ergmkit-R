@@ -9,11 +9,14 @@ compiled_set_control(model, control)
 \arguments{
 \item{model}{An \code{ergmkit_compiled} (\code{\link[=compile_stergm]{compile_stergm()}}).}
 
-\item{control}{\code{\link[=stergm_control]{stergm_control()}}; the mode must fit the model.}
+\item{control}{\code{\link[=stergm_control]{stergm_control()}}, with the model's mode.}
 }
 \value{
 \code{model}, invisibly (it is updated in place).
 }
 \description{
-New controls for a compiled STERGM
+The number of proposals and tergm's settings can change; the sampler
+cannot (the mode: tergm's chain, the separable step or an exact draw). It is
+fixed when the model is compiled, and a control with another mode is an
+error, not a switch: compile the model again to change it.
 }

@@ -11,7 +11,10 @@ ergm_spec(formula, attrs, constraints = NULL)
 
 \item{attrs}{The nodes' attributes: a named list, a data frame, or a
 \code{network} or \code{networkLite} object. They give the levels of each
-categorical attribute: its sorted unique values, as ergm takes them.}
+categorical attribute: its sorted unique values, as ergm takes them. Give
+the fit's network (\code{\link[=from_ergm]{from_ergm()}} does): the levels are then the fit's, and
+a compiled model refuses a value outside them, with an error naming it,
+rather than simulating a level that has no coefficient.}
 
 \item{constraints}{\code{NULL} or \code{~.} for none, or a formula of \code{blocks()}
 terms.}

@@ -67,7 +67,7 @@ test_that("inputs are checked by the engine", {
   expect_error(simulate_stergm(rbind(c(1, 2), c(2, 1)), x$n, form, NULL, c(-3, 0, 0, 0), NULL, x$attrs), "twice")
   bad <- x$attrs
   bad$race[3] <- "Q"
-  expect_error(simulate_stergm(NULL, x$n, form, NULL, c(-3, 0, 0, 0), NULL, bad), "outside its levels")
+  expect_error(simulate_stergm(NULL, x$n, form, NULL, c(-3, 0, 0, 0), NULL, bad), 'value "Q", not one of the levels')
 })
 
 test_that("tergm controls convert", {
@@ -79,6 +79,21 @@ test_that("tergm controls convert", {
   expect_identical(stergm_control(exact = "thinning")[["mode"]], 2)
   expect_identical(stergm_control(exact = "types")[["mode"]], 3)
   expect_error(stergm_control(separable = TRUE, exact = "types"), "not both")
+})
+
+test_that("controls never drop or replace a setting silently", {
+  # a calibration that found no number gives NA: an error, not tergm's rule
+  expect_error(stergm_control(per_node = NA), "calibration that found no number")
+  expect_error(stergm_control(per_node = -1), "positive number")
+  expect_error(stergm_control(per_node = c(1, 2)), "one positive number")
+  expect_error(stergm_control(exact = "thinning", per_node = 1), "without `per_node`")
+  expect_error(as_stergm_control(list(MCMC.burnin.min = 1000)), "not a tergm control list")
+  # the engine refuses the same in a control vector built by hand
+  x <- test_network(n = 50, n_edges = 0)
+  form <- ergm_spec(~ edges, x$attrs)
+  ctl <- stergm_control()
+  ctl[["per_node"]] <- NA
+  expect_error(compile_stergm(NULL, x$n, form, NULL, -3, NULL, x$attrs, ctl), "not a positive number")
 })
 
 ## Raw attributes are coded on the Rust side as match() would: the same chain
@@ -99,7 +114,7 @@ test_that("attributes are coded the same whatever their type", {
   expect_identical(run(modifyList(attrs, list(hiv = as.integer(attrs$hiv)))), ref)
   bad <- attrs
   bad$deg[7] <- 9L
-  expect_error(run(bad), "attribute `deg`: node 7 has a value outside its levels")
+  expect_error(run(bad), "attribute `deg`: node 7 has the value 9, not one of the levels")
   expect_error(run(attrs[c("race", "hiv")]), "attribute `deg` is missing")
 })
 

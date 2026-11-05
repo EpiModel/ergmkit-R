@@ -14,10 +14,15 @@ compiled_sync(model, ids, attrs, el)
 \item{attrs}{The nodes' attributes now: a named list with every attribute
 of the specs, raw values (as for \code{\link[=ergm_spec]{ergm_spec()}}).}
 
-\item{el}{The network now: a two-column matrix of node ids, or \code{NULL}.}
+\item{el}{The network now: a two-column matrix of 1-based positions in
+\code{ids} (row k of \code{attrs}), not of the ids themselves, as in tergmLite's
+edgelists; or \code{NULL}.}
 }
 \value{
-\code{model}, invisibly (it is updated in place).
+\code{model}, invisibly (it is updated in place). A value of a
+categorical attribute outside the levels the model was compiled with is
+an error naming the attribute, the node and the value: it has no
+coefficient in the model.
 }
 \description{
 One call per time step, with the whole state, from which the model finds

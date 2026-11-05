@@ -31,15 +31,21 @@ defaults: the bounds on the number of proposals of a step, and its test.}
 \item{discordance_fraction}{The probability that a proposal is drawn among
 the dyads toggled during the step (tergm's 0.5; 0 for duration-1
 networks, as EpiModel does). For \code{as_stergm_control()}, \code{NULL} takes it
-from \code{ctl$MCMC.prop.args} (0.5 if not set).}
+from \code{ctl$MCMC.prop.args} (0.5 if not set).
+Nothing is dropped or replaced silently: \code{per_node} must be a positive
+number (a calibration that found none gives \code{NA}, an error here), and
+settings that do not go together are an error rather than one of them
+ignored. The sampler (\code{separable}, \code{exact}) is fixed when a model is
+compiled: \code{\link[=compiled_set_control]{compiled_set_control()}} refuses to change it.}
 
-\item{per_node}{\code{NULL} for tergm's rule, or a number of proposals per node
-per step.}
+\item{per_node}{\code{NULL} for tergm's rule, or a positive number of proposals
+per node per step.}
 
 \item{separable}{\code{TRUE} for the separable step (models with persistence).}
 
 \item{exact}{\code{NULL}, or \code{"thinning"} or \code{"types"} for an exact draw at every
-step (see \code{\link[=simulate_exact]{simulate_exact()}}).}
+step (see \code{\link[=simulate_exact]{simulate_exact()}}); it makes no proposals, so it goes without
+\code{per_node} and \code{separable}.}
 
 \item{ctl}{A \code{control.simulate.formula.tergm()} list.}
 }

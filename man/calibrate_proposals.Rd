@@ -41,7 +41,10 @@ candidate.}
 An \code{ergmkit_calibration}, a list:
 \itemize{
 \item \code{per_node}: the recommended number of proposals per node, for
-\code{\link[=stergm_control]{stergm_control()}}; \code{NA} if no candidate passes (or no flow is tested);
+\code{\link[=stergm_control]{stergm_control()}} with the same \code{mode}; \code{NA} if no candidate passes (or
+no flow is tested), which \code{\link[=stergm_control]{stergm_control()}} refuses;
+\item \code{mode}: the sampler calibrated, \code{"chain"} or \code{"separable"}: the number
+holds for it only;
 \item \code{threshold}: the smallest passing candidate, \code{NA} if none;
 \item \code{candidates}: a data frame, per candidate, \code{per_node} and \code{passes};
 \item \code{flows}: a data frame, per flow, its \code{name}, the reference's \code{mean} and

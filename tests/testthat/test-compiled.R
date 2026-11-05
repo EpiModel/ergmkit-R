@@ -87,7 +87,7 @@ test_that("a synced model steps as one-call simulations do", {
                    simulate_stergm(rev_el, n, form, pers, coef_form, coef_pers, rev_attrs, seed = 9))
   expect_error(compiled_sync(model, ids, list(race = attrs$race), el), "no attribute `age`|no attribute `deg`")
   attrs$race[3] <- "Q"
-  expect_error(compiled_sync(model, ids, attrs, el), "node 3 has a value outside its levels")
+  expect_error(compiled_sync(model, ids, attrs, el), 'node 3 has the value "Q", not one of the levels')
 })
 
 test_that("compiled models refuse what they fix", {
@@ -96,5 +96,25 @@ test_that("compiled models refuse what they fix", {
   model <- compile_stergm(NULL, 50, form, NULL, c(-3, -Inf), NULL, attrs, stergm_control(discordance_fraction = 0))
   expect_error(compiled_set_coefs(model, c(-3, 1)), "structural zeros")
   expect_error(compiled_set_attr(model, "sex", 1), "not read by the model")
-  expect_error(compiled_set_attr(model, "race", "Q", 1), "outside its levels")
+  expect_error(compiled_set_attr(model, "race", "Q", 1), 'the value "Q", not one of the levels')
+})
+
+test_that("the sampler is fixed at compilation, and shown", {
+  attrs <- list(race = rep(c("B", "W"), 25))
+  form <- ergm_spec(~ edges + nodematch("race"), attrs)
+  pers <- ergm_spec(~ edges, attrs)
+  model <- compile_stergm(NULL, 50, form, pers, c(-3, 0.5), 2, attrs,
+                          stergm_control(separable = TRUE, per_node = 1))
+  info <- compiled_info(model)
+  expect_identical(info[c("mode", "stop", "per_node")], list(mode = "separable", stop = "per_node", per_node = 1))
+  expect_output(print(model), "the separable step, 1 proposals per node")
+  # proposals can change; the sampler cannot: no silent switch to tergm's chain
+  compiled_set_control(model, stergm_control(separable = TRUE, per_node = 2))
+  expect_identical(compiled_info(model)$per_node, 2)
+  expect_error(compiled_set_control(model, stergm_control(per_node = 2)), "fixed when the model is compiled")
+  expect_identical(compiled_info(model)$mode, "separable")
+  chain <- compile_stergm(NULL, 50, form, pers, c(-3, 0.5), 2, attrs)
+  expect_identical(compiled_info(chain)[c("mode", "stop")], list(mode = "chain", stop = "tergm"))
+  expect_true(is.na(compiled_info(chain)$per_node))
+  expect_output(print(chain), "tergm's chain, tergm's adaptive rule")
 })

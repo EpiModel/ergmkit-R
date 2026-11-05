@@ -17,8 +17,8 @@ compile_stergm(
 )
 }
 \arguments{
-\item{el}{The current edges: a two-column matrix of node ids (1-based), or
-\code{NULL} for none.}
+\item{el}{The current edges: a two-column matrix of 1-based node positions
+(row k of \code{attrs}), or \code{NULL} for none.}
 
 \item{n}{The number of nodes.}
 

@@ -20,6 +20,8 @@ test_that("calibration finds the proposals a step needs", {
   expect_identical(cal$per_node, 2 * cal$threshold)
   expect_identical(nrow(cal$rungs), 4L * 3L)
   expect_output(print(cal), "proposals per node")
+  expect_identical(cal$mode, "chain")
+  expect_output(print(cal), "for tergm's chain")
   compiled_set_control(model, stergm_control(per_node = cal$per_node))
   expect_identical(attr(compiled_step(model, seed = 3), "n_mh"), as.integer(round(cal$per_node * n)))
   # an exact draw makes no proposals; settings out of range

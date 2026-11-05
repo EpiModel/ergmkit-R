@@ -11,8 +11,12 @@ compiled_info(model)
 }
 \value{
 A list of \code{n_nodes}, \code{n_edges}, \code{types_formation} and
-\code{types_persistence} (the node types of the tables, 0 for none); an error if
-the pointer is invalid (the model was saved and restored: compile it again).
+\code{types_persistence} (the node types of the tables, 0 for none), and its
+sampler: \code{mode} (\code{"chain"}, \code{"separable"}, \code{"exact: thinning"} or
+\code{"exact: types"}), \code{stop} (\code{"tergm"}, \code{"per_node"} or \code{"fixed"}),
+\code{per_node} (\code{NA} unless \code{stop} is \code{"per_node"}) and
+\code{discordance_fraction}. An error if the pointer is invalid (the model was
+saved and restored: compile it again).
 }
 \description{
 The state of a compiled STERGM

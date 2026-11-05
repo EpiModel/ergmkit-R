@@ -47,8 +47,13 @@ compile_stergm <- function(el, n, formation, persistence = NULL, coef_form, coef
 #' @param ids The nodes' ids now: numbers, one per node.
 #' @param attrs The nodes' attributes now: a named list with every attribute
 #'   of the specs, raw values (as for [ergm_spec()]).
-#' @param el The network now: a two-column matrix of node ids, or `NULL`.
-#' @return `model`, invisibly (it is updated in place).
+#' @param el The network now: a two-column matrix of 1-based positions in
+#'   `ids` (row k of `attrs`), not of the ids themselves, as in tergmLite's
+#'   edgelists; or `NULL`.
+#' @return `model`, invisibly (it is updated in place). A value of a
+#'   categorical attribute outside the levels the model was compiled with is
+#'   an error naming the attribute, the node and the value: it has no
+#'   coefficient in the model.
 #' @export
 compiled_sync <- function(model, ids, attrs, el) {
   el <- el %||% matrix(0L, 0, 2)
@@ -115,8 +120,12 @@ compiled_step <- function(model, nsteps = 1L, seed = NULL) {
 #'
 #' @param model An `ergmkit_compiled`.
 #' @return A list of `n_nodes`, `n_edges`, `types_formation` and
-#'   `types_persistence` (the node types of the tables, 0 for none); an error if
-#'   the pointer is invalid (the model was saved and restored: compile it again).
+#'   `types_persistence` (the node types of the tables, 0 for none), and its
+#'   sampler: `mode` (`"chain"`, `"separable"`, `"exact: thinning"` or
+#'   `"exact: types"`), `stop` (`"tergm"`, `"per_node"` or `"fixed"`),
+#'   `per_node` (`NA` unless `stop` is `"per_node"`) and
+#'   `discordance_fraction`. An error if the pointer is invalid (the model was
+#'   saved and restored: compile it again).
 #' @export
 compiled_info <- function(model) .Call(wrap__rs_compiled_info, model$ptr)
 
@@ -128,14 +137,33 @@ print.ergmkit_compiled <- function(x, ...) {
   } else {
     cat(sprintf("ergmkit compiled STERGM: %d nodes, %d edges; node types %d (formation), %d (persistence)\n",
                 info$n_nodes, info$n_edges, info$types_formation, info$types_persistence))
+    cat("sampler:", sampler_text(info), "\n")
   }
   invisible(x)
 }
 
+#' A compiled model's sampler, in words
+#' @noRd
+sampler_text <- function(info) {
+  proposals <- switch(info$stop,
+                      tergm = "tergm's adaptive rule",
+                      per_node = sprintf("%g proposals per node", info$per_node),
+                      fixed = "a fixed number of proposals")
+  switch(info$mode,
+         chain = sprintf("tergm's chain, %s, discordance fraction %g", proposals, info$discordance_fraction),
+         separable = sprintf("the separable step, %s", proposals),
+         paste0(sub("exact: ", "an exact draw by ", info$mode, fixed = TRUE), ", no proposals"))
+}
+
 #' New controls for a compiled STERGM
 #'
+#' The number of proposals and tergm's settings can change; the sampler
+#' cannot (the mode: tergm's chain, the separable step or an exact draw). It is
+#' fixed when the model is compiled, and a control with another mode is an
+#' error, not a switch: compile the model again to change it.
+#'
 #' @param model An `ergmkit_compiled` ([compile_stergm()]).
-#' @param control [stergm_control()]; the mode must fit the model.
+#' @param control [stergm_control()], with the model's mode.
 #' @return `model`, invisibly (it is updated in place).
 #' @export
 compiled_set_control <- function(model, control) {
@@ -186,7 +214,10 @@ compiled_set_control <- function(model, control) {
 #' @param seed `NULL` to seed the engine from R's generator, or a number.
 #' @return An `ergmkit_calibration`, a list:
 #'   - `per_node`: the recommended number of proposals per node, for
-#'     [stergm_control()]; `NA` if no candidate passes (or no flow is tested);
+#'     [stergm_control()] with the same `mode`; `NA` if no candidate passes (or
+#'     no flow is tested), which [stergm_control()] refuses;
+#'   - `mode`: the sampler calibrated, `"chain"` or `"separable"`: the number
+#'     holds for it only;
 #'   - `threshold`: the smallest passing candidate, `NA` if none;
 #'   - `candidates`: a data frame, per candidate, `per_node` and `passes`;
 #'   - `flows`: a data frame, per flow, its `name`, the reference's `mean` and
@@ -216,7 +247,7 @@ calibrate_proposals <- function(model, ladder = 2^(-3:2), reference = 16, replic
   k <- nrow(flows)
   rungs <- data.frame(per_node = rep(out$per_node, each = k), flow = rep(flows$name, length(out$per_node)),
                       mean = out$mean, lower = out$lower, upper = out$upper, equivalent = out$equivalent)
-  structure(list(per_node = out$recommended, threshold = out$threshold,
+  structure(list(per_node = out$recommended, mode = compiled_info(model)$mode, threshold = out$threshold,
                  candidates = data.frame(per_node = out$per_node, passes = out$passes), flows = flows,
                  rungs = rungs,
                  settings = list(ladder = ladder, reference = reference, replicates = replicates, margin = margin,
@@ -235,6 +266,8 @@ print.ergmkit_calibration <- function(x, ...) {
     cat(sprintf("ergmkit calibration: %g proposals per node (threshold %g, safety factor %g)\n", x$per_node,
                 x$threshold, s$safety))
   }
+  cat(sprintf("for %s; use it with that sampler only\n",
+              if (identical(x$mode, "separable")) "the separable step (separable = TRUE)" else "tergm's chain"))
   cat(sprintf("%d steps per candidate against %g per node; margin %g%%, tests at %g\n", s$replicates,
               s$reference, 100 * s$margin, s$alpha))
   tested <- x$flows$name[x$flows$tested]
