@@ -6,11 +6,13 @@
 //! to date as the coefficients, the attributes and the population change.
 //!
 //! What a compiled model fixes: its specs (terms, attributes and their levels)
-//! and which coefficients are -Inf (structural zeros). What can change between
+//! and which coefficients are -Inf (structural zeros). Its population has at
+//! least 2 nodes, from compilation to the last departure: with fewer there is
+//! no dyad, and a change that would leave fewer is refused. What can change between
 //! steps: the finite coefficients, the attributes' codes and values, the nodes
 //! (deleted and added), the network, and the [`Control`].
 
-use crate::calibration::{Calibration, CalibrationReport, Moments, add_flows};
+use crate::calibration::{Calibration, CalibrationReport, Flows, Steps};
 use crate::engine::dyadindep::DrawCache;
 use crate::engine::{self, DiscordTnt, Stop, kept_nodes, thinning};
 use crate::network::Network;
@@ -112,11 +114,12 @@ impl CompiledStergm {
     ///
     /// # Errors
     ///
-    /// If a spec is invalid or the two differ on an attribute; a coefficient
-    /// vector has the wrong length or a NaN or +Inf; an attribute is missing,
-    /// unknown, of the wrong kind or length, or has a code out of range; an
-    /// edge is outside the network or given twice; or `control` is invalid or
-    /// does not fit the model (see [`set_control`](Self::set_control)).
+    /// If there are fewer than 2 nodes; a spec is invalid or the two differ on
+    /// an attribute; a coefficient vector has the wrong length or a NaN or
+    /// +Inf; an attribute is missing, unknown, of the wrong kind or length, or
+    /// has a code out of range; an edge is outside the network or given twice;
+    /// or `control` is invalid or does not fit the model (see
+    /// [`set_control`](Self::set_control)).
     pub fn new(
         formation: (&ModelSpec, &[f64]),
         persistence: Option<(&ModelSpec, &[f64])>,
@@ -125,6 +128,9 @@ impl CompiledStergm {
         edges: impl IntoIterator<Item = Dyad>,
         control: Control,
     ) -> Result<Self, Error> {
+        if n_nodes < 2 {
+            return Err(Error::TooFewNodes(n_nodes));
+        }
         let (form_spec, form_values) = formation;
         let specs: Vec<&ModelSpec> = std::iter::once(form_spec)
             .chain(persistence.map(|p| p.0))
@@ -323,9 +329,13 @@ impl CompiledStergm {
     ///
     /// # Errors
     ///
-    /// If an id is outside the population or repeated (then nothing changes).
+    /// If an id is outside the population or repeated, or fewer than 2 nodes
+    /// would remain (then nothing changes).
     pub fn delete_nodes(&mut self, ids: &[u32]) -> Result<(), Error> {
         let kept = kept_nodes(self.attrs.n_nodes(), ids)?;
+        if kept.len() < 2 {
+            return Err(Error::TooFewNodes(kept.len() as u32));
+        }
         self.dn.keep_nodes(&kept);
         self.attrs = self.attrs.subset(&kept);
         self.renumber(&kept);
@@ -357,8 +367,9 @@ impl CompiledStergm {
     /// # Errors
     ///
     /// As [`delete_nodes`](Self::delete_nodes) and
-    /// [`add_nodes`](Self::add_nodes), or an edge outside the new population or
-    /// given twice (then nothing changes).
+    /// [`add_nodes`](Self::add_nodes), fewer than 2 nodes in the new
+    /// population, or an edge outside it or given twice (then nothing
+    /// changes).
     pub fn rebuild(
         &mut self,
         deleted: &[u32],
@@ -370,6 +381,9 @@ impl CompiledStergm {
         let (codes, values) = self.arrivals(columns, n_new)?;
         let mut attrs = self.attrs.subset(&kept);
         attrs.push_nodes(n_new as usize, &codes, &values)?;
+        if attrs.n_nodes() < 2 {
+            return Err(Error::TooFewNodes(attrs.n_nodes() as u32));
+        }
         let network = Network::checked(attrs.n_nodes() as u32, edges)?;
         self.attrs = attrs;
         self.renumber(&kept);
@@ -490,100 +504,16 @@ impl CompiledStergm {
                 ));
             }
         };
-        let dissolution = self.persistence.as_ref().unwrap_or(&self.formation);
-        let form_names = self.formation.names()?;
-        let diss_names = dissolution.names()?;
-        let (n_form, n_diss) = (form_names.len(), diss_names.len());
-        let names: Vec<String> = form_names
-            .into_iter()
-            .map(|s| format!("formation: {s}"))
-            .chain(diss_names.into_iter().map(|s| format!("dissolution: {s}")))
-            .collect();
-        let diss_model = self
-            .model
-            .persistence
-            .as_ref()
-            .unwrap_or(&self.model.formation);
-        let flows = (&self.model.formation, n_form);
-        let dissolutions = (diss_model, n_diss);
-        let y0 = self.dn.network();
-        // the proposals of a step at c per node, as `StopControl::PerNode(c)`
-        // makes them: a step with fewer proposals is the start of one with
-        // more, the same random numbers in the same order
-        let n_nodes = f64::from(self.n_nodes());
-        let count = |per_node: f64| ((per_node * n_nodes).round() as u32).max(1);
-        let checkpoints: Vec<u32> = calibration.ladder.iter().map(|&c| count(c)).collect();
-        let mut stop = Stop::new(StopControl::Fixed(count(calibration.reference)))?;
-        let len = n_form + n_diss;
-        let mut reference = Moments::new(len);
-        let mut candidates = vec![Moments::new(len); checkpoints.len()];
-        let mut differences = vec![Moments::new(len); checkpoints.len()];
-        let mut rows = vec![vec![0.0; len]; checkpoints.len()];
-        let (mut last, mut diff) = (vec![0.0; len], vec![0.0; len]);
-        for _ in 0..calibration.replicates {
-            let mut dn = self.dn.clone();
-            for r in &mut rows {
-                r.fill(0.0);
-            }
-            let mut next = 0;
-            let observe = |k: u32, dn: &DynNet| {
-                // candidates can round to the same number of proposals
-                while next < checkpoints.len() && checkpoints[next] == k {
-                    add_flows(
-                        flows,
-                        dissolutions,
-                        &self.attrs,
-                        y0,
-                        dn.network(),
-                        &mut rows[next],
-                    );
-                    next += 1;
-                }
-            };
-            if separable {
-                dn.step_separable_observed(
-                    &self.model,
-                    &self.parts,
-                    &self.attrs,
-                    &mut stop,
-                    rng,
-                    observe,
-                );
-            } else {
-                dn.step_chain_observed(
-                    &self.model,
-                    &self.parts,
-                    &self.attrs,
-                    &self.proposal,
-                    &mut stop,
-                    rng,
-                    observe,
-                );
-            }
-            last.fill(0.0);
-            add_flows(
-                flows,
-                dissolutions,
-                &self.attrs,
-                y0,
-                dn.network(),
-                &mut last,
-            );
-            reference.add(&last);
-            for ((row, c), d) in rows.iter_mut().zip(&mut candidates).zip(&mut differences) {
-                if separable {
-                    // persistence is drawn after the formation chain, and
-                    // whatever its length: the same draw for every candidate
-                    row[n_form..].copy_from_slice(&last[n_form..]);
-                }
-                c.add(row);
-                for ((x, &a), &b) in diff.iter_mut().zip(row.iter()).zip(&last) {
-                    *x = a - b;
-                }
-                d.add(&diff);
-            }
-        }
-        Ok(calibration.report(names, &reference, &candidates, &differences))
+        let flows = Flows::of(&self.model, &self.formation, self.persistence.as_ref())?;
+        let steps = Steps {
+            model: &self.model,
+            parts: &self.parts,
+            attrs: &self.attrs,
+            dn: &self.dn,
+            proposal: &self.proposal,
+            separable,
+        };
+        calibration.run(&steps, flows, rng)
     }
 
     /// The network.
