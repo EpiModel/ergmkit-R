@@ -110,7 +110,11 @@ compiled_rebuild <- function(model, deleted, added, el, n) {
 #' @param seed `NULL` to seed the engine from R's generator, or a whole number
 #'   from 0 to 2^32 - 1; anything else is an error.
 #' @return The edges after the steps, a sorted two-column matrix, with the
-#'   number of MH proposals of each step as attribute `n_mh`.
+#'   number of MH proposals of each step as attribute `n_mh`. A step by
+#'   thinning (an exact draw, or a separable step's formation) whose rate of
+#'   candidates overflows, the coefficients too large for the nodes, is an
+#'   `ergmkit_error` naming the step: that step changes nothing, the steps
+#'   before it are kept.
 #' @export
 compiled_step <- function(model, nsteps = 1L, seed = NULL) {
   out <- rs(.Call(wrap__rs_compiled_step, model$ptr, as.integer(nsteps), engine_seed(seed)))

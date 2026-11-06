@@ -691,9 +691,15 @@ fn rs_compiled_rebuild(
 fn rs_compiled_step(mut c: ExternalPtr<Compiled>, n_steps: i32, seed: &[f64]) -> Robj {
     to_r((|| -> Result<List> {
         let mut rng = rng(seed)?;
-        let n_mh: Vec<i32> = (0..n_steps)
-            .map(|_| c.model.step(&mut rng) as i32)
-            .collect();
+        // a failed step changes nothing; the steps before it are kept
+        let n_mh = (1..=n_steps)
+            .map(|k| {
+                c.model
+                    .step(&mut rng)
+                    .map(|n| n as i32)
+                    .map_err(|e| error(format!("step {k} of {n_steps}: {e}")))
+            })
+            .collect::<Result<Vec<i32>>>()?;
         let (tails, heads) = edgelist(c.model.network());
         Ok(list!(tails = tails, heads = heads, n_mh = n_mh))
     })())

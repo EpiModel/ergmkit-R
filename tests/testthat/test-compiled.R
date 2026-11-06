@@ -118,3 +118,16 @@ test_that("the sampler is fixed at compilation, and shown", {
   expect_true(is.na(compiled_info(chain)$per_node))
   expect_output(print(chain), "tergm's chain, tergm's adaptive rule")
 })
+
+## A draw whose rate of candidates overflows (coefficients too large for the
+## nodes) is an ergmkit_error naming the step, and leaves the network as it was
+test_that("an overflowing exact draw is an error that keeps the network", {
+  attrs <- list()
+  model <- compile_stergm(NULL, 50, ergm_spec(~edges, attrs), NULL, -3, attrs = attrs,
+                          control = stergm_control(exact = "thinning"))
+  before <- compiled_step(model, seed = 1)
+  expect_gt(nrow(before), 0)
+  compiled_set_coefs(model, 800)
+  expect_error(compiled_step(model, nsteps = 2, seed = 2), "step 1 of 2: .*overflows", class = "ergmkit_error")
+  expect_identical(compiled_info(model)$n_edges, nrow(before))
+})

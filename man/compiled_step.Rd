@@ -16,7 +16,11 @@ from 0 to 2^32 - 1; anything else is an error.}
 }
 \value{
 The edges after the steps, a sorted two-column matrix, with the
-number of MH proposals of each step as attribute \code{n_mh}.
+number of MH proposals of each step as attribute \code{n_mh}. A step by
+thinning (an exact draw, or a separable step's formation) whose rate of
+candidates overflows, the coefficients too large for the nodes, is an
+\code{ergmkit_error} naming the step: that step changes nothing, the steps
+before it are kept.
 }
 \description{
 Time steps of a compiled STERGM
