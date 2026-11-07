@@ -16,8 +16,8 @@ simulator (an EpiModel network step, for one) can call them.
 \seealso{
 Useful links:
 \itemize{
-  \item \url{https://github.com/AdrienLeGuillou/ergmkit-R}
-  \item Report bugs at \url{https://github.com/AdrienLeGuillou/ergmkit-R/issues}
+  \item \url{https://github.com/EpiModel/ergmkit-R}
+  \item Report bugs at \url{https://github.com/EpiModel/ergmkit-R/issues}
 }
 
 }

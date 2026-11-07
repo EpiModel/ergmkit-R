@@ -1,6 +1,6 @@
 # ergmkit (R)
 
-R package for the Rust crate [ergmkit](https://github.com/AdrienLeGuillou/ergmkit), its statnet side: tergm's STERGM time step and exact
+R package for the Rust crate [ergmkit](https://github.com/EpiModel/ergmkit), its statnet side: tergm's STERGM time step and exact
 draws from dyad-independent ERGMs, from ergm formulas and fits, with the engine's speed.
 
 - **Formulas and fits become model specs** (`ergm_spec()`, `from_ergm()`). A spec is the
@@ -23,7 +23,7 @@ draws from dyad-independent ERGMs, from ergm formulas and fits, with the engine'
 Needs cargo (rustc >= 1.85); cargo fetches the crates.io dependencies (extendr, serde) at the first build.
 
 ```r
-remotes::install_github("AdrienLeGuillou/ergmkit-R")
+remotes::install_github("EpiModel/ergmkit-R")
 ```
 
 or, from a clone, `R CMD INSTALL .` (or `R CMD build .` then install the tarball). `CARGO_BUILD_JOBS` sets
@@ -36,7 +36,7 @@ cargo's jobs (1 by default).
 | `R/` | formulas to specs (`spec.R`), compiled models (`compiled.R`), one-call simulation (`simulate.R`) |
 | `inst/extdata/` | `spec-example.json`, a copy of the crate's reference example of the model spec |
 | `src/rust/` | the package's Rust crate (extendr): JSON specs to the engine, edgelists in and out |
-| `src/rust/ergmkit/` | the ergmkit crate, a git subtree of github.com/AdrienLeGuillou/ergmkit (squashed), so a tarball is self-contained |
+| `src/rust/ergmkit/` | the ergmkit crate, a git subtree of github.com/EpiModel/ergmkit (squashed), so a tarball is self-contained |
 | `tests/testthat/` | against ergm: names and change statistics of every term; draws, steps, inputs |
 
 The crate is updated from, and its changes go back to, its own repository:
@@ -46,7 +46,7 @@ git subtree pull --prefix=src/rust/ergmkit ergmkit main --squash
 git subtree push --prefix=src/rust/ergmkit ergmkit main     # changes to the crate made here
 ```
 
-(remote `ergmkit` = `git@github.com:AdrienLeGuillou/ergmkit.git`). Commit changes to the crate separately from
+(remote `ergmkit` = `git@github.com:EpiModel/ergmkit.git`). Commit changes to the crate separately from
 the package's.
 
 ## Example
@@ -84,7 +84,7 @@ sampler to use in which case, and why. In R, with `c` from `calibrate_proposals(
 
 ## The JSON model spec
 
-The format is the crate's: see [ergmkit's README](https://github.com/AdrienLeGuillou/ergmkit#the-model-spec-json)
+The format is the crate's: see [ergmkit's README](https://github.com/EpiModel/ergmkit#the-model-spec-json)
 for its reference (fields, terms, statistics and their names). This package provides specs from ergm formulas
 and fits, and installs a copy of the crate's reference example, `examples/spec-example.json`, as
 `system.file("extdata", "spec-example.json", package = "ergmkit")`. It is the spec of

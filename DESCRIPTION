@@ -9,8 +9,8 @@ Description: Simulates separable temporal ERGMs (tergm's time step:
     the engine builds its models from; the simulations take and return
     edgelists.
 License: GPL-3
-URL: https://github.com/AdrienLeGuillou/ergmkit-R
-BugReports: https://github.com/AdrienLeGuillou/ergmkit-R/issues
+URL: https://github.com/EpiModel/ergmkit-R
+BugReports: https://github.com/EpiModel/ergmkit-R/issues
 Encoding: UTF-8
 Depends: R (>= 4.2)
 Imports: jsonlite, stats, utils

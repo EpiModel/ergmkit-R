@@ -18,10 +18,10 @@ initialization. Everything else stays EpiModel's:
 
 | Piece | Where | What it is |
 |---|---|---|
-| The R package ergmkit | this repository, github.com/AdrienLeGuillou/ergmkit-R | Model specs from the fits' formulas, and compiled models stepped on edgelists. It carries the Rust crate, so it is all you install |
+| The R package ergmkit | this repository, github.com/EpiModel/ergmkit-R | Model specs from the fits' formulas, and compiled models stepped on edgelists. It carries the Rust crate, so it is all you install |
 | The EpiModel layer | epimodel-libergm, [`R/epimodel/ergmkit.R`](https://github.com/AdrienLeGuillou/epimodel-libergm/blob/main/R/epimodel/ergmkit.R): one file, sourced | The modules: `resim_nets_ergmkit()`, `initialize_msm_ergmkit()`, `initialize_net_ergmkit()`, and `calibrate_netest()` |
 | The layer's tests | epimodel-libergm, `R/epimodel/test-ergmkit.R` | SI models through the layer: the errors, the controls (the exact one-off draw included), restarts, EpiModel's t0 kept |
-| The Rust crate ergmkit | github.com/AdrienLeGuillou/ergmkit; here in `src/rust/ergmkit` | The engine. Its wiki is in `src/rust/ergmkit/docs/wiki/` |
+| The Rust crate ergmkit | github.com/EpiModel/ergmkit; here in `src/rust/ergmkit` | The engine. Its wiki is in `src/rust/ergmkit/docs/wiki/` |
 | A project that uses them | EMTemplate_libergm (the EpiModelHIV template with pixi) | `pixi.toml` (task `install-ergmkit`) and `R/hpc_configs.R`: the install, locally and on the HPC |
 
 The four repositories are private: you need a `GITHUB_PAT` that can read them.
@@ -41,18 +41,18 @@ and is meant to move into EpiModel, with `initialize_msm_ergmkit()` going to Epi
 Pin a commit, as for the other GitHub packages:
 
 ```r
-remotes::install_github("AdrienLeGuillou/ergmkit-R@<sha>")
+remotes::install_github("EpiModel/ergmkit-R@<sha>")
 ```
 
 `CARGO_BUILD_JOBS` sets the number of cargo jobs (1 by default). With 1 job on a 2-core laptop, the install
 takes about a minute and a half.
 
-- **renv (the EpiModelHIV template):** run `renv::install("AdrienLeGuillou/ergmkit-R@<sha>")`, then
+- **renv (the EpiModelHIV template):** run `renv::install("EpiModel/ergmkit-R@<sha>")`, then
   `renv::snapshot()`. `renv::restore()` on the HPC builds the package from source, so cargo must be on the
   PATH there.
 - **pixi (EMTemplate_libergm's setup):**
   1. Add `rust = ">=1.85"` to the `[dependencies]` of `pixi.toml`.
-  2. Add the row `ergmkit	AdrienLeGuillou/ergmkit-R	<sha>` to `github-pkgs.tsv`.
+  2. Add the row `ergmkit	EpiModel/ergmkit-R	<sha>` to `github-pkgs.tsv`.
 
   `pixi run install-r-pkgs` then installs the package, locally and in the HPC workflows' first step.
 
