@@ -1,7 +1,8 @@
 Package: ergmkit
 Title: Simulation of ERGMs and STERGMs with the Rust Engine ergmkit
 Version: 0.1.0
-Authors@R: person("Adrien", "Le Guillou", email = "git@aleguillou.org", role = c("aut", "cre"))
+Authors@R: person("Adrien", "Le Guillou", email = "git@aleguillou.org",
+    role = c("aut", "cre"), comment = c(ORCID = "0000-0002-4791-418X"))
 Description: Simulates separable temporal ERGMs (tergm's time step:
     discordTNT proposals and tergm's adaptive number of them) and draws
     dyad-independent ERGMs exactly, with the Rust crate ergmkit. ergm

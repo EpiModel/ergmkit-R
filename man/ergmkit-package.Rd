@@ -22,11 +22,11 @@ Useful links:
 
 }
 \author{
-\strong{Maintainer}: Adrien Le Guillou \email{git@aleguillou.org}
+\strong{Maintainer}: Adrien Le Guillou \email{git@aleguillou.org} (\href{https://orcid.org/0000-0002-4791-418X}{ORCID})
 
 Authors:
 \itemize{
-  \item Adrien Le Guillou \email{git@aleguillou.org}
+  \item Adrien Le Guillou \email{git@aleguillou.org} (\href{https://orcid.org/0000-0002-4791-418X}{ORCID})
 }
 
 }
