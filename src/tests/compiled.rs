@@ -5,6 +5,7 @@
 //! updated in place, the reference rebuilt).
 
 use super::tergm;
+use crate::SeedableRng;
 use crate::compile::parts::Plan;
 use crate::compile::term::{AbsDiff, DegRange, Edges, NodeCov, NodeFactor, NodeMatch, NodeMix};
 use crate::engine::DiscordTnt;
@@ -12,6 +13,7 @@ use crate::{
     AttrColumn, AttrSpec, Attributes, Coefs, Columns, CompiledStergm, Control, Dyad, DynNet, Mode,
     Model, ModelSpec, Parts, Rng, StergmModel, StergmParts, StopControl, TergmControl, TermSpec,
 };
+use rand::RngExt;
 
 const LEVELS: [(&str, u32); 5] = [
     ("age.grp", 5),
@@ -29,12 +31,12 @@ struct Population {
 
 impl Population {
     fn new(n: u32, seed: u64) -> Self {
-        let mut rng = Rng::seed_from(seed);
+        let mut rng = Rng::seed_from_u64(seed);
         let codes = LEVELS
             .iter()
-            .map(|&(_, l)| (0..n).map(|_| rng.below(l)).collect())
+            .map(|&(_, l)| (0..n).map(|_| rng.random_range(0..l)).collect())
             .collect();
-        let age = (0..n).map(|_| 15.0 + 50.0 * rng.unif()).collect();
+        let age = (0..n).map(|_| 15.0 + 50.0 * rng.random::<f64>()).collect();
         Self { codes, age, rng }
     }
 
@@ -71,7 +73,7 @@ impl Population {
     fn churn(&mut self, n_del: u32, n_add: u32) -> (Vec<u32>, Vec<AttrColumn>) {
         let mut ids = Vec::new();
         while ids.len() < n_del as usize {
-            let id = self.rng.below(self.n());
+            let id = self.rng.random_range(0..self.n());
             if !ids.contains(&id) {
                 ids.push(id);
             }
@@ -85,7 +87,9 @@ impl Population {
                 .filter(|&(v, _)| keep(v))
                 .map(|(_, &c)| c)
                 .collect();
-            let added: Vec<u32> = (0..n_add).map(|_| self.rng.below(levels)).collect();
+            let added: Vec<u32> = (0..n_add)
+                .map(|_| self.rng.random_range(0..levels))
+                .collect();
             codes.extend(&added);
             new.push(AttrColumn::Codes(added));
         }
@@ -96,7 +100,9 @@ impl Population {
             .filter(|&(v, _)| keep(v))
             .map(|(_, &a)| a)
             .collect();
-        let added: Vec<f64> = (0..n_add).map(|_| 15.0 + 50.0 * self.rng.unif()).collect();
+        let added: Vec<f64> = (0..n_add)
+            .map(|_| 15.0 + 50.0 * self.rng.random::<f64>())
+            .collect();
         self.age.extend(&added);
         new.push(AttrColumn::Values(added));
         (ids, new)
@@ -105,8 +111,8 @@ impl Population {
     /// Redraws the degree attribute of about one node in ten.
     fn redraw_deg(&mut self) {
         for c in &mut self.codes[2] {
-            if self.rng.unif() < 0.1 {
-                *c = self.rng.below(4);
+            if self.rng.random::<f64>() < 0.1 {
+                *c = self.rng.random_range(0..4);
             }
         }
     }
@@ -232,7 +238,7 @@ fn named(new: Vec<AttrColumn>, big: bool) -> Columns {
 /// nodematch(role, diff) 26-28): a degree cap of 2, two role classes that
 /// cannot pair.
 fn form_coefs(rng: &mut Rng, big: bool) -> Vec<f64> {
-    let mut c: Vec<f64> = (0..29).map(|_| 0.4 * (rng.unif() - 0.5)).collect();
+    let mut c: Vec<f64> = (0..29).map(|_| 0.4 * (rng.random::<f64>() - 0.5)).collect();
     c[0] = -7.0;
     c[22] = -1.0;
     c[23] = f64::NEG_INFINITY;
@@ -263,7 +269,7 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
         add: 1.0,
     };
     let mut pop = Population::new(1_500, 4);
-    let mut coef_rng = Rng::seed_from(5);
+    let mut coef_rng = Rng::seed_from_u64(5);
     let mut form = form_coefs(&mut coef_rng, big);
     let pers = [3.0, 0.2, 0.1, 0.0, 0.3, 0.4];
     let pers = persistence.then_some(&pers[..]);
@@ -301,8 +307,8 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
         ctl,
     )
     .unwrap();
-    let mut rng_ref = Rng::seed_from(9);
-    let mut rng_comp = Rng::seed_from(9);
+    let mut rng_ref = Rng::seed_from_u64(9);
+    let mut rng_comp = Rng::seed_from_u64(9);
     let proposal = DiscordTnt::new(df).unwrap();
     let mut stop = tergm(control);
     for t in 0..16 {
@@ -401,7 +407,7 @@ fn same_chains_without_a_table() {
 #[test]
 fn structural_zeros_are_fixed() {
     let pop = Population::new(50, 1);
-    let form = form_coefs(&mut Rng::seed_from(5), false);
+    let form = form_coefs(&mut Rng::seed_from_u64(5), false);
     let (form_spec, pers_spec) = specs(false);
     let mut c = CompiledStergm::new(
         (&form_spec, &form),
@@ -437,5 +443,5 @@ fn arrivals_without_attributes() {
     c.rebuild(&[0, 5], 4, Vec::new(), [Dyad::new(0, 14)])
         .unwrap();
     assert_eq!((c.network().n_nodes(), c.n_nodes()), (15, 15));
-    c.step(&mut Rng::seed_from(1)).unwrap();
+    c.step(&mut Rng::seed_from_u64(1)).unwrap();
 }

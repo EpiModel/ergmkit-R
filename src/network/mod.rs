@@ -9,8 +9,9 @@
 
 mod index;
 
-use crate::{Dyad, Error, Rng};
+use crate::{Dyad, Error};
 use index::EdgeIndex;
+use rand::RngExt;
 
 /// An undirected network without self-loops (an edge joins two distinct
 /// nodes), on nodes `0..n_nodes`.
@@ -158,11 +159,11 @@ impl Network {
 
     /// A uniform dyad (two distinct uniform nodes). Needs 2 nodes or more,
     /// which `CompiledStergm` guarantees: with fewer, this would never return.
-    pub(crate) fn random_dyad(&self, rng: &mut Rng) -> Dyad {
+    pub(crate) fn random_dyad(&self, rng: &mut (impl rand::Rng + ?Sized)) -> Dyad {
         debug_assert!(self.n_nodes >= 2, "a dyad needs 2 nodes");
         loop {
-            let i = rng.below(self.n_nodes);
-            let j = rng.below(self.n_nodes);
+            let i = rng.random_range(0..self.n_nodes);
+            let j = rng.random_range(0..self.n_nodes);
             if i != j {
                 return Dyad::new(i, j);
             }
@@ -170,8 +171,8 @@ impl Network {
     }
 
     /// A uniform edge. Needs at least one edge.
-    pub(crate) fn random_edge(&self, rng: &mut Rng) -> Dyad {
-        self.edges[rng.below(self.edges.len() as u32) as usize]
+    pub(crate) fn random_edge(&self, rng: &mut (impl rand::Rng + ?Sized)) -> Dyad {
+        self.edges[rng.random_range(0..self.edges.len())]
     }
 
     /// Removes every edge, keeping the node set.
@@ -248,6 +249,7 @@ impl Degrees {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{Rng, SeedableRng};
     use std::collections::HashSet;
 
     #[test]
@@ -256,7 +258,7 @@ mod tests {
         let mut nw = Network::new(n);
         nw.track_degrees();
         let mut set = HashSet::new();
-        let mut rng = Rng::seed_from(3);
+        let mut rng = Rng::seed_from_u64(3);
         for _ in 0..20_000 {
             let dyad = nw.random_dyad(&mut rng);
             let is_edge = set.contains(&dyad);

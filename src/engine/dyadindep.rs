@@ -18,7 +18,9 @@ use crate::compile::pair::NodePair;
 use crate::compile::term::Term;
 use crate::math::log1p_exp;
 use crate::network::Network;
-use crate::{Attributes, Coefs, Dyad, Error, Model, Rng};
+use crate::{Attributes, Coefs, Dyad, Error, Model};
+use rand::RngExt;
+use rand_distr::Exp1;
 use std::collections::HashMap;
 
 /// The nodes grouped by type, types in order of first appearance; the
@@ -314,7 +316,7 @@ pub(crate) fn draw_dyadindep(
     model: &Model,
     coefs: &Coefs,
     attrs: &Attributes,
-    rng: &mut Rng,
+    rng: &mut (impl rand::Rng + ?Sized),
 ) -> Result<u32, Error> {
     draw(nw, model, coefs, attrs, rng, None)
 }
@@ -329,7 +331,7 @@ pub(crate) fn draw_dyadindep_cached(
     model: &Model,
     coefs: &Coefs,
     attrs: &Attributes,
-    rng: &mut Rng,
+    rng: &mut (impl rand::Rng + ?Sized),
     cache: &mut DrawCache,
 ) -> Result<u32, Error> {
     draw(nw, model, coefs, attrs, rng, Some(cache))
@@ -341,7 +343,7 @@ fn draw(
     model: &Model,
     coefs: &Coefs,
     attrs: &Attributes,
-    rng: &mut Rng,
+    rng: &mut (impl rand::Rng + ?Sized),
     cache: Option<&mut DrawCache>,
 ) -> Result<u32, Error> {
     can_draw(model)?;
@@ -381,7 +383,7 @@ fn draw(
     // width h_k. An exponential either ends in a pair of types (an edge, then
     // a fresh exponential) or carries over to the next pair minus that pair's
     // total hazard (memoryless).
-    let mut e = -rng.unif().ln();
+    let mut e: f64 = rng.sample(Exp1);
     for a in 0..n_types {
         let mem_a = types.members(a);
         let size_a = mem_a.len() as u64;
@@ -411,7 +413,7 @@ fn draw(
                 };
                 nw.insert(dyad);
                 k += 1;
-                e = -rng.unif().ln();
+                e = rng.sample(Exp1);
             }
             e -= (n_dyads - k) as f64 * h;
         }

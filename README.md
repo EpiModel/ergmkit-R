@@ -66,10 +66,12 @@ numbers, the same floating-point operations and the same edge order. `src/tests/
 tergm's step and of the draw by types, so a change to their chains fails the tests, and `tests/compiled.rs` gets
 the same digests through the public API, from specs. The other draws have exact-distribution tests.
 
-CI runs the digests on Linux (x86-64), macOS (arm64) and Windows (x86-64). Logarithms, exponentials and `erfc`
+CI runs the digests on Linux (x86-64), macOS (arm64) and Windows (x86-64). Logarithms, exponentials and powers
 come from the platform's math library, so a platform whose library rounds differently could give other chains.
+`erfc`, which std lacks, comes from the `libm` crate: the same code on every platform.
 
-No dependencies (`serde` is optional), no `unsafe` but one binding to libm's `erfc`.
+Four dependencies, `rand_xoshiro` (the generator), `rand` and `rand_distr` (the draws), which bring
+`rand_core` and `num-traits`, and `libm` (for `erfc`); `serde` optional. No `unsafe`.
 
 ```sh
 cargo test -j1 --features serde                  # internal, distribution, digest and public-API tests
@@ -85,7 +87,7 @@ Use `-j1` on small machines.
 `examples/stergm.rs`, one year of weekly steps:
 
 ```rust
-use ergmkit::{AttrColumn, AttrSpec, CompiledStergm, Control, ModelSpec, Rng, TermSpec};
+use ergmkit::{AttrColumn, AttrSpec, CompiledStergm, Control, ModelSpec, Rng, SeedableRng, TermSpec};
 
 let n = 1_000;
 let age = AttrSpec::categorical("age.grp", &["1", "2", "3", "4", "5"]);
@@ -115,7 +117,7 @@ let mut model = CompiledStergm::new(
     Control::default(),
 )
 .expect("a valid model");
-let mut rng = Rng::seed_from(1);
+let mut rng = Rng::seed_from_u64(1);
 for _ in 0..52 {
     model.step(&mut rng).expect("a step");
 }
@@ -202,11 +204,11 @@ src/
   compiled.rs     CompiledStergm, the one entry point, and its Control, Mode and Draw
   calibration.rs  Calibration and its report: the flows of a step, the equivalence tests, the decision
   error.rs        Error: everything the checks reject
-  rng.rs          Rng (xoshiro256**, splitmix64 seeding), a value passed explicitly
+  rng.rs          Rng (rand_xoshiro's xoshiro256**, splitmix64 seeding), a value passed explicitly
   dyad.rs         Dyad (unordered pair, smaller id first)
   network/        Network (+ index.rs, the edge index), read-only outside the crate; Degrees, one degree
                   per node of a step's y | y0 and y & y0, whose edges are not stored
-  math.rs         the libm erfc, the normal quantile; the linear predictor's arithmetic (eta, logistic, hazard)
+  math.rs         the normal tail (`libm`'s erfc) and quantile; the linear predictor's arithmetic (eta, logistic, hazard)
   compile/        what a compiled model is made of (crate-private):
     attrs.rs        Attributes: categorical and numeric columns
     term/           the Term trait and AnyTerm; dyadic.rs (edges, nodematch, nodefactor, nodemix),
@@ -220,7 +222,6 @@ src/
     stop.rs         StopControl and TergmControl (public); Stop, TergmStop
     thinning.rs     the exact draw by Poisson thinning, on the parts
     dyadindep.rs    the exact draw by node types, and its DrawCache
-    alias.rs        Walker's alias table
     weighted.rs     WeightedTnt (experiment, test-only)
   tests/          tests of the internals:
     golden.rs       reference chains, as digests

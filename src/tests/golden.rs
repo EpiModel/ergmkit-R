@@ -3,16 +3,20 @@
 //! From fixed seeds and inputs: STERGM steps of three networks with the edges coefficient moving and nodes
 //! deleted and added, and exact draws through every path of the hazard cache. Each test folds into a digest the MH proposal counts and the edges, in storage order, after every
 //! step or draw. A change to any draw, any floating-point operation that decides an acceptance, or the order
-//! of the edge array changes the digest. The recorded chains were checked draw for draw against an
-//! independent reference implementation.
+//! of the edge array changes the digest. The main and casual chains were checked draw for draw against an
+//! independent reference implementation. The one-off chain and the exact draws were recorded again when the
+//! draws moved to `rand` and `rand_distr` (their values hold for the versions in `Cargo.lock`), checked by the
+//! distribution and thinning tests only.
 //!
 //! If a change is meant to change the chains, check the new chains (statistically, or against a reference)
 //! before recording new digests: a test fails with the digest it got.
 
 use super::{StepFresh, tergm};
+use crate::SeedableRng;
 use crate::engine::DiscordTnt;
 use crate::engine::dyadindep::DrawCache;
 use crate::{Attributes, Coefs, Draw, Dyad, DynNet, Model, Parts, Rng, StergmModel, TergmControl};
+use rand::RngExt;
 
 /// The models of the scenarios: an EpiModel HIV model's three networks (main,
 /// casual and one-off partnerships).
@@ -197,10 +201,10 @@ struct Population {
 
 impl Population {
     fn new(n: u32, seed: u64) -> Self {
-        let mut rng = Rng::seed_from(seed);
+        let mut rng = Rng::seed_from_u64(seed);
         let codes = LEVELS
             .iter()
-            .map(|&(_, l)| (0..n).map(|_| rng.below(l)).collect())
+            .map(|&(_, l)| (0..n).map(|_| rng.random_range(0..l)).collect())
             .collect();
         Self { codes, rng }
     }
@@ -223,7 +227,7 @@ impl Population {
     fn churn(&mut self, n_del: u32, n_add: u32) -> Vec<u32> {
         let mut ids = Vec::new();
         while ids.len() < n_del as usize {
-            let id = self.rng.below(self.n());
+            let id = self.rng.random_range(0..self.n());
             if !ids.contains(&id) {
                 ids.push(id);
             }
@@ -234,7 +238,7 @@ impl Population {
                 i += 1;
                 !ids.contains(&(i - 1))
             });
-            codes.extend((0..n_add).map(|_| self.rng.below(levels)));
+            codes.extend((0..n_add).map(|_| self.rng.random_range(0..levels)));
         }
         ids
     }
@@ -242,7 +246,7 @@ impl Population {
     fn redraw(&mut self, name: &str, rng: &mut Rng) {
         let k = LEVELS.iter().position(|&(n, _)| n == name).unwrap();
         for code in &mut self.codes[k] {
-            *code = rng.below(LEVELS[k].1);
+            *code = rng.random_range(0..LEVELS[k].1);
         }
     }
 }
@@ -257,7 +261,9 @@ struct Spec {
 }
 
 fn ongoing_coefs(n_stats: usize, degree_levels: usize, rng: &mut Rng) -> Vec<f64> {
-    let mut coefs: Vec<f64> = (0..n_stats).map(|_| 0.4 * (rng.unif() - 0.5)).collect();
+    let mut coefs: Vec<f64> = (0..n_stats)
+        .map(|_| 0.4 * (rng.random::<f64>() - 0.5))
+        .collect();
     coefs[0] = -8.0;
     let concurrent = 15 + degree_levels;
     coefs[concurrent] = -1.5;
@@ -268,11 +274,17 @@ fn ongoing_coefs(n_stats: usize, degree_levels: usize, rng: &mut Rng) -> Vec<f64
 }
 
 fn specs() -> Vec<Spec> {
-    let mut rng = Rng::seed_from(7);
+    let mut rng = Rng::seed_from_u64(7);
     let pers: Vec<f64> = (0..6)
-        .map(|i| if i == 0 { 3.5 } else { 0.5 * rng.unif() })
+        .map(|i| {
+            if i == 0 {
+                3.5
+            } else {
+                0.5 * rng.random::<f64>()
+            }
+        })
         .collect();
-    let mut one_off: Vec<f64> = (0..23).map(|_| 0.4 * (rng.unif() - 0.5)).collect();
+    let mut one_off: Vec<f64> = (0..23).map(|_| 0.4 * (rng.random::<f64>() - 0.5)).collect();
     one_off[0] = -9.0;
     one_off[20] = f64::NEG_INFINITY;
     one_off[21] = f64::NEG_INFINITY;
@@ -318,7 +330,7 @@ fn steps() {
     let expected = [
         ("main", 1151, 9_969_091_448_756_764_238),
         ("casual", 1812, 12_560_180_262_947_479_940),
-        ("one-off", 177, 15_625_299_353_261_042_677),
+        ("one-off", 170, 1_595_691_536_577_243_520),
     ];
     let control = TergmControl {
         min_proposals: 1_000,
@@ -330,7 +342,7 @@ fn steps() {
     for (k, spec) in specs().into_iter().enumerate() {
         let mut pop = Population::new(2_000, 100 + k as u64);
         let mut dn = DynNet::new(pop.n(), []);
-        let mut rng = Rng::seed_from(1_000 + k as u64);
+        let mut rng = Rng::seed_from_u64(1_000 + k as u64);
         let proposal = DiscordTnt::new(spec.discordance_fraction).unwrap();
         let mut stop = tergm(control);
         let mut form = spec.form.clone();
@@ -367,7 +379,7 @@ fn exact_draws() {
     let mut cache = DrawCache::default();
     let mut h = Digest::new();
     for seed in 0..5 {
-        let mut rng = Rng::seed_from(seed);
+        let mut rng = Rng::seed_from_u64(seed);
         h.word(draw_types(
             &mut dn, &model, &coefs, &attrs, &mut cache, &mut rng,
         ));
@@ -376,7 +388,7 @@ fn exact_draws() {
     let got = (dn.network().n_edges(), h.0);
     assert_eq!(
         got,
-        (15_705, 6_863_906_942_193_091_930),
+        (15_636, 9_091_807_256_390_729_677),
         "(edges, digest) = {got:?}"
     );
 }
@@ -390,8 +402,8 @@ fn cached_exact_draws() {
     let mut values = one_off_values();
     let mut dn = DynNet::new(pop.n(), []);
     let mut cache = DrawCache::default();
-    let mut rng = Rng::seed_from(3);
-    let mut redraw = Rng::seed_from(4);
+    let mut rng = Rng::seed_from_u64(3);
+    let mut redraw = Rng::seed_from_u64(4);
     let mut h = Digest::new();
     for t in 0..12 {
         match t % 4 {
@@ -416,7 +428,7 @@ fn cached_exact_draws() {
     let got = (dn.network().n_edges(), h.0);
     assert_eq!(
         got,
-        (19_821, 6_406_457_143_842_583_246),
+        (19_824, 18_324_132_015_969_767_720),
         "(edges, digest) = {got:?}"
     );
 }
@@ -428,8 +440,8 @@ fn kept_cache_draws() {
     let mut pop = Population::new(3_000, 9);
     let mut values = one_off_values();
     let mut cache = DrawCache::default();
-    let mut rng = Rng::seed_from(5);
-    let mut redraw = Rng::seed_from(6);
+    let mut rng = Rng::seed_from_u64(5);
+    let mut redraw = Rng::seed_from_u64(6);
     let mut h = Digest::new();
     let mut n_edges = 0;
     for t in 0..12 {
@@ -454,7 +466,7 @@ fn kept_cache_draws() {
     let got = (n_edges, h.0);
     assert_eq!(
         got,
-        (18_838, 15_078_566_081_462_017_957),
+        (18_661, 13_070_045_846_261_895_300),
         "(edges, digest) = {got:?}"
     );
 }

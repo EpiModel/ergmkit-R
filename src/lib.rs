@@ -18,8 +18,9 @@
 //!   exact draw ([`Mode`]), and how many proposals ([`StopControl`]).
 //!   [`CompiledStergm::calibrate`] measures how many proposals per node its
 //!   steps need ([`Calibration`]);
-//! - **the support types:** [`Dyad`], the read-only [`Network`], the explicit
-//!   [`Rng`] and [`Error`].
+//! - **the support types:** [`Dyad`], the read-only [`Network`], [`Error`],
+//!   and [`Rng`], the generator of the recorded chains (a step takes any
+//!   `rand::Rng`, passed explicitly).
 //!
 //! Which sampler fits which model, with c from
 //! [`CompiledStergm::calibrate`] (the wiki's "Choosing a sampler" says why):
@@ -34,7 +35,7 @@
 //! | duration 1, dyad-dependent formation | `Chain`, `discordance_fraction` 0 | `PerNode(c)`, large |
 //!
 //! ```
-//! use ergmkit::{AttrColumn, AttrSpec, CompiledStergm, Control, ModelSpec, Rng, TermSpec};
+//! use ergmkit::{AttrColumn, AttrSpec, CompiledStergm, Control, ModelSpec, Rng, SeedableRng, TermSpec};
 //!
 //! // formation: ~ edges + nodematch("age.grp") + nodefactor("age.grp") + concurrent
 //! // persistence: ~ edges
@@ -61,7 +62,7 @@
 //!     Control::default(),
 //! )
 //! .unwrap();
-//! let mut rng = Rng::seed_from(1);
+//! let mut rng = Rng::seed_from_u64(1);
 //! let n_mh = model.step(&mut rng).unwrap();
 //! assert!(n_mh >= 1_000); // tergm's MCMC.burnin.min
 //! ```
@@ -91,7 +92,7 @@ pub use dyad::Dyad;
 pub use engine::{StopControl, TergmControl};
 pub use error::Error;
 pub use network::Network;
-pub use rng::Rng;
+pub use rng::{Rng, SeedableRng};
 pub use spec::{AttrColumn, AttrSpec, BlockSpec, Columns, ModelSpec, TermSpec};
 
 pub(crate) use compile::attrs::{Attributes, CatId, Categorical, Numeric};
