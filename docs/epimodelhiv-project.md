@@ -33,7 +33,7 @@ and is meant to move into EpiModel, with `initialize_msm_ergmkit()` going to Epi
 
 - **Rust:** cargo and rustc 1.85 or later, wherever the package is built, the HPC included. Use conda-forge's
   `rust` in a pixi environment, or rustup in your home directory.
-- **crates.io:** at the first build, cargo downloads extendr and serde.
+- **crates.io:** at the first build, cargo downloads extendr, serde, rand and libm.
 - **Versions tested:** EpiModel 2.7.0, EpiModelHIV-p 3.3.2, ergm 4.12.0 and tergm 4.2.2.
 
 ## 1. Install the R package

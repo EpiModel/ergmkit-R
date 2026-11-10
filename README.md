@@ -20,7 +20,7 @@ draws from dyad-independent ERGMs, from ergm formulas and fits, with the engine'
 
 ## Install
 
-Needs cargo (rustc >= 1.85); cargo fetches the crates.io dependencies (extendr, serde) at the first build.
+Needs cargo (rustc >= 1.85); cargo fetches the crates.io dependencies (extendr, serde, rand, libm) at the first build.
 
 ```r
 remotes::install_github("EpiModel/ergmkit-R")

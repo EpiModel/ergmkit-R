@@ -13,7 +13,7 @@
 
 use ergmkit::{
     AttrColumn, Calibration, Columns, CompiledStergm, Control, Draw, Dyad, Mode, ModelSpec,
-    Network, Rng, StopControl, TergmControl,
+    Network, Rng, SeedableRng, StopControl, TergmControl,
 };
 use extendr_api::prelude::*;
 use extendr_api::{Error, Result};
@@ -105,7 +105,7 @@ fn control(v: &[f64]) -> Result<Control> {
 fn rng(seed: &[f64]) -> Result<Rng> {
     match *seed {
         [s] if s.fract() == 0.0 && (0.0..=f64::from(u32::MAX)).contains(&s) => {
-            Ok(Rng::seed_from(u64::from(s as u32)))
+            Ok(Rng::seed_from_u64(u64::from(s as u32)))
         }
         _ => Err(error(format!(
             "seed: {seed:?}, not one whole number from 0 to 4294967295 (a u32)"
