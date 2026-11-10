@@ -3,6 +3,7 @@
 //! parts against the per-term linear predictor.
 
 use super::tergm;
+use crate::SeedableRng;
 use crate::compile::parts::{MAX_TYPES, Part, Plan};
 use crate::compile::term::{DegRange, Edges, NodeCov, NodeFactor, NodeMatch};
 use crate::engine::DiscordTnt;
@@ -11,6 +12,7 @@ use crate::{
 };
 #[cfg(feature = "serde")]
 use crate::{ModelSpec, compile::parts::TableAttr};
+use rand::RngExt;
 
 /// The crate's reference spec: every term, a numeric attribute, `blocks()`.
 #[cfg(feature = "serde")]
@@ -71,15 +73,22 @@ fn too_many_types_go_to_the_remainder() {
 /// A population of `n` with an age group (5), a race (3), a degree class (3)
 /// and a numeric age.
 fn population(n: u32) -> Attributes {
-    let mut rng = Rng::seed_from(11);
+    let mut rng = Rng::seed_from_u64(11);
     let mut attrs = Attributes::new(n as usize);
     for (name, levels) in [("age.grp", 5), ("race", 3), ("deg", 3)] {
         attrs
-            .insert_categorical(name, levels, (0..n).map(|_| rng.below(levels)).collect())
+            .insert_categorical(
+                name,
+                levels,
+                (0..n).map(|_| rng.random_range(0..levels)).collect(),
+            )
             .unwrap();
     }
     attrs
-        .insert_numeric("age", (0..n).map(|_| 18.0 + 40.0 * rng.unif()).collect())
+        .insert_numeric(
+            "age",
+            (0..n).map(|_| 18.0 + 40.0 * rng.random::<f64>()).collect(),
+        )
         .unwrap();
     attrs
 }
@@ -127,7 +136,7 @@ fn chain(
         attrs.n_nodes() as u32,
         (0..200).map(|v| Dyad::new(2 * v, 2 * v + 1)),
     );
-    let mut rng = Rng::seed_from(3);
+    let mut rng = Rng::seed_from_u64(3);
     (0..steps)
         .map(|_| {
             let k = dn.step_chain(model, parts, attrs, &proposal, &mut stop, &mut rng);

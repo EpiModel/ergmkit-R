@@ -1,7 +1,8 @@
 //! How many proposals the within-step chain makes.
 
+use crate::Error;
 use crate::math::{normal_upper_quantile, normal_upper_tail};
-use crate::{Error, Rng};
+use rand::RngExt;
 
 /// How many Metropolis-Hastings proposals a time step makes: tergm's chain,
 /// and the formation chain of the separable step.
@@ -100,7 +101,12 @@ impl Stop {
     /// discord size (dyads toggled an odd number of times) by `increment`.
     /// True to end the step after it.
     #[inline]
-    pub(crate) fn after(&mut self, proposal: u32, increment: f64, rng: &mut Rng) -> bool {
+    pub(crate) fn after(
+        &mut self,
+        proposal: u32,
+        increment: f64,
+        rng: &mut (impl rand::Rng + ?Sized),
+    ) -> bool {
         match self {
             Self::Tergm(s) => s.after(proposal, increment, rng),
             Self::Count { proposals, .. } => proposal + 1 >= *proposals,
@@ -199,7 +205,12 @@ impl TergmStop {
         self.extra_proposals = 0;
     }
 
-    fn after(&mut self, proposal: u32, increment: f64, rng: &mut Rng) -> bool {
+    fn after(
+        &mut self,
+        proposal: u32,
+        increment: f64,
+        rng: &mut (impl rand::Rng + ?Sized),
+    ) -> bool {
         let d = self.decay;
         self.sw *= d;
         self.si *= d;
@@ -219,8 +230,9 @@ impl TergmStop {
                 normal_upper_tail(z) > self.control.pval
             };
             if pass {
-                self.extra_proposals =
-                    (f64::from(proposal) * self.control.add + rng.unif().round()) as u32;
+                self.extra_proposals = (f64::from(proposal) * self.control.add
+                    + f64::from(u8::from(rng.random::<bool>())))
+                    as u32;
                 self.finished += 1;
             }
         }

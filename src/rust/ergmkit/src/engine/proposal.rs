@@ -1,7 +1,8 @@
 //! Proposals of the within-step chain.
 
 use super::DynNet;
-use crate::{Dyad, Error, Rng};
+use crate::{Dyad, Error};
+use rand::RngExt;
 
 /// A proposed toggle and its proposal ratio.
 #[derive(Clone, Copy, Debug)]
@@ -27,7 +28,7 @@ impl Toggle {
 /// A Metropolis-Hastings proposal for the within-step chain.
 pub(crate) trait Proposal {
     /// Proposes a toggle of `dn`'s current network.
-    fn propose(&self, dn: &DynNet, rng: &mut Rng) -> Toggle;
+    fn propose(&self, dn: &DynNet, rng: &mut (impl rand::Rng + ?Sized)) -> Toggle;
 }
 
 /// TNT's probabilities of proposing a toggle forward and back, on `n_dyads`
@@ -84,14 +85,15 @@ impl DiscordTnt {
 impl Proposal for DiscordTnt {
     // The draws and the arithmetic are in a fixed order: the recorded chains
     // (src/tests/golden.rs) depend on it.
-    fn propose(&self, dn: &DynNet, rng: &mut Rng) -> Toggle {
+    fn propose(&self, dn: &DynNet, rng: &mut (impl rand::Rng + ?Sized)) -> Toggle {
         let (nw, discord) = (&dn.y, &dn.discord);
         let df = self.discordance_fraction;
         let nddyads = discord.n_edges() as f64;
         let ndyads = f64::from(nw.n_nodes()) * (f64::from(nw.n_nodes()) - 1.0) / 2.0;
 
-        let (dyad, in_network, in_discord) = if discord.n_edges() == 0 || rng.unif() < 1.0 - df {
-            let (dyad, in_network) = if nw.n_edges() == 0 || rng.unif() < 0.5 {
+        let (dyad, in_network, in_discord) = if discord.n_edges() == 0 || rng.random_bool(1.0 - df)
+        {
+            let (dyad, in_network) = if nw.n_edges() == 0 || rng.random_bool(0.5) {
                 let dyad = nw.random_dyad(rng);
                 (dyad, nw.contains(dyad))
             } else {
@@ -137,7 +139,7 @@ impl Proposal for DiscordTnt {
 pub(crate) struct FormationTnt;
 
 impl Proposal for FormationTnt {
-    fn propose(&self, dn: &DynNet, rng: &mut Rng) -> Toggle {
+    fn propose(&self, dn: &DynNet, rng: &mut (impl rand::Rng + ?Sized)) -> Toggle {
         let (nw, formed) = (&dn.y, &dn.discord);
         let n = f64::from(nw.n_nodes());
         let ndyads = n * (n - 1.0) / 2.0 - (nw.n_edges() - formed.n_edges()) as f64;
@@ -150,7 +152,7 @@ impl Proposal for FormationTnt {
                 logratio: f64::NEG_INFINITY,
             };
         }
-        let (dyad, in_network) = if formed.n_edges() == 0 || rng.unif() < 0.5 {
+        let (dyad, in_network) = if formed.n_edges() == 0 || rng.random_bool(0.5) {
             loop {
                 let dyad = nw.random_dyad(rng);
                 let in_network = nw.contains(dyad);
