@@ -15,7 +15,6 @@ dependencies = [
  "libm",
  "rand",
  "rand_distr",
- "rand_xoshiro",
  "serde",
 ]
 
@@ -25,6 +24,7 @@ version = "0.1.0"
 dependencies = [
  "ergmkit",
  "extendr-api",
+ "rand_xoshiro",
  "serde_json",
 ]
 

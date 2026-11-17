@@ -11,12 +11,14 @@
 //! side's one-call simulations compile and step. `rs_change_stats` evaluates a
 //! spec's statistics on a network.
 
+use ergmkit::rand::SeedableRng;
 use ergmkit::{
-    AttrColumn, Calibration, Columns, CompiledStergm, Control, Draw, Dyad, Mode, ModelSpec,
-    Network, Rng, SeedableRng, StopControl, TergmControl,
+    AttrColumn, Calibration, Columns, CompiledStergm, Control, Draw, Dyad, Mode, ModelInput,
+    ModelSpec, Network, Rung, StopControl, TergmControl,
 };
 use extendr_api::prelude::*;
 use extendr_api::{Error, Result};
+use rand_xoshiro::Xoshiro256StarStar;
 use std::collections::{HashMap, HashSet};
 
 fn engine_error(e: impl std::fmt::Display) -> Error {
@@ -102,10 +104,10 @@ fn control(v: &[f64]) -> Result<Control> {
 /// The generator of a seed: one whole number in 0..=u32::MAX. Anything else
 /// (NA, a fraction, a negative or larger number, several numbers) is an error
 /// rather than a seed cast into range.
-fn rng(seed: &[f64]) -> Result<Rng> {
+fn rng(seed: &[f64]) -> Result<Xoshiro256StarStar> {
     match *seed {
         [s] if s.fract() == 0.0 && (0.0..=f64::from(u32::MAX)).contains(&s) => {
-            Ok(Rng::seed_from_u64(u64::from(s as u32)))
+            Ok(Xoshiro256StarStar::seed_from_u64(u64::from(s as u32)))
         }
         _ => Err(error(format!(
             "seed: {seed:?}, not one whole number from 0 to 4294967295 (a u32)"
@@ -543,8 +545,8 @@ fn rs_compile(
             }
         }
         let model = CompiledStergm::new(
-            (&form, form_coefs),
-            pers.as_ref().map(|p| (p, pers_coefs)),
+            ModelInput::new(&form, form_coefs),
+            pers.as_ref().map(|p| ModelInput::new(p, pers_coefs)),
             n_nodes as u32,
             all,
             edges(n_nodes, tails, heads)?,
@@ -729,6 +731,8 @@ fn mode_name(mode: Mode) -> &'static str {
         Mode::Separable => "separable",
         Mode::Exact(Draw::Thinning) => "exact: thinning",
         Mode::Exact(Draw::Types) => "exact: types",
+        // a mode added to ergmkit after this binding
+        _ => "unknown",
     }
 }
 
@@ -775,9 +779,7 @@ fn rs_compiled_calibrate(
                 .collect::<Vec<_>>()
         );
         let rungs = &report.rungs;
-        let flat = |f: &dyn Fn(&ergmkit::calibration::Rung) -> Vec<f64>| {
-            rungs.iter().flat_map(f).collect::<Vec<_>>()
-        };
+        let flat = |f: &dyn Fn(&Rung) -> Vec<f64>| rungs.iter().flat_map(f).collect::<Vec<_>>();
         let na = |x: Option<f64>| x.map_or(Rfloat::na(), Rfloat::from);
         Ok(list!(
             flows = flows,
@@ -806,6 +808,8 @@ fn rs_compiled_info(c: ExternalPtr<Compiled>) -> List {
         StopControl::Tergm(_) => ("tergm", f64::NAN),
         StopControl::PerNode(x) => ("per_node", x),
         StopControl::Fixed(_) => ("fixed", f64::NAN),
+        // a stopping rule added to ergmkit after this binding
+        _ => ("unknown", f64::NAN),
     };
     list!(
         n_nodes = c.model.n_nodes() as i32,
