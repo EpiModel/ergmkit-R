@@ -16,7 +16,7 @@
 //!   model kept from step to step, and [`CompiledStergm::step`] runs a time
 //!   step. Between steps it takes new coefficients, attributes, departures and
 //!   arrivals. How it steps is its [`Control`]: tergm's chain, the separable
-//!   step, or an exact draw ([`Mode`]), and how many proposals
+//!   step, or an exact draw ([`Sampler`]), and how many proposals
 //!   ([`StopControl`]).
 //!   [`CompiledStergm::calibrate`] measures how many proposals per node its
 //!   steps need ([`Calibration`]);
@@ -27,7 +27,7 @@
 //! Which sampler fits which model, with c from
 //! [`CompiledStergm::calibrate`] (the wiki's "Choosing a sampler" says why):
 //!
-//! | case | [`Mode`] | [`StopControl`] |
+//! | case | [`Sampler`] | [`StopControl`] |
 //! |---|---|---|
 //! | parity with tergm | `Chain` | `Tergm` (the default) |
 //! | a dyad-independent persistence model | `Separable` | `PerNode(c)`; none if formation is dyad-independent too |
@@ -40,13 +40,15 @@
 //! you add as a dependency.
 //!
 //! ```
-//! use ergmkit::{AttrColumn, AttrSpec, CompiledStergm, Control, ModelInput, ModelSpec, TermSpec};
+//! use ergmkit::{
+//!     AttributeColumn, AttributeSpec, CompiledStergm, Control, ModelInput, ModelSpec, TermSpec,
+//! };
 //! use rand::SeedableRng;
 //! use rand_xoshiro::Xoshiro256StarStar;
 //!
 //! // formation: ~ edges + nodematch("age.grp") + nodefactor("age.grp") + concurrent
 //! // persistence: ~ edges
-//! let age = AttrSpec::categorical("age.grp", &["1", "2", "3", "4", "5"]);
+//! let age = AttributeSpec::categorical("age.grp", &["1", "2", "3", "4", "5"]);
 //! let formation = ModelSpec::new(
 //!     vec![age],
 //!     vec![
@@ -59,7 +61,7 @@
 //! let persistence = ModelSpec::new(vec![], vec![TermSpec::Edges]);
 //!
 //! let n = 200;
-//! let codes = AttrColumn::Codes((0..n).map(|v| v % 5).collect());
+//! let codes = AttributeColumn::Codes((0..n).map(|v| v % 5).collect());
 //! let mut model = CompiledStergm::new(
 //!     ModelInput::new(&formation, &[-5.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, -0.5]),
 //!     Some(ModelInput::new(&persistence, &[3.0])),
@@ -81,7 +83,7 @@
 //! The [wiki](https://github.com/EpiModel/ergmkit/tree/main/docs/wiki) walks
 //! through both.
 //!
-//! The enums that may grow ([`Error`], [`TermSpec`], [`Mode`], [`Draw`],
+//! The enums that may grow ([`Error`], [`TermSpec`], [`Sampler`], [`Draw`],
 //! [`StopControl`]) are non-exhaustive: a `match` on one needs a wildcard arm.
 //! With the `serde` feature, the specs, the controls and the calibration's
 //! settings read and write as data, and its report writes.
@@ -98,13 +100,15 @@ pub mod spec;
 #[cfg(test)]
 mod tests;
 
-pub use calibration::{Calibration, CalibrationReport, Flow, Rung};
-pub use compiled::{CompiledStergm, Control, Draw, Mode, ModelInput};
+pub use calibration::{Calibration, CalibrationReport, Candidate, Flow};
+pub use compiled::{CompiledStergm, Control, Draw, ModelInput, Sampler};
 pub use dyad::Dyad;
 pub use engine::{StopControl, TergmControl};
 pub use error::Error;
 pub use network::Network;
-pub use spec::{AttrColumn, AttrSpec, BlockSpec, Columns, ModelSpec, SPEC_VERSION, TermSpec};
+pub use spec::{
+    AttributeColumn, AttributeSpec, BlockSpec, Columns, ModelSpec, SPEC_VERSION, TermSpec,
+};
 
 /// The `rand` crate ergmkit is built with. The caller's generator must
 /// implement this `rand` major's `Rng`: [`CompiledStergm::step`] and
@@ -118,7 +122,7 @@ pub use rand;
 #[doc = include_str!("../README.md")]
 struct ReadmeDoctests;
 
-pub(crate) use compile::attrs::{Attributes, CatId, Categorical, Numeric};
+pub(crate) use compile::attributes::{Attributes, Categorical, CategoricalId, Numeric};
 pub(crate) use compile::model::{Coefs, Model, StergmCoefs, StergmModel};
-pub(crate) use compile::parts::{Parts, StergmParts};
-pub(crate) use engine::DynNet;
+pub(crate) use compile::parts::{EtaParts, StergmEtaParts};
+pub(crate) use engine::DynamicNetwork;

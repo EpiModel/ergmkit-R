@@ -20,13 +20,13 @@ networks, and updates its precomputed parts in place. How it steps is its `Contr
 
 | setting | values |
 |---|---|
-| `mode` (`Mode`) | `Chain` (tergm's chain), `Separable`, `Exact(Draw::Thinning)` or `Exact(Draw::Types)` |
+| `sampler` (`Sampler`) | `Chain` (tergm's chain), `Separable`, `Exact(Draw::Thinning)` or `Exact(Draw::Types)` |
 | `stop` (`StopControl`) | `Tergm(TergmControl)` (tergm's rule), `PerNode(c)` (c from `calibrate`), `Fixed(k)` |
 | `discordance_fraction` | discordTNT's, 0.5 by default (0 for duration-1 networks, as EpiModel does) |
 
 [Choosing a sampler](docs/wiki/13-Choosing-a-sampler.md) says which to use in which case, and why:
 
-| case | `mode` | `stop` |
+| case | `sampler` | `stop` |
 |---|---|---|
 | parity with tergm | `Chain` | `Tergm` (the default) |
 | a dyad-independent persistence model | `Separable` | `PerNode(c)`; none if formation is dyad-independent too |
@@ -34,7 +34,7 @@ networks, and updates its precomputed parts in place. How it steps is its `Contr
 | duration 1 (no persistence), dyad-independent formation | `Exact(Draw::Thinning)`, or `Exact(Draw::Types)` for categorical attributes making few node types | none |
 | duration 1, dyad-dependent formation | `Chain`, `discordance_fraction` 0 | `PerNode(c)`, large |
 
-c is a number of proposals per node from `calibrate`, once per model, in the mode the simulation uses.
+c is a number of proposals per node from `calibrate`, once per model, with the sampler the simulation uses.
 
 The [wiki](docs/wiki/Home.md) explains what the crate does and how, concepts first, and walks developers
 through the code.
@@ -98,12 +98,14 @@ to the recorded chains needs.
 generator, which you add as a dependency:
 
 ```rust
-use ergmkit::{AttrColumn, AttrSpec, CompiledStergm, Control, ModelInput, ModelSpec, TermSpec};
+use ergmkit::{
+    AttributeColumn, AttributeSpec, CompiledStergm, Control, ModelInput, ModelSpec, TermSpec,
+};
 use rand::SeedableRng;
 use rand_xoshiro::Xoshiro256StarStar;
 
 let n = 1_000;
-let age = AttrSpec::categorical("age.grp", &["1", "2", "3", "4", "5"]);
+let age = AttributeSpec::categorical("age.grp", &["1", "2", "3", "4", "5"]);
 
 // formation: ~ edges + nodematch("age.grp") + nodefactor("age.grp") + concurrent
 // persistence: ~ edges
@@ -118,11 +120,11 @@ let formation = ModelSpec::new(
 );
 let persistence = ModelSpec::new(Vec::new(), vec![TermSpec::Edges]);
 // nodefactor keeps every level (5 statistics): a level the fit drops gets 0
-let form_coefs = [-10.0, 1.0, 0.0, 0.1, -0.2, 0.0, 0.1, -1.0];
+let formation_coefs = [-10.0, 1.0, 0.0, 0.1, -0.2, 0.0, 0.1, -1.0];
 
-let codes = AttrColumn::Codes((0..n).map(|v| v % 5).collect());
+let codes = AttributeColumn::Codes((0..n).map(|v| v % 5).collect());
 let mut model = CompiledStergm::new(
-    ModelInput::new(&formation, &form_coefs),
+    ModelInput::new(&formation, &formation_coefs),
     Some(ModelInput::new(&persistence, &[3.0])),
     n,
     vec![("age.grp".into(), codes)],
@@ -211,10 +213,10 @@ file, maps coefficients by name and simulates a year of steps (`cargo run --exam
 ```text
 src/
   lib.rs          crate docs, the public API (re-exports)
-  spec.rs         the language: ModelSpec, AttrSpec, TermSpec, BlockSpec, AttrColumn and Columns; ergm's
-                  names, coefficients by name, change statistics, JSON with `serde`; the attribute table
-                  from named columns (Given: the one intake of columns)
-  compiled.rs     CompiledStergm, the one entry point, its ModelInput, Control, Mode and Draw
+  spec.rs         the language: ModelSpec, AttributeSpec, TermSpec, BlockSpec, AttributeColumn and Columns;
+                  ergm's names, coefficients by name, change statistics, JSON with `serde`; the attribute
+                  table from named columns (GivenColumns: the one intake of columns)
+  compiled.rs     CompiledStergm, the one entry point, its ModelInput, Control, Sampler and Draw
   calibration.rs  Calibration and its report: the flows of a step, the equivalence tests, the decision
   error.rs        Error: everything the checks reject
   dyad.rs         Dyad (unordered pair, smaller id first)
@@ -222,14 +224,14 @@ src/
                   per node of a step's y | y0 and y & y0, whose edges are not stored
   math.rs         the normal tail (`libm`'s erfc) and quantile; the linear predictor's arithmetic (eta, logistic, hazard)
   compile/        what a compiled model is made of (crate-private):
-    attrs.rs        Attributes: categorical and numeric columns
+    attributes.rs   Attributes: categorical and numeric columns
     term/           the Term trait and AnyTerm; dyadic.rs (edges, nodematch, nodefactor, nodemix),
                     degree.rs (degrange, isolates), numeric.rs (nodecov, absdiff)
     model.rs        Model (a list of terms), Coefs (with structural zeros), StergmModel, StergmCoefs
     pair.rs         NodePair: two nodes without edges, a term's change statistics for given attributes
-    parts.rs        Plan and Parts: the linear predictor's precomputed parts
+    parts.rs        EtaDecomposition and EtaParts: the linear predictor's precomputed parts
   engine/         the algorithms that run on it (crate-private):
-    mod.rs          DynNet: tergm's chain, the separable step, the exact draw in place of a step
+    mod.rs          DynamicNetwork: tergm's chain, the separable step, the exact draw in place of a step
     proposal.rs     DiscordTnt, FormationTnt (the separable step's formation chain)
     scorer.rs       PartsScorer: a toggle's score, from the parts
     stop.rs         StopControl and TergmControl (public); Stop, TergmStop
@@ -242,7 +244,7 @@ src/
     weighted.rs     WeightedTnt (experiment): TNT with non-edges drawn by propensity
     thinning.rs     exact per-dyad probabilities of the thinned draw; same law as the draw by types; a
                     numeric structural zero
-    parts.rs        plans from specs; the chain on parts = the per-term chain
+    parts.rs        decompositions from specs; the chain on parts = the per-term chain
     compiled.rs     a compiled STERGM's chains = the per-term chains, through population and coefficient
                     changes, also separably
     spec.rs         a model from a spec = the model built term by term
@@ -272,7 +274,7 @@ examples/
   tergm's, so parity with tergm is statistical.
 - **`WeightedTnt` is an experiment, test-only:** a TNT proposal whose non-edges are drawn by propensity. It
   keeps the model's distribution (`src/tests/distribution.rs`) and mixes about 100 times faster on large
-  duration-1 networks, but no control reaches it. It stays until it is either made a mode (a fallback for
+  duration-1 networks, but no control reaches it. It stays until it is either made a sampler (a fallback for
   dyad-dependent duration-1 models) or dropped.
 - **R:** the package ergmkit, in its own repository (ergmkit-R).
 - **Changes** between versions: `CHANGELOG.md`.

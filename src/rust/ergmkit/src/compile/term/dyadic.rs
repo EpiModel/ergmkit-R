@@ -1,8 +1,8 @@
 //! Dyad-independent terms: their change statistics depend only on the two
 //! nodes' attributes.
 
-use super::{Context, Split, Term, largest_coef};
-use crate::{Attributes, CatId, Categorical, Dyad};
+use super::{NetworkView, Split, Term, largest_coef};
+use crate::{Attributes, Categorical, CategoricalId, Dyad};
 
 /// ergm's `edges`: the number of edges.
 #[derive(Clone, Copy, Debug, Default)]
@@ -13,7 +13,7 @@ impl Term for Edges {
         1
     }
 
-    fn add_change(&self, _: &Context<'_>, _: Dyad, _: bool, out: &mut [f64]) {
+    fn add_change(&self, _: &NetworkView<'_>, _: Dyad, _: bool, out: &mut [f64]) {
         out[0] += 1.0;
     }
 
@@ -88,8 +88,8 @@ impl Term for NodeMatch {
         }
     }
 
-    fn add_change(&self, ctx: &Context<'_>, dyad: Dyad, _: bool, out: &mut [f64]) {
-        let codes = ctx.attrs.codes(self.attr.id);
+    fn add_change(&self, view: &NetworkView<'_>, dyad: Dyad, _: bool, out: &mut [f64]) {
+        let codes = view.attributes.codes(self.attr.id);
         let a = codes[dyad.low() as usize];
         if a == codes[dyad.high() as usize] && self.keep.is_none_or(|m| a < 64 && m >> a & 1 == 1) {
             out[if self.diff { a as usize } else { 0 }] += 1.0;
@@ -104,7 +104,7 @@ impl Term for NodeMatch {
         true
     }
 
-    fn attributes(&self) -> Vec<CatId> {
+    fn attribute_ids(&self) -> Vec<CategoricalId> {
         vec![self.attr.id]
     }
 
@@ -138,8 +138,8 @@ impl Term for NodeMix {
         k * (k + 1) / 2
     }
 
-    fn add_change(&self, ctx: &Context<'_>, dyad: Dyad, _: bool, out: &mut [f64]) {
-        let codes = ctx.attrs.codes(self.attr.id);
+    fn add_change(&self, view: &NetworkView<'_>, dyad: Dyad, _: bool, out: &mut [f64]) {
+        let codes = view.attributes.codes(self.attr.id);
         let (a, b) = (
             codes[dyad.low() as usize] as usize,
             codes[dyad.high() as usize] as usize,
@@ -156,7 +156,7 @@ impl Term for NodeMix {
         true
     }
 
-    fn attributes(&self) -> Vec<CatId> {
+    fn attribute_ids(&self) -> Vec<CategoricalId> {
         vec![self.attr.id]
     }
 
@@ -188,8 +188,8 @@ impl Term for NodeFactor {
         self.attr.levels as usize
     }
 
-    fn add_change(&self, ctx: &Context<'_>, dyad: Dyad, _: bool, out: &mut [f64]) {
-        let codes = ctx.attrs.codes(self.attr.id);
+    fn add_change(&self, view: &NetworkView<'_>, dyad: Dyad, _: bool, out: &mut [f64]) {
+        let codes = view.attributes.codes(self.attr.id);
         out[codes[dyad.low() as usize] as usize] += 1.0;
         out[codes[dyad.high() as usize] as usize] += 1.0;
     }
@@ -202,7 +202,7 @@ impl Term for NodeFactor {
         true
     }
 
-    fn attributes(&self) -> Vec<CatId> {
+    fn attribute_ids(&self) -> Vec<CategoricalId> {
         vec![self.attr.id]
     }
 
@@ -210,12 +210,12 @@ impl Term for NodeFactor {
         Some(Split::Nodal)
     }
 
-    fn node_eta(&self, attrs: &Attributes, coefs: &[f64], node: u32) -> f64 {
-        coefs[attrs.code(self.attr.id, node) as usize]
+    fn node_eta(&self, attributes: &Attributes, coefs: &[f64], node: u32) -> f64 {
+        coefs[attributes.code(self.attr.id, node) as usize]
     }
 
-    fn add_node_etas(&self, attrs: &Attributes, coefs: &[f64], out: &mut [f64]) {
-        for (o, &c) in out.iter_mut().zip(attrs.codes(self.attr.id)) {
+    fn add_node_etas(&self, attributes: &Attributes, coefs: &[f64], out: &mut [f64]) {
+        for (o, &c) in out.iter_mut().zip(attributes.codes(self.attr.id)) {
             *o += coefs[c as usize];
         }
     }

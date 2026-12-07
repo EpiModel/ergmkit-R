@@ -3,7 +3,7 @@
 //!
 //! `cargo run --example spec --features serde`
 
-use ergmkit::{AttrColumn, Columns, CompiledStergm, Control, ModelInput, ModelSpec, TermSpec};
+use ergmkit::{AttributeColumn, Columns, CompiledStergm, Control, ModelInput, ModelSpec, TermSpec};
 use rand::RngExt;
 use rand::SeedableRng;
 use rand_xoshiro::Xoshiro256StarStar;
@@ -28,7 +28,7 @@ fn main() {
     let mut fit: Vec<(&str, f64)> = fit.to_vec();
     fit.push(("deg3+", f64::NEG_INFINITY)); // a degree cap of 2
     let (fit_names, fit_values): (Vec<&str>, Vec<f64>) = fit.into_iter().unzip();
-    let form_coefs = formation
+    let formation_coefs = formation
         .coefs_by_name(&fit_names, &fit_values)
         .expect("coefficients");
 
@@ -43,9 +43,9 @@ fn main() {
         .iter()
         .map(|a| {
             let column = if a.numeric {
-                AttrColumn::Values((0..n).map(|_| 18.0 + 47.0 * rng.random::<f64>()).collect())
+                AttributeColumn::Values((0..n).map(|_| 18.0 + 47.0 * rng.random::<f64>()).collect())
             } else {
-                AttrColumn::Codes(
+                AttributeColumn::Codes(
                     (0..n)
                         .map(|_| rng.random_range(0..a.levels.len() as u32))
                         .collect(),
@@ -56,7 +56,7 @@ fn main() {
         .collect();
 
     let mut model = CompiledStergm::new(
-        ModelInput::new(&formation, &form_coefs),
+        ModelInput::new(&formation, &formation_coefs),
         Some(ModelInput::new(&persistence, &[19f64.ln()])),
         n,
         columns,

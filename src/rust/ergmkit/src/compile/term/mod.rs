@@ -10,10 +10,10 @@
 //! loop. A new term is a new variant, and a new term of the specs
 //! ([`TermSpec`](crate::TermSpec)).
 //!
-//! Terms see the network through a [`Context`]: the degrees of the network
+//! Terms see the network through a [`NetworkView`]: the degrees of the network
 //! the statistics are evaluated on (in a STERGM step, y | y0 or y & y0) and
 //! the node attributes. Terms that need more of the network (shared partners,
-//! triangles) would extend the context with a neighbourhood view; see
+//! triangles) would extend the view with neighbourhoods; see
 //! `docs/wiki/9-Extending.md`.
 
 mod degree;
@@ -24,20 +24,23 @@ pub(crate) use degree::{DegRange, Isolates};
 pub(crate) use dyadic::{Edges, NodeFactor, NodeMatch, NodeMix};
 pub(crate) use numeric::{AbsDiff, NodeCov};
 
-use crate::{Attributes, CatId, Dyad};
+use crate::{Attributes, CategoricalId, Dyad};
 use std::fmt::Debug;
 
-/// What a term can read to compute its change statistics.
+/// What a term reads of the network its statistics are evaluated on (y,
+/// y | y0 or y & y0): its degrees and its node attributes, which statnet
+/// keeps on the network (`nw %v% "age"`) and the crate in `Attributes`.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Context<'a> {
+pub(crate) struct NetworkView<'a> {
     /// The degrees of the network the statistics are evaluated on.
     pub degrees: &'a [u32],
     /// The node attributes.
-    pub attrs: &'a Attributes,
+    pub attributes: &'a Attributes,
 }
 
 /// The shape of a dyad-independent term's part of the linear predictor
-/// `eta_ij = coefs . change(ij)`: where [`Plan`](crate::compile::parts::Plan) puts the term
+/// `eta_ij = coefs . change(ij)`: where
+/// [`EtaDecomposition`](crate::compile::parts::EtaDecomposition) puts the term
 /// (constant, nodal, or the table or remainder for a dyadic one), and how the
 /// draw by thinning bounds it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,16 +63,16 @@ pub(crate) trait Term: Debug + Send + Sync {
 
     /// Adds to `out` (one entry per statistic) the change of the statistics
     /// from the network without `dyad` to the network with it. `is_edge` says
-    /// which of the two the context's network is.
-    fn add_change(&self, ctx: &Context<'_>, dyad: Dyad, is_edge: bool, out: &mut [f64]);
+    /// which of the two the view's network is.
+    fn add_change(&self, view: &NetworkView<'_>, dyad: Dyad, is_edge: bool, out: &mut [f64]);
 
     /// Whether the change statistics of a dyad depend only on the attributes
     /// of its two nodes. Exact draws need every term to be.
     fn is_dyad_independent(&self) -> bool;
 
-    /// The categorical attributes the term reads: the parts follow them, a
-    /// table's node types and what to recompute when a column changes.
-    fn attributes(&self) -> Vec<CatId> {
+    /// The ids of the categorical attributes the term reads: the parts follow
+    /// them, a table's node types and what to recompute when a column changes.
+    fn attribute_ids(&self) -> Vec<CategoricalId> {
         Vec::new()
     }
 
@@ -85,21 +88,21 @@ pub(crate) trait Term: Debug + Send + Sync {
 
     /// For a [`Split::Nodal`] term: the part of eta of `node`, with the term's
     /// coefficients `coefs` (its slice of the model's).
-    fn node_eta(&self, _attrs: &Attributes, _coefs: &[f64], _node: u32) -> f64 {
+    fn node_eta(&self, _attributes: &Attributes, _coefs: &[f64], _node: u32) -> f64 {
         unreachable!("a Split::Nodal term implements node_eta")
     }
 
     /// For a [`Split::Nodal`] term: adds the part of eta of every node to
     /// `out` (one value per node), as [`node_eta`](Self::node_eta) node by node.
-    fn add_node_etas(&self, attrs: &Attributes, coefs: &[f64], out: &mut [f64]) {
+    fn add_node_etas(&self, attributes: &Attributes, coefs: &[f64], out: &mut [f64]) {
         for (v, o) in out.iter_mut().enumerate() {
-            *o += self.node_eta(attrs, coefs, v as u32);
+            *o += self.node_eta(attributes, coefs, v as u32);
         }
     }
 
     /// For a term that can end in the remainder: an upper bound of its part of
     /// eta over every dyad, 0 or more, with the term's coefficients `coefs`.
-    fn eta_bound(&self, _attrs: &Attributes, _coefs: &[f64]) -> f64 {
+    fn eta_bound(&self, _attributes: &Attributes, _coefs: &[f64]) -> f64 {
         f64::INFINITY
     }
 }
@@ -155,16 +158,16 @@ impl Term for AnyTerm {
     }
 
     #[inline]
-    fn add_change(&self, ctx: &Context<'_>, dyad: Dyad, is_edge: bool, out: &mut [f64]) {
-        dispatch!(self, t => t.add_change(ctx, dyad, is_edge, out));
+    fn add_change(&self, view: &NetworkView<'_>, dyad: Dyad, is_edge: bool, out: &mut [f64]) {
+        dispatch!(self, t => t.add_change(view, dyad, is_edge, out));
     }
 
     fn is_dyad_independent(&self) -> bool {
         dispatch!(self, t => t.is_dyad_independent())
     }
 
-    fn attributes(&self) -> Vec<CatId> {
-        dispatch!(self, t => t.attributes())
+    fn attribute_ids(&self) -> Vec<CategoricalId> {
+        dispatch!(self, t => t.attribute_ids())
     }
 
     fn is_categorical(&self) -> bool {
@@ -175,15 +178,15 @@ impl Term for AnyTerm {
         dispatch!(self, t => t.split())
     }
 
-    fn node_eta(&self, attrs: &Attributes, coefs: &[f64], node: u32) -> f64 {
-        dispatch!(self, t => t.node_eta(attrs, coefs, node))
+    fn node_eta(&self, attributes: &Attributes, coefs: &[f64], node: u32) -> f64 {
+        dispatch!(self, t => t.node_eta(attributes, coefs, node))
     }
 
-    fn add_node_etas(&self, attrs: &Attributes, coefs: &[f64], out: &mut [f64]) {
-        dispatch!(self, t => t.add_node_etas(attrs, coefs, out));
+    fn add_node_etas(&self, attributes: &Attributes, coefs: &[f64], out: &mut [f64]) {
+        dispatch!(self, t => t.add_node_etas(attributes, coefs, out));
     }
 
-    fn eta_bound(&self, attrs: &Attributes, coefs: &[f64]) -> f64 {
-        dispatch!(self, t => t.eta_bound(attrs, coefs))
+    fn eta_bound(&self, attributes: &Attributes, coefs: &[f64]) -> f64 {
+        dispatch!(self, t => t.eta_bound(attributes, coefs))
     }
 }

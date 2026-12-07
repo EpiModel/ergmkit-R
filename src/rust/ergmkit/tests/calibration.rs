@@ -4,8 +4,8 @@
 //! it was; steps without proposals and invalid settings are refused.
 
 use ergmkit::{
-    Calibration, CompiledStergm, Control, Draw, Dyad, Error, Mode, ModelInput, ModelSpec, Network,
-    StopControl, TermSpec,
+    Calibration, CompiledStergm, Control, Draw, Dyad, Error, ModelInput, ModelSpec, Network,
+    Sampler, StopControl, TermSpec,
 };
 use rand::SeedableRng;
 use rand_xoshiro::Xoshiro256StarStar;
@@ -16,7 +16,7 @@ const PERSIST: f64 = 2.0;
 /// Formation `~ edges + concurrent` (`~ edges` if not `concurrent`),
 /// persistence `~ edges`, at equilibrium (about 160 edges, 19 formations per
 /// step) after steps from the empty network.
-fn model(mode: Mode, concurrent: bool) -> CompiledStergm {
+fn model(sampler: Sampler, concurrent: bool) -> CompiledStergm {
     let terms = if concurrent {
         vec![TermSpec::Edges, TermSpec::Concurrent]
     } else {
@@ -27,12 +27,12 @@ fn model(mode: Mode, concurrent: bool) -> CompiledStergm {
     let persistence = ModelSpec::new(vec![], vec![TermSpec::Edges]);
     let control = Control {
         stop: StopControl::PerNode(8.0),
-        mode,
+        sampler,
         ..Control::default()
     };
-    let form = ModelInput::new(&formation, &coefs[..formation.terms.len()]);
+    let formation_input = ModelInput::new(&formation, &coefs[..formation.terms.len()]);
     let mut model = CompiledStergm::new(
-        form,
+        formation_input,
         Some(ModelInput::new(&persistence, &[PERSIST])),
         N,
         vec![],
@@ -49,7 +49,7 @@ fn model(mode: Mode, concurrent: bool) -> CompiledStergm {
 
 #[test]
 fn too_few_proposals_fall_short() {
-    let model = model(Mode::Chain, true);
+    let model = model(Sampler::Chain, true);
     let edges = model.network().edges().to_vec();
     let calibration = Calibration {
         ladder: vec![0.02, 0.5, 2.0, 4.0],
@@ -88,7 +88,7 @@ fn too_few_proposals_fall_short() {
     );
 
     // 8 proposals per step cannot make 19 formations and as many dissolutions
-    let short = &report.rungs[0];
+    let short = &report.candidates[0];
     assert!(
         !short.passes && short.mean[0] < 0.5 * report.flows[0].mean,
         "{short:?}"
@@ -106,19 +106,19 @@ fn only_steps_with_proposals_are_calibrated() {
     };
     let mut rng = Xoshiro256StarStar::seed_from_u64(5);
     // the separable step draws a dyad-independent formation model exactly
-    let separable = model(Mode::Separable, false);
+    let separable = model(Sampler::Separable, false);
     assert!(matches!(
         separable.calibrate(&calibration, &mut rng),
         Err(Error::Unsupported(_))
     ));
     assert!(
-        model(Mode::Separable, true)
+        model(Sampler::Separable, true)
             .calibrate(&calibration, &mut rng)
             .is_ok()
     );
     let formation = ModelSpec::new(vec![], vec![TermSpec::Edges]);
     let control = Control {
-        mode: Mode::Exact(Draw::Thinning),
+        sampler: Sampler::Exact(Draw::Thinning),
         ..Control::default()
     };
     let exact = CompiledStergm::new(
@@ -135,7 +135,7 @@ fn only_steps_with_proposals_are_calibrated() {
         Err(Error::Unsupported(_))
     ));
 
-    let chain = model(Mode::Chain, true);
+    let chain = model(Sampler::Chain, true);
     let bad = [
         Calibration {
             ladder: vec![],
@@ -212,7 +212,7 @@ fn counted_flows(y0: &Network, y1: &Network) -> [f64; 3] {
 
 /// A step at `per_node` from the model's state, with `rng`: its flows.
 fn step_flows(per_node: f64, rng: &mut Xoshiro256StarStar) -> [f64; 3] {
-    let mut m = model(Mode::Chain, true);
+    let mut m = model(Sampler::Chain, true);
     let mut control = m.control();
     control.stop = StopControl::PerNode(per_node);
     m.set_control(control).unwrap();
@@ -229,7 +229,7 @@ fn each_candidate_is_the_start_of_the_reference_step() {
         replicates: 2,
         ..Calibration::default()
     };
-    let report = model(Mode::Chain, true)
+    let report = model(Sampler::Chain, true)
         .calibrate(&calibration, &mut Xoshiro256StarStar::seed_from_u64(9))
         .unwrap();
     // the replicates take the random numbers in turn, each the reference's
@@ -245,16 +245,16 @@ fn each_candidate_is_the_start_of_the_reference_step() {
         close(&flows, &mean(reference[0], reference[1])),
         "{flows:?} {reference:?}"
     );
-    for (rung, &c) in report.rungs.iter().zip(&calibration.ladder) {
+    for (candidate, &c) in report.candidates.iter().zip(&calibration.ladder) {
         let mut rng = first.clone();
         let one = step_flows(c, &mut rng);
         let mut rng = first.clone();
         step_flows(4.0, &mut rng);
         let two = step_flows(c, &mut rng);
         assert!(
-            close(&rung.mean, &mean(one, two)),
+            close(&candidate.mean, &mean(one, two)),
             "{c}: {:?} {one:?} {two:?}",
-            rung.mean
+            candidate.mean
         );
     }
 }
