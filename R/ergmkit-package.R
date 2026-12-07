@@ -11,8 +11,6 @@
 #' @useDynLib ergmkit, .registration = TRUE
 "_PACKAGE"
 
-`%||%` <- function(x, y) if (is.null(x)) y else x
-
 #' The value of a Rust call, or its error raised: the Rust side returns an
 #' `ergmkit_error` condition instead of unwinding (no panic, so no panic hook,
 #' which is the R process's, to install).
