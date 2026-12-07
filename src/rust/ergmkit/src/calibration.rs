@@ -56,7 +56,7 @@
 //!
 //! The code follows these stages.
 //! [`CompiledStergm::calibrate`](crate::CompiledStergm::calibrate) checks that
-//! its mode makes proposals and calls `Calibration::run`, which takes the
+//! its sampler makes proposals and calls `Calibration::run`, which takes the
 //! flows of a step (`Flows`), makes the replicates (`Steps::replicate`: one
 //! step, read at every candidate on the way to the reference), accumulates
 //! their moments (`Tally`), and decides (`Calibration::report`).
@@ -66,11 +66,13 @@
 //! the report writes. A report is not read back: its NaN bounds, of a flow
 //! whose mean is 0, have no JSON number (`serde_json` writes them `null`).
 
-use crate::compile::term::Context;
+use crate::compile::term::NetworkView;
 use crate::engine::{DiscordTnt, Stop};
 use crate::math::normal_upper_quantile;
 use crate::network::Network;
-use crate::{Attributes, DynNet, Error, Model, ModelSpec, StergmModel, StergmParts, StopControl};
+use crate::{
+    Attributes, DynamicNetwork, Error, Model, ModelSpec, StergmEtaParts, StergmModel, StopControl,
+};
 use rand::Rng;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
@@ -126,7 +128,7 @@ pub struct CalibrationReport {
     /// The flows of a step, with the reference's distribution.
     pub flows: Vec<Flow>,
     /// The candidates, in the ladder's order.
-    pub rungs: Vec<Rung>,
+    pub candidates: Vec<Candidate>,
     /// The smallest candidate equivalent to the reference on every tested
     /// flow; `None` if none is, or no flow is tested.
     pub threshold: Option<f64>,
@@ -159,7 +161,7 @@ pub struct Flow {
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize))]
 #[non_exhaustive]
-pub struct Rung {
+pub struct Candidate {
     /// The candidate's number of proposals per node.
     pub per_node: f64,
     /// Per flow: the candidate's mean.
@@ -234,7 +236,7 @@ impl Calibration {
         &self,
         names: Vec<String>,
         reference: &Moments,
-        candidates: &[Moments],
+        candidate_moments: &[Moments],
         differences: &[Moments],
     ) -> CalibrationReport {
         let z = normal_upper_quantile(self.alpha);
@@ -261,21 +263,21 @@ impl Calibration {
                 }
             })
             .collect();
-        let rungs: Vec<Rung> = self
+        let candidates: Vec<Candidate> = self
             .ladder
             .iter()
-            .zip(candidates.iter().zip(differences))
+            .zip(candidate_moments.iter().zip(differences))
             .map(|(&per_node, (c, d))| {
                 let (mut lower, mut upper, mut equivalent) = (vec![], vec![], vec![]);
                 for (k, flow) in flows.iter().enumerate() {
                     let se = (d.var(k) / r).sqrt();
-                    let diff = d.mean[k];
+                    let mean_difference = d.mean[k];
                     let (lo, hi) = if flow.mean == 0.0 {
                         (f64::NAN, f64::NAN)
                     } else {
                         (
-                            (diff - z * se) / flow.mean.abs(),
-                            (diff + z * se) / flow.mean.abs(),
+                            (mean_difference - z * se) / flow.mean.abs(),
+                            (mean_difference + z * se) / flow.mean.abs(),
                         )
                     };
                     lower.push(lo);
@@ -283,7 +285,7 @@ impl Calibration {
                     equivalent.push(lo > -self.margin && hi < self.margin);
                 }
                 let passes = flows.iter().zip(&equivalent).all(|(f, &e)| e || !f.tested);
-                Rung {
+                Candidate {
                     per_node,
                     mean: c.mean.clone(),
                     lower,
@@ -294,13 +296,13 @@ impl Calibration {
             })
             .collect();
         let threshold = if flows.iter().any(|f| f.tested) {
-            rungs.iter().find(|r| r.passes).map(|r| r.per_node)
+            candidates.iter().find(|c| c.passes).map(|c| c.per_node)
         } else {
             None
         };
         CalibrationReport {
             flows,
-            rungs,
+            candidates,
             threshold,
             per_node: threshold.map(|t| t * self.safety),
         }
@@ -324,7 +326,7 @@ impl Calibration {
         // the proposals of a step at c per node, as `StopControl::PerNode(c)`
         // makes them: a step with fewer proposals is the start of one with
         // more, the same random numbers in the same order
-        let n_nodes = steps.attrs.n_nodes() as f64;
+        let n_nodes = steps.attributes.n_nodes() as f64;
         let count = |per_node: f64| ((per_node * n_nodes).round() as u32).max(1);
         let checkpoints: Vec<u32> = self.ladder.iter().map(|&c| count(c)).collect();
         let mut stop = Stop::new(StopControl::Fixed(count(self.reference)))?;
@@ -366,19 +368,24 @@ impl<'a> Flows<'a> {
         formation: &ModelSpec,
         persistence: Option<&ModelSpec>,
     ) -> Result<Self, Error> {
-        let form_names = formation.names()?;
-        let diss_names = persistence.unwrap_or(formation).names()?;
-        let (n_form, n_diss) = (form_names.len(), diss_names.len());
-        let names = form_names
+        let formation_names = formation.names()?;
+        let dissolution_names = persistence.unwrap_or(formation).names()?;
+        let (n_formation_flows, n_dissolution_flows) =
+            (formation_names.len(), dissolution_names.len());
+        let names = formation_names
             .into_iter()
             .map(|s| format!("formation: {s}"))
-            .chain(diss_names.into_iter().map(|s| format!("dissolution: {s}")))
+            .chain(
+                dissolution_names
+                    .into_iter()
+                    .map(|s| format!("dissolution: {s}")),
+            )
             .collect();
         let dissolution = model.persistence.as_ref().unwrap_or(&model.formation);
         Ok(Self {
             names,
-            formation: (&model.formation, n_form),
-            dissolution: (dissolution, n_diss),
+            formation: (&model.formation, n_formation_flows),
+            dissolution: (dissolution, n_dissolution_flows),
         })
     }
 
@@ -388,18 +395,18 @@ impl<'a> Flows<'a> {
     }
 
     /// Adds to `out` the flows of a step from `y0` to `y1`.
-    fn add(&self, attrs: &Attributes, y0: &Network, y1: &Network, out: &mut [f64]) {
-        add_flows(self.formation, self.dissolution, attrs, y0, y1, out);
+    fn add(&self, attributes: &Attributes, y0: &Network, y1: &Network, out: &mut [f64]) {
+        add_flows(self.formation, self.dissolution, attributes, y0, y1, out);
     }
 }
 
 /// What a calibration steps: a compiled model's state and step.
 pub(crate) struct Steps<'a> {
     pub(crate) model: &'a StergmModel,
-    pub(crate) parts: &'a StergmParts,
-    pub(crate) attrs: &'a Attributes,
+    pub(crate) parts: &'a StergmEtaParts,
+    pub(crate) attributes: &'a Attributes,
     /// The current state: every step starts from it, and it does not change.
-    pub(crate) dn: &'a DynNet,
+    pub(crate) dynamic_network: &'a DynamicNetwork,
     pub(crate) proposal: &'a DiscordTnt,
     /// The separable step's formation chain, else tergm's chain.
     pub(crate) separable: bool,
@@ -418,29 +425,42 @@ impl Steps<'_> {
         rows: &mut [Vec<f64>],
         last: &mut [f64],
     ) {
-        let y0 = self.dn.network();
-        let mut dn = self.dn.clone();
+        let y0 = self.dynamic_network.network();
+        let mut dynamic_network = self.dynamic_network.clone();
         for r in rows.iter_mut() {
             r.fill(0.0);
         }
         let mut next = 0;
-        let observe = |k: u32, dn: &DynNet| {
+        let observe = |k: u32, dynamic_network: &DynamicNetwork| {
             // candidates can round to the same number of proposals
             while next < checkpoints.len() && checkpoints[next] == k {
-                flows.add(self.attrs, y0, dn.network(), &mut rows[next]);
+                flows.add(
+                    self.attributes,
+                    y0,
+                    dynamic_network.network(),
+                    &mut rows[next],
+                );
                 next += 1;
             }
         };
         if self.separable {
             // the formation chain: `CompiledStergm::calibrate` refuses a
             // formation drawn exactly, the only part of the step that can fail
-            dn.step_separable_observed(self.model, self.parts, self.attrs, stop, rng, observe)
+            dynamic_network
+                .step_separable_observed(
+                    self.model,
+                    self.parts,
+                    self.attributes,
+                    stop,
+                    rng,
+                    observe,
+                )
                 .expect("a formation chain, not an exact draw");
         } else {
-            dn.step_chain_observed(
+            dynamic_network.step_chain_observed(
                 self.model,
                 self.parts,
-                self.attrs,
+                self.attributes,
                 self.proposal,
                 stop,
                 rng,
@@ -448,18 +468,20 @@ impl Steps<'_> {
             );
         }
         last.fill(0.0);
-        flows.add(self.attrs, y0, dn.network(), last);
+        flows.add(self.attributes, y0, dynamic_network.network(), last);
     }
 }
 
 /// The running moments of the flows over the replicates: the reference's,
 /// each candidate's, and each candidate's differences with the reference
-/// within a replicate.
+/// within a replicate (`differences`). `candidate_minus_reference` holds
+/// those differences themselves, for one candidate in the replicate being
+/// added.
 struct Tally {
     reference: Moments,
     candidates: Vec<Moments>,
     differences: Vec<Moments>,
-    diff: Vec<f64>,
+    candidate_minus_reference: Vec<f64>,
 }
 
 impl Tally {
@@ -469,7 +491,7 @@ impl Tally {
             reference: Moments::new(n_flows),
             candidates: vec![Moments::new(n_flows); n_candidates],
             differences: vec![Moments::new(n_flows); n_candidates],
-            diff: vec![0.0; n_flows],
+            candidate_minus_reference: vec![0.0; n_flows],
         }
     }
 
@@ -488,10 +510,15 @@ impl Tally {
                 row[k..].copy_from_slice(&last[k..]);
             }
             c.add(row);
-            for ((x, &a), &b) in self.diff.iter_mut().zip(row.iter()).zip(last) {
+            for ((x, &a), &b) in self
+                .candidate_minus_reference
+                .iter_mut()
+                .zip(row.iter())
+                .zip(last)
+            {
                 *x = a - b;
             }
-            d.add(&self.diff);
+            d.add(&self.candidate_minus_reference);
         }
     }
 }
@@ -532,13 +559,14 @@ impl Moments {
 }
 
 /// Adds to `out` the flows of a step from `y0` (its degrees tracked) to `y1`:
-/// the change of each of the first `n_form` statistics of `formation` from y0
-/// to y0 | y1, then of each of the first `n_diss` of `dissolution` from
-/// y0 & y1 to y0 (the statistics after them are blocks).
+/// the change of each of the first `n_formation_flows` statistics of
+/// `formation` from y0 to y0 | y1, then of each of the first
+/// `n_dissolution_flows` of `dissolution` from y0 & y1 to y0 (the statistics
+/// after them are blocks).
 pub(crate) fn add_flows(
-    (formation, n_form): (&Model, usize),
-    (dissolution, n_diss): (&Model, usize),
-    attrs: &Attributes,
+    (formation, n_formation_flows): (&Model, usize),
+    (dissolution, n_dissolution_flows): (&Model, usize),
+    attributes: &Attributes,
     y0: &Network,
     y1: &Network,
     out: &mut [f64],
@@ -548,9 +576,9 @@ pub(crate) fn add_flows(
     let mut row = vec![0.0; formation.len()];
     for &d in y1.edges().iter().filter(|&&d| !y0.contains(d)) {
         formation.add_change(
-            &Context {
+            &NetworkView {
                 degrees: &degrees,
-                attrs,
+                attributes,
             },
             d,
             false,
@@ -559,16 +587,16 @@ pub(crate) fn add_flows(
         degrees[d.low() as usize] += 1;
         degrees[d.high() as usize] += 1;
     }
-    for (o, x) in out.iter_mut().zip(&row[..n_form]) {
+    for (o, x) in out.iter_mut().zip(&row[..n_formation_flows]) {
         *o += x;
     }
     degrees.copy_from_slice(start);
     let mut row = vec![0.0; dissolution.len()];
     for &d in y0.edges().iter().filter(|&&d| !y1.contains(d)) {
         dissolution.add_change(
-            &Context {
+            &NetworkView {
                 degrees: &degrees,
-                attrs,
+                attributes,
             },
             d,
             true,
@@ -577,7 +605,10 @@ pub(crate) fn add_flows(
         degrees[d.low() as usize] -= 1;
         degrees[d.high() as usize] -= 1;
     }
-    for (o, x) in out[n_form..].iter_mut().zip(&row[..n_diss]) {
+    for (o, x) in out[n_formation_flows..]
+        .iter_mut()
+        .zip(&row[..n_dissolution_flows])
+    {
         *o += x;
     }
 }

@@ -4,8 +4,8 @@
 //! model refuses.
 
 use ergmkit::{
-    AttrColumn, AttrSpec, Columns, CompiledStergm, Control, Draw, Dyad, Error, Mode, ModelInput,
-    ModelSpec, StopControl, TergmControl, TermSpec,
+    AttributeColumn, AttributeSpec, Columns, CompiledStergm, Control, Draw, Dyad, Error,
+    ModelInput, ModelSpec, Sampler, StopControl, TergmControl, TermSpec,
 };
 use rand::RngExt;
 use rand::SeedableRng;
@@ -21,9 +21,9 @@ const LEVELS: [(&str, u32); 7] = [
     ("deg.tot", 4),
 ];
 
-fn categorical(name: &str) -> AttrSpec {
+fn categorical(name: &str) -> AttributeSpec {
     let k = LEVELS.iter().find(|(n, _)| *n == name).unwrap().1;
-    AttrSpec {
+    AttributeSpec {
         name: name.to_owned(),
         levels: (0..k).map(|l| l.to_string()).collect(),
         numeric: false,
@@ -149,14 +149,19 @@ impl Population {
             .iter()
             .zip(&self.codes)
             .filter(|((name, _), _)| read(name))
-            .map(|(&(name, _), codes)| (name.to_owned(), AttrColumn::Codes(codes[from..].to_vec())))
+            .map(|(&(name, _), codes)| {
+                (
+                    name.to_owned(),
+                    AttributeColumn::Codes(codes[from..].to_vec()),
+                )
+            })
             .collect()
     }
 
-    /// Deletes `n_del` distinct nodes and adds `n_add`; returns the deleted ids.
-    fn churn(&mut self, n_del: u32, n_add: u32) -> Vec<u32> {
+    /// Deletes `n_deleted` distinct nodes and adds `n_add`; returns the deleted ids.
+    fn churn(&mut self, n_deleted: u32, n_add: u32) -> Vec<u32> {
         let mut ids = Vec::new();
-        while ids.len() < n_del as usize {
+        while ids.len() < n_deleted as usize {
             let id = self.rng.random_range(0..self.n());
             if !ids.contains(&id) {
                 ids.push(id);
@@ -203,7 +208,7 @@ fn specs_give_the_reference_chains() {
         ("one-off", 170, 1_595_691_536_577_243_520),
     ];
     let mut rng = Xoshiro256StarStar::seed_from_u64(7);
-    let pers: Vec<f64> = (0..6)
+    let persistence_coefs: Vec<f64> = (0..6)
         .map(|i| {
             if i == 0 {
                 3.5
@@ -224,10 +229,16 @@ fn specs_give_the_reference_chains() {
             "main",
             ongoing("deg.casl", 3),
             main,
-            Some(pers.clone()),
+            Some(persistence_coefs.clone()),
             0.5,
         ),
-        ("casual", ongoing("deg.main", 4), casual, Some(pers), 0.5),
+        (
+            "casual",
+            ongoing("deg.main", 4),
+            casual,
+            Some(persistence_coefs),
+            0.5,
+        ),
         ("one-off", one_off(), one_off_coefs, None, 0.0),
     ];
     let stop = StopControl::Tergm(TergmControl {
@@ -237,19 +248,23 @@ fn specs_give_the_reference_chains() {
         add: 1.0,
     });
     let mut got = Vec::new();
-    for (k, (name, spec, mut form, pers, df)) in networks.into_iter().enumerate() {
+    for (k, (name, spec, mut formation_coefs, persistence_coefs, discordance_fraction)) in
+        networks.into_iter().enumerate()
+    {
         let specs: Vec<&ModelSpec> = std::iter::once(&spec)
-            .chain(pers.as_ref().map(|_| &agemix))
+            .chain(persistence_coefs.as_ref().map(|_| &agemix))
             .collect();
         let mut pop = Population::new(2_000, 100 + k as u64);
         let control = Control {
             stop,
-            discordance_fraction: df,
-            mode: Mode::Chain,
+            discordance_fraction,
+            sampler: Sampler::Chain,
         };
-        let persistence = pers.as_deref().map(|p| ModelInput::new(&agemix, p));
+        let persistence = persistence_coefs
+            .as_deref()
+            .map(|p| ModelInput::new(&agemix, p));
         let mut model = CompiledStergm::new(
-            ModelInput::new(&spec, &form),
+            ModelInput::new(&spec, &formation_coefs),
             persistence,
             pop.n(),
             pop.columns(&specs, 0),
@@ -266,8 +281,10 @@ fn specs_give_the_reference_chains() {
                 let new = pop.columns(&specs, pop.n() as usize - 7);
                 model.add_nodes(7, new).unwrap();
             }
-            form[0] += 0.01 * (f64::from(t % 5) - 2.0);
-            model.set_coefs(&form, pers.as_deref()).unwrap();
+            formation_coefs[0] += 0.01 * (f64::from(t % 5) - 2.0);
+            model
+                .set_coefs(&formation_coefs, persistence_coefs.as_deref())
+                .unwrap();
             h.word(model.step(&mut rng).unwrap().into());
             h.edges(&model);
         }
@@ -281,8 +298,8 @@ fn specs_give_the_reference_chains() {
 fn small() -> (ModelSpec, Columns) {
     let spec = ModelSpec::new(
         vec![
-            AttrSpec::categorical("race", &["B", "H", "W"]),
-            AttrSpec::numeric("age"),
+            AttributeSpec::categorical("race", &["B", "H", "W"]),
+            AttributeSpec::numeric("age"),
         ],
         vec![
             TermSpec::Edges,
@@ -293,11 +310,11 @@ fn small() -> (ModelSpec, Columns) {
     let columns = vec![
         (
             "race".to_owned(),
-            AttrColumn::Codes((0..50).map(|v| v % 3).collect()),
+            AttributeColumn::Codes((0..50).map(|v| v % 3).collect()),
         ),
         (
             "age".to_owned(),
-            AttrColumn::Values((0..50).map(|v| 20.0 + f64::from(v)).collect()),
+            AttributeColumn::Values((0..50).map(|v| 20.0 + f64::from(v)).collect()),
         ),
     ];
     (spec, columns)
@@ -308,9 +325,9 @@ const SMALL: [f64; 5] = [-3.0, 0.0, 0.2, -0.1, -0.05];
 #[test]
 fn controls_must_fit_the_model() {
     let (spec, columns) = small();
-    let pers = ModelSpec::new(Vec::new(), vec![TermSpec::Edges]);
+    let persistence_spec = ModelSpec::new(Vec::new(), vec![TermSpec::Edges]);
     let new = |persistence: bool, control: Control| {
-        let p = persistence.then_some(ModelInput::new(&pers, &[2.0][..]));
+        let p = persistence.then_some(ModelInput::new(&persistence_spec, &[2.0][..]));
         CompiledStergm::new(
             ModelInput::new(&spec, &SMALL),
             p,
@@ -320,23 +337,23 @@ fn controls_must_fit_the_model() {
             control,
         )
     };
-    let mode = |mode: Mode| Control {
-        mode,
+    let with_sampler = |sampler: Sampler| Control {
+        sampler,
         ..Control::default()
     };
-    assert!(new(true, mode(Mode::Separable)).is_ok());
+    assert!(new(true, with_sampler(Sampler::Separable)).is_ok());
     assert!(matches!(
-        new(false, mode(Mode::Separable)),
+        new(false, with_sampler(Sampler::Separable)),
         Err(Error::Unsupported(_))
     ));
-    assert!(new(false, mode(Mode::Exact(Draw::Thinning))).is_ok());
+    assert!(new(false, with_sampler(Sampler::Exact(Draw::Thinning))).is_ok());
     assert!(matches!(
-        new(true, mode(Mode::Exact(Draw::Thinning))),
+        new(true, with_sampler(Sampler::Exact(Draw::Thinning))),
         Err(Error::Unsupported(_))
     ));
     // absdiff reads a numeric attribute: no draw by types
     assert!(matches!(
-        new(false, mode(Mode::Exact(Draw::Types))),
+        new(false, with_sampler(Sampler::Exact(Draw::Types))),
         Err(Error::NumericAttributes)
     ));
     let bad = [
@@ -363,7 +380,7 @@ fn controls_must_fit_the_model() {
     let mut model = new(true, Control::default()).unwrap();
     assert!(
         model
-            .set_control(mode(Mode::Exact(Draw::Thinning)))
+            .set_control(with_sampler(Sampler::Exact(Draw::Thinning)))
             .is_err()
     );
     assert_eq!(model.control(), Control::default());
@@ -406,14 +423,14 @@ fn inputs_are_checked() {
         Err(Error::MissingAttribute(_))
     ));
     let mut extra = columns.clone();
-    extra.push(("sex".to_owned(), AttrColumn::Codes(vec![0; 50])));
+    extra.push(("sex".to_owned(), AttributeColumn::Codes(vec![0; 50])));
     assert!(matches!(
         new(extra, Vec::new()),
         Err(Error::UnknownAttribute(_))
     ));
     let short = vec![
         columns[0].clone(),
-        ("age".to_owned(), AttrColumn::Values(vec![1.0; 49])),
+        ("age".to_owned(), AttributeColumn::Values(vec![1.0; 49])),
     ];
     assert!(matches!(
         new(short, Vec::new()),
@@ -433,8 +450,8 @@ fn inputs_are_checked() {
     assert!(model.set_codes("race", vec![3; 50]).is_err());
     assert!(model.set_values("race", vec![0.0; 50]).is_err());
     let arrivals = vec![
-        ("age".to_owned(), AttrColumn::Values(vec![30.0, 31.0])),
-        ("race".to_owned(), AttrColumn::Codes(vec![0, 2])),
+        ("age".to_owned(), AttributeColumn::Values(vec![30.0, 31.0])),
+        ("race".to_owned(), AttributeColumn::Codes(vec![0, 2])),
     ];
     model.add_nodes(2, arrivals.clone()).unwrap();
     assert_eq!(model.n_nodes(), 52);
@@ -450,7 +467,7 @@ fn inputs_are_checked() {
         Err(Error::DuplicateAttribute("age".to_owned()))
     );
     let kind = vec![
-        ("age".to_owned(), AttrColumn::Codes(vec![30, 31])),
+        ("age".to_owned(), AttributeColumn::Codes(vec![30, 31])),
         arrivals[1].clone(),
     ];
     let e = model.add_nodes(2, kind).unwrap_err();
@@ -463,7 +480,7 @@ fn inputs_are_checked() {
     );
     assert_eq!(e.to_string(), "attribute `age`: expected values");
     let short = vec![
-        ("age".to_owned(), AttrColumn::Values(vec![30.0])),
+        ("age".to_owned(), AttributeColumn::Values(vec![30.0])),
         arrivals[1].clone(),
     ];
     let e = model.add_nodes(2, short).unwrap_err();
@@ -492,10 +509,10 @@ fn exact_draws_follow_the_population() {
     );
     for draw in [Draw::Thinning, Draw::Types] {
         let control = Control {
-            mode: Mode::Exact(draw),
+            sampler: Sampler::Exact(draw),
             ..Control::default()
         };
-        let codes = AttrColumn::Codes((0..400).map(|v| v % 3).collect());
+        let codes = AttributeColumn::Codes((0..400).map(|v| v % 3).collect());
         let mut model = CompiledStergm::new(
             ModelInput::new(&spec, &[-5.0, 1.0]),
             None,
@@ -513,7 +530,7 @@ fn exact_draws_follow_the_population() {
                 model
                     .add_nodes(
                         10,
-                        vec![("race".to_owned(), AttrColumn::Codes(vec![1; 10]))],
+                        vec![("race".to_owned(), AttributeColumn::Codes(vec![1; 10]))],
                     )
                     .unwrap();
             }
@@ -571,10 +588,10 @@ fn an_overflowing_draw_fails_and_keeps_the_network() {
     let edges = ModelSpec::new(Vec::new(), vec![TermSpec::Edges]);
     for separable in [false, true] {
         let control = Control {
-            mode: if separable {
-                Mode::Separable
+            sampler: if separable {
+                Sampler::Separable
             } else {
-                Mode::Exact(Draw::Thinning)
+                Sampler::Exact(Draw::Thinning)
             },
             ..Control::default()
         };
@@ -591,7 +608,7 @@ fn an_overflowing_draw_fails_and_keeps_the_network() {
         let mut rng = Xoshiro256StarStar::seed_from_u64(1);
         model.step(&mut rng).unwrap();
         let before = model.network().edges().to_vec();
-        assert!(!before.is_empty());
+        assert_ne!(before, [] as [Dyad; 0]);
         // exp(800) overflows
         model
             .set_coefs(&[800.0], separable.then_some(&[3.0][..]))
@@ -639,10 +656,10 @@ fn too_many_nodes_are_refused() {
 #[test]
 fn a_clone_steps_as_the_original() {
     let (spec, columns) = small();
-    let pers = ModelSpec::new(Vec::new(), vec![TermSpec::Edges]);
+    let persistence_spec = ModelSpec::new(Vec::new(), vec![TermSpec::Edges]);
     let mut model = CompiledStergm::new(
         ModelInput::new(&spec, &SMALL[..]),
-        Some(ModelInput::new(&pers, &[2.0])),
+        Some(ModelInput::new(&persistence_spec, &[2.0])),
         50,
         columns,
         [Dyad::new(0, 1), Dyad::new(2, 3)],
@@ -691,7 +708,7 @@ fn new_values_give_the_model_compiled_with_them() {
     updated.set_values("age", older.clone()).unwrap();
     let mut fresh = new(vec![
         columns[0].clone(),
-        ("age".to_owned(), AttrColumn::Values(older)),
+        ("age".to_owned(), AttributeColumn::Values(older)),
     ]);
     let (mut a, mut b) = (
         Xoshiro256StarStar::seed_from_u64(3),
@@ -722,31 +739,28 @@ fn common_traits() {
     );
 }
 
-/// The controls and the calibration's settings as data: what they write reads
-/// back, a field left out takes its default, an unknown one is an error; a
-/// report writes.
+/// The controls as data: what they write reads back, a field left out takes its
+/// default, an unknown one is an error.
 #[cfg(feature = "serde")]
 #[test]
 fn controls_round_trip_as_json() {
-    use ergmkit::Calibration;
-
     let stops = [
         StopControl::default(),
         StopControl::PerNode(2.5),
         StopControl::Fixed(5000),
     ];
-    let modes = [
-        Mode::Chain,
-        Mode::Separable,
-        Mode::Exact(Draw::Thinning),
-        Mode::Exact(Draw::Types),
+    let every_sampler = [
+        Sampler::Chain,
+        Sampler::Separable,
+        Sampler::Exact(Draw::Thinning),
+        Sampler::Exact(Draw::Types),
     ];
     for stop in stops {
-        for mode in modes {
+        for sampler in every_sampler {
             let control = Control {
                 stop,
                 discordance_fraction: 0.25,
-                mode,
+                sampler,
             };
             let text = serde_json::to_string(&control).unwrap();
             let back: Control = serde_json::from_str(&text).unwrap();
@@ -755,17 +769,18 @@ fn controls_round_trip_as_json() {
     }
     let control = Control {
         stop: StopControl::PerNode(2.0),
-        mode: Mode::Exact(Draw::Types),
+        sampler: Sampler::Exact(Draw::Types),
         ..Control::default()
     };
     assert_eq!(
         serde_json::to_string(&control).unwrap(),
-        r#"{"stop":{"per_node":2.0},"discordance_fraction":0.5,"mode":{"exact":"types"}}"#
+        r#"{"stop":{"per_node":2.0},"discordance_fraction":0.5,"sampler":{"exact":"types"}}"#
     );
     let partial: Control =
-        serde_json::from_str(r#"{"mode": "separable", "stop": {"tergm": {"pval": 0.1}}}"#).unwrap();
+        serde_json::from_str(r#"{"sampler": "separable", "stop": {"tergm": {"pval": 0.1}}}"#)
+            .unwrap();
     let expected = Control {
-        mode: Mode::Separable,
+        sampler: Sampler::Separable,
         stop: StopControl::Tergm(TergmControl {
             pval: 0.1,
             ..TergmControl::default()
@@ -778,12 +793,21 @@ fn controls_round_trip_as_json() {
         Control::default()
     );
     for bad in [
-        r#"{"mode": "chain", "burnin": 3}"#,
-        r#"{"mode": "exact"}"#,
+        r#"{"sampler": "chain", "burnin": 3}"#,
+        r#"{"sampler": "exact"}"#,
+        r#"{"mode": "separable"}"#,
         r#"{"stop": {"tergm": {"pvalue": 0.1}}}"#,
     ] {
         assert!(serde_json::from_str::<Control>(bad).is_err(), "{bad}");
     }
+}
+
+/// The calibration's settings as data: what they write reads back, a field left
+/// out takes its default, an unknown one is an error; a report writes.
+#[cfg(feature = "serde")]
+#[test]
+fn calibration_settings_and_reports_as_json() {
+    use ergmkit::Calibration;
 
     let calibration = Calibration {
         ladder: vec![0.5, 1.0],
@@ -803,7 +827,11 @@ fn controls_round_trip_as_json() {
             ..Calibration::default()
         }
     );
-    assert!(serde_json::from_str::<Calibration>(r#"{"rungs": [1]}"#).is_err());
+    let refused = serde_json::from_str::<Calibration>(r#"{"candidates": [1]}"#).unwrap_err();
+    assert!(
+        refused.to_string().contains("unknown field `candidates`"),
+        "{refused}"
+    );
     // reading does not check the settings: `validate` does
     let unchecked: Calibration = serde_json::from_str(r#"{"replicates": 1}"#).unwrap();
     assert!(matches!(
@@ -829,7 +857,7 @@ fn controls_round_trip_as_json() {
         .calibrate(&calibration, &mut Xoshiro256StarStar::seed_from_u64(1))
         .unwrap();
     let json: serde_json::Value = serde_json::to_value(&report).unwrap();
-    assert_eq!(json["rungs"].as_array().unwrap().len(), 2);
-    assert_eq!(json["rungs"][0]["per_node"], 0.5);
+    assert_eq!(json["candidates"].as_array().unwrap().len(), 2);
+    assert_eq!(json["candidates"][0]["per_node"], 0.5);
     assert_eq!(json["flows"][0]["name"], "formation: edges");
 }

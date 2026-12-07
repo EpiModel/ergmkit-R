@@ -2,9 +2,10 @@
 //! the crate compiles into a model.
 //!
 //! A [`ModelSpec`] lists the terms of a model ([`TermSpec`]) and the attributes
-//! they read ([`AttrSpec`]), each categorical attribute with its levels in code
-//! order, so that every binding codes the nodes the same way. An R formula or a
-//! Python dict becomes a spec; with the `serde` feature a spec is also JSON:
+//! they read ([`AttributeSpec`]), each categorical attribute with its levels in
+//! code order, so that every binding codes the nodes the same way. An R formula
+//! or a Python dict becomes a spec; with the `serde` feature a spec is also
+//! JSON:
 //!
 //! ```json
 //! {"ergmkit": 1,
@@ -32,7 +33,7 @@
 #[cfg(all(test, feature = "serde"))]
 use crate::Coefs;
 use crate::compile::term::{
-    AbsDiff, Context, DegRange, Edges, Isolates, NodeCov, NodeFactor, NodeMatch, NodeMix,
+    AbsDiff, DegRange, Edges, Isolates, NetworkView, NodeCov, NodeFactor, NodeMatch, NodeMix,
 };
 use crate::network::Network;
 use crate::{Attributes, Categorical, Dyad, Error, Model};
@@ -61,7 +62,7 @@ pub struct ModelSpec {
     pub version: u32,
     /// The attributes the terms and blocks read: their names, by which their
     /// values are given, and the levels of the categorical ones.
-    pub attributes: Vec<AttrSpec>,
+    pub attributes: Vec<AttributeSpec>,
     /// The terms, in the order of the statistics.
     pub terms: Vec<TermSpec>,
     /// Structural zeros between levels of an attribute.
@@ -80,7 +81,7 @@ pub struct ModelSpec {
     derive(Serialize, Deserialize),
     serde(deny_unknown_fields)
 )]
-pub struct AttrSpec {
+pub struct AttributeSpec {
     /// The attribute's name, as the terms name it.
     pub name: String,
     /// The labels of the levels: a node with code k has level `levels[k]`.
@@ -98,7 +99,7 @@ pub struct AttrSpec {
     pub numeric: bool,
 }
 
-impl AttrSpec {
+impl AttributeSpec {
     /// A categorical attribute with these levels, in code order.
     #[must_use]
     pub fn categorical(name: impl Into<String>, levels: &[impl AsRef<str>]) -> Self {
@@ -388,12 +389,12 @@ pub struct BlockSpec {
 }
 
 /// Node attributes by name, one column per attribute.
-pub type Columns = Vec<(String, AttrColumn)>;
+pub type Columns = Vec<(String, AttributeColumn)>;
 
 /// The values of one attribute for every node: codes into the spec's levels for
 /// a categorical attribute, values for a numeric one.
 #[derive(Clone, Debug, PartialEq)]
-pub enum AttrColumn {
+pub enum AttributeColumn {
     /// Codes into the attribute's levels.
     Codes(Vec<u32>),
     /// Values of a numeric attribute.
@@ -406,7 +407,7 @@ fn invalid(message: String) -> Error {
 
 impl ModelSpec {
     /// A spec of the current version, without blocks.
-    pub fn new(attributes: Vec<AttrSpec>, terms: Vec<TermSpec>) -> Self {
+    pub fn new(attributes: Vec<AttributeSpec>, terms: Vec<TermSpec>) -> Self {
         Self {
             version: SPEC_VERSION,
             attributes,
@@ -515,7 +516,7 @@ impl ModelSpec {
         Ok(())
     }
 
-    fn attr(&self, name: &str) -> Result<&AttrSpec, Error> {
+    fn attribute(&self, name: &str) -> Result<&AttributeSpec, Error> {
         self.attributes
             .iter()
             .find(|a| a.name == name)
@@ -527,7 +528,7 @@ impl ModelSpec {
     }
 
     fn categorical(&self, name: &str) -> Result<&[String], Error> {
-        let a = self.attr(name)?;
+        let a = self.attribute(name)?;
         if a.numeric {
             return Err(invalid(format!(
                 "attribute `{name}` is numeric; the term needs a categorical one"
@@ -537,7 +538,7 @@ impl ModelSpec {
     }
 
     fn numeric(&self, name: &str) -> Result<(), Error> {
-        if self.attr(name)?.numeric {
+        if self.attribute(name)?.numeric {
             Ok(())
         } else {
             Err(invalid(format!(
@@ -546,9 +547,9 @@ impl ModelSpec {
         }
     }
 
-    /// The codes of `labels` among the levels of `attr`.
-    fn codes(&self, attr: &str, labels: &[String]) -> Result<Vec<u32>, Error> {
-        let levels = self.categorical(attr)?;
+    /// The codes of `labels` among the levels of `name`.
+    fn codes(&self, name: &str, labels: &[String]) -> Result<Vec<u32>, Error> {
+        let levels = self.categorical(name)?;
         labels
             .iter()
             .map(|l| {
@@ -556,7 +557,7 @@ impl ModelSpec {
                     .iter()
                     .position(|m| m == l)
                     .map(|k| k as u32)
-                    .ok_or_else(|| invalid(format!("attribute `{attr}` has no level `{l}`")))
+                    .ok_or_else(|| invalid(format!("attribute `{name}` has no level `{l}`")))
             })
             .collect()
     }
@@ -713,9 +714,9 @@ impl ModelSpec {
         dyads: &[Dyad],
     ) -> Result<Vec<f64>, Error> {
         let n_stats = self.n_stats()?;
-        let attrs = attribute_table(&[self], n_nodes as usize, columns)?;
-        let model = self.build(&attrs)?;
-        let mut nw = Network::checked(n_nodes, edges.iter().copied())?;
+        let attributes = attribute_table(&[self], n_nodes as usize, columns)?;
+        let model = self.build(&attributes)?;
+        let mut network = Network::checked(n_nodes, edges.iter().copied())?;
         for d in dyads {
             if d.low() == d.high() {
                 return Err(Error::SelfLoop(d.high()));
@@ -724,16 +725,16 @@ impl ModelSpec {
                 return Err(Error::InvalidNode(d.high()));
             }
         }
-        nw.track_degrees();
-        let ctx = Context {
-            degrees: nw.degrees().unwrap_or(&[]),
-            attrs: &attrs,
+        network.track_degrees();
+        let view = NetworkView {
+            degrees: network.degrees().unwrap_or(&[]),
+            attributes: &attributes,
         };
         let mut out = Vec::with_capacity(dyads.len() * n_stats);
         let mut row = vec![0.0; model.len()];
         for &d in dyads {
             row.fill(0.0);
-            model.add_change(&ctx, d, nw.contains(d), &mut row);
+            model.add_change(&view, d, network.contains(d), &mut row);
             out.extend_from_slice(&row[..n_stats]);
         }
         Ok(out)
@@ -744,12 +745,12 @@ impl ModelSpec {
     ///
     /// # Errors
     ///
-    /// If the spec is invalid, or `attrs` lacks one of its attributes or has
-    /// another number of levels.
-    pub(crate) fn build(&self, attrs: &Attributes) -> Result<Model, Error> {
+    /// If the spec is invalid, or `attributes` lacks one of the spec's
+    /// attributes or has another number of levels.
+    pub(crate) fn build(&self, attributes: &Attributes) -> Result<Model, Error> {
         self.validate()?;
         let cat = |name: &str| -> Result<Categorical, Error> {
-            let c = attrs.get_categorical(name)?;
+            let c = attributes.get_categorical(name)?;
             if c.levels as usize == self.categorical(name)?.len() {
                 Ok(c)
             } else {
@@ -778,9 +779,11 @@ impl ModelSpec {
                 } => model.with(NodeMatch::among(cat(attr)?, &self.codes(attr, levels)?)),
                 TermSpec::NodeFactor { attr } => model.with(NodeFactor::new(cat(attr)?)),
                 TermSpec::NodeMix { attr } => model.with(NodeMix::new(cat(attr)?)),
-                TermSpec::NodeCov { attr } => model.with(NodeCov::new(attrs.get_numeric(attr)?)),
+                TermSpec::NodeCov { attr } => {
+                    model.with(NodeCov::new(attributes.get_numeric(attr)?))
+                }
                 TermSpec::AbsDiff { attr, pow } => {
-                    model.with(AbsDiff::new(attrs.get_numeric(attr)?, *pow))
+                    model.with(AbsDiff::new(attributes.get_numeric(attr)?, *pow))
                 }
                 TermSpec::Concurrent => model.with(DegRange::concurrent()),
                 TermSpec::DegRange { from } => model.with(DegRange::at_least(*from)),
@@ -793,23 +796,26 @@ impl ModelSpec {
         Ok(model)
     }
 
-    /// The plan of the spec's model with coefficients `values`
-    /// (one per statistic): which part of the linear predictor each term goes
+    /// The decomposition of the linear predictor of the spec's model with
+    /// coefficients `values` (one per statistic): which part each term goes
     /// to, and the node types of its table. It needs no population.
     ///
     /// # Errors
     ///
     /// As [`build`](Self::build) and [`coefs`](Self::coefs).
     #[cfg(all(test, feature = "serde"))]
-    pub(crate) fn plan(&self, values: &[f64]) -> Result<crate::compile::parts::Plan, Error> {
+    pub(crate) fn eta_decomposition(
+        &self,
+        values: &[f64],
+    ) -> Result<crate::compile::parts::EtaDecomposition, Error> {
         let columns = self
             .attributes
             .iter()
             .map(|a| {
                 let column = if a.numeric {
-                    AttrColumn::Values(Vec::new())
+                    AttributeColumn::Values(Vec::new())
                 } else {
-                    AttrColumn::Codes(Vec::new())
+                    AttributeColumn::Codes(Vec::new())
                 };
                 (a.name.clone(), column)
             })
@@ -817,7 +823,9 @@ impl ModelSpec {
         let table = attribute_table(&[self], 0, columns)?;
         let model = self.build(&table)?;
         let coefs = self.coefs(&model, values)?;
-        Ok(crate::compile::parts::Plan::new(&model, &table, &coefs))
+        Ok(crate::compile::parts::EtaDecomposition::new(
+            &model, &table, &coefs,
+        ))
     }
 
     /// The coefficients of `model` (made by [`build`](Self::build)) from those
@@ -879,7 +887,7 @@ pub(crate) fn attribute_table(
     n_nodes: usize,
     columns: Columns,
 ) -> Result<Attributes, Error> {
-    let mut declared: Vec<&AttrSpec> = Vec::new();
+    let mut declared: Vec<&AttributeSpec> = Vec::new();
     for spec in specs {
         spec.validate()?;
         for a in &spec.attributes {
@@ -895,27 +903,27 @@ pub(crate) fn attribute_table(
             }
         }
     }
-    let mut given = Given::new(columns, |name| declared.iter().any(|a| a.name == name))?;
-    let mut attrs = Attributes::new(n_nodes);
+    let mut given = GivenColumns::new(columns, |name| declared.iter().any(|a| a.name == name))?;
+    let mut attributes = Attributes::new(n_nodes);
     for a in declared {
         if a.numeric {
-            attrs.insert_numeric(&a.name, given.values(&a.name, false)?)?;
+            attributes.insert_numeric(&a.name, given.values(&a.name, false)?)?;
         } else {
-            attrs.insert_categorical(
+            attributes.insert_categorical(
                 &a.name,
                 a.levels.len() as u32,
                 given.codes(&a.name, false)?,
             )?;
         }
     }
-    Ok(attrs)
+    Ok(attributes)
 }
 
 /// Columns given by name, each taken once by the attribute that reads it: the
 /// one intake of [`Columns`], for a population and for arrivals.
-pub(crate) struct Given(HashMap<String, AttrColumn>);
+pub(crate) struct GivenColumns(HashMap<String, AttributeColumn>);
 
-impl Given {
+impl GivenColumns {
     /// `columns` by name, each an attribute that `known` says is read.
     ///
     /// # Errors
@@ -942,8 +950,8 @@ impl Given {
         &mut self,
         name: &str,
         optional: bool,
-        empty: fn() -> AttrColumn,
-    ) -> Result<AttrColumn, Error> {
+        empty: fn() -> AttributeColumn,
+    ) -> Result<AttributeColumn, Error> {
         match self.0.remove(name) {
             Some(column) => Ok(column),
             None if optional => Ok(empty()),
@@ -958,9 +966,9 @@ impl Given {
     ///
     /// [`Error::MissingAttribute`], or [`Error::AttributeKind`] for values.
     pub(crate) fn codes(&mut self, name: &str, optional: bool) -> Result<Vec<u32>, Error> {
-        match self.take(name, optional, || AttrColumn::Codes(Vec::new()))? {
-            AttrColumn::Codes(codes) => Ok(codes),
-            AttrColumn::Values(_) => Err(Error::AttributeKind {
+        match self.take(name, optional, || AttributeColumn::Codes(Vec::new()))? {
+            AttributeColumn::Codes(codes) => Ok(codes),
+            AttributeColumn::Values(_) => Err(Error::AttributeKind {
                 name: name.to_owned(),
                 expected: "codes",
             }),
@@ -974,9 +982,9 @@ impl Given {
     ///
     /// [`Error::MissingAttribute`], or [`Error::AttributeKind`] for codes.
     pub(crate) fn values(&mut self, name: &str, optional: bool) -> Result<Vec<f64>, Error> {
-        match self.take(name, optional, || AttrColumn::Values(Vec::new()))? {
-            AttrColumn::Values(values) => Ok(values),
-            AttrColumn::Codes(_) => Err(Error::AttributeKind {
+        match self.take(name, optional, || AttributeColumn::Values(Vec::new()))? {
+            AttributeColumn::Values(values) => Ok(values),
+            AttributeColumn::Codes(_) => Err(Error::AttributeKind {
                 name: name.to_owned(),
                 expected: "values",
             }),

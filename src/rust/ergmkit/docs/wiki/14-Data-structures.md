@@ -15,44 +15,44 @@ classDiagram
     direction LR
     CompiledStergm *-- ModelSpec : formation, persistence
     CompiledStergm *-- StergmModel : model
-    CompiledStergm *-- StergmParts : parts
-    CompiledStergm *-- Attributes : attrs
-    CompiledStergm *-- DynNet : dn
+    CompiledStergm *-- StergmEtaParts : parts
+    CompiledStergm *-- Attributes : attributes
+    CompiledStergm *-- DynamicNetwork : dynamic_network
     CompiledStergm *-- Control : control
     CompiledStergm *-- DiscordTnt : proposal
     CompiledStergm *-- Stop : stop
     CompiledStergm *-- DrawCache : cache
     StergmModel *-- Model : formation, persistence
-    StergmParts *-- Parts : formation, persistence
+    StergmEtaParts *-- EtaParts : formation, persistence
     Model *-- AnyTerm : terms
-    Parts *-- Plan : plan
-    Parts *-- Coefs : coefs
-    DynNet *-- Network : y, discord, drawn
-    DynNet *-- Degrees : form, pers
+    EtaParts *-- EtaDecomposition : decomposition
+    EtaParts *-- Coefs : coefs
+    DynamicNetwork *-- Network : y, discord, drawn
+    DynamicNetwork *-- Degrees : formation, persistence
     Network *-- Dyad : edges
     Network *-- EdgeIndex : index
-    AnyTerm ..> Attributes : reads by CatId, NumId
+    AnyTerm ..> Attributes : reads by CategoricalId, NumericId
 ```
 
 | structure | what it holds | source |
 |---|---|---|
 | `CompiledStergm` (public) | everything below, from step to step | [`src/compiled.rs`](../../src/compiled.rs) |
-| `ModelSpec`, `AttrSpec`, `TermSpec`, `BlockSpec`, `Columns`, `AttrColumn` (public) | a model as data, and the nodes' attributes by name | [`src/spec.rs`](../../src/spec.rs) |
-| `Attributes`, `Categorical`, `Numeric`, `CatId`, `NumId` | the attribute table, and the handles terms keep into it | [`src/compile/attrs.rs`](../../src/compile/attrs.rs) |
+| `ModelSpec`, `AttributeSpec`, `TermSpec`, `BlockSpec`, `Columns`, `AttributeColumn` (public) | a model as data, and the nodes' attributes by name | [`src/spec.rs`](../../src/spec.rs) |
+| `Attributes`, `Categorical`, `Numeric`, `CategoricalId`, `NumericId` | the attribute table, and the handles terms keep into it | [`src/compile/attributes.rs`](../../src/compile/attributes.rs) |
 | `Model`, `Coefs`, `StergmModel`, `StergmCoefs` | the terms and their statistics' positions; the coefficients | [`src/compile/model.rs`](../../src/compile/model.rs) |
-| `AnyTerm`, `Context`, `Split`, the terms | each term's settings and handles | [`src/compile/term/`](../../src/compile/term/mod.rs) |
+| `AnyTerm`, `NetworkView`, `Split`, the terms | each term's settings and handles | [`src/compile/term/`](../../src/compile/term/mod.rs) |
 | `NodePair` | two nodes without edges: a term's change statistics for given attributes | [`src/compile/pair.rs`](../../src/compile/pair.rs) |
-| `Plan`, `Part`, `TableAttr`, `Parts`, `StergmParts` | the linear predictor's precomputed parts | [`src/compile/parts.rs`](../../src/compile/parts.rs) |
+| `EtaDecomposition`, `Part`, `TableAttribute`, `EtaParts`, `StergmEtaParts` | the linear predictor's precomputed parts | [`src/compile/parts.rs`](../../src/compile/parts.rs) |
 | `Network` (public, read-only), `Degrees` | a network's edges; one degree per node of a network whose edges are not stored | [`src/network/mod.rs`](../../src/network/mod.rs) |
 | `EdgeIndex` | dyad → position in the edge array | [`src/network/index.rs`](../../src/network/index.rs) |
 | `Dyad` (public) | an unordered pair of distinct nodes | [`src/dyad.rs`](../../src/dyad.rs) |
-| `DynNet` | a step's state: y, the discord set, two degree sequences; a scratch network for the separable step's exact formation | [`src/engine/mod.rs`](../../src/engine/mod.rs) |
+| `DynamicNetwork` | a step's state: y, the discord set, two degree sequences; the network the separable step draws its exact formation into | [`src/engine/mod.rs`](../../src/engine/mod.rs) |
 | `Toggle`, `DiscordTnt`, `FormationTnt` | a proposed toggle; the proposals | [`src/engine/proposal.rs`](../../src/engine/proposal.rs) |
 | `PartsScorer` | a toggle's score, from the parts | [`src/engine/scorer.rs`](../../src/engine/scorer.rs) |
-| `Control`, `Mode`, `Draw` (public) | how a step is drawn | [`src/compiled.rs`](../../src/compiled.rs) |
+| `Control`, `Sampler`, `Draw` (public) | how a step is drawn | [`src/compiled.rs`](../../src/compiled.rs) |
 | `StopControl`, `TergmControl` (public), `Stop`, `TergmStop` | how many proposals a step makes, and the rule's state | [`src/engine/stop.rs`](../../src/engine/stop.rs) |
 | `Types`, `DrawCache` | the draw by types: nodes grouped by type, hazards kept between draws | [`src/engine/dyadindep.rs`](../../src/engine/dyadindep.rs) |
-| `Calibration`, `CalibrationReport`, `Flow`, `Rung` (public); `Flows`, `Steps`, `Tally`, `Moments` | a calibration's settings, its stages and its results | [`src/calibration.rs`](../../src/calibration.rs) |
+| `Calibration`, `CalibrationReport`, `Flow`, `Candidate` (public); `Flows`, `Steps`, `Tally`, `Moments` | a calibration's settings, its stages and its results | [`src/calibration.rs`](../../src/calibration.rs) |
 | `Error` (public) | one enum for every invalid input | [`src/error.rs`](../../src/error.rs) |
 
 ## From specs to a compiled model
@@ -62,24 +62,24 @@ classDiagram
 ```mermaid
 flowchart LR
     specs["ModelSpec: formation, persistence"]
-    cols["Columns: name, AttrColumn"]
+    cols["Columns: name, AttributeColumn"]
     values["coefficients: one per statistic of each spec"]
     edges["edges: Dyad"]
     control["Control"]
     specs --> at["spec::attribute_table"]
     cols --> at
-    at --> attrs["Attributes"]
+    at --> attributes["Attributes"]
     specs --> build["ModelSpec::build"]
-    attrs --> build
+    attributes --> build
     build --> model["StergmModel"]
     values --> mc["ModelSpec::model_coefs, StergmModel::coefs"]
     mc --> coefs["StergmCoefs"]
-    model --> sp["StergmParts::new"]
+    model --> sp["StergmEtaParts::new"]
     coefs --> sp
-    attrs --> sp
-    sp --> parts["StergmParts"]
-    edges --> checked["Network::checked, DynNet::of"]
-    checked --> dn["DynNet"]
+    attributes --> sp
+    sp --> parts["StergmEtaParts"]
+    edges --> checked["Network::checked, DynamicNetwork::of"]
+    checked --> dynamic_network["DynamicNetwork"]
     control --> cc["check_control"]
     model --> cc
     cc --> rule["DiscordTnt, Stop"]
@@ -87,7 +87,7 @@ flowchart LR
 
 - The compiled model keeps a copy of each spec: for ergm's names of the statistics (the calibration's flows),
   and to map new coefficients (`set_coefs` goes through `model_coefs` again).
-- The coefficients live in the parts (`Parts::coefs`); the compiled model keeps no other copy.
+- The coefficients live in the parts (`EtaParts::coefs`); the compiled model keeps no other copy.
 
 ## Specs and columns (public)
 
@@ -98,11 +98,11 @@ JSON form.
 classDiagram
     class ModelSpec {
         version: u32
-        attributes: Vec~AttrSpec~
+        attributes: Vec~AttributeSpec~
         terms: Vec~TermSpec~
         blocks: Vec~BlockSpec~
     }
-    class AttrSpec {
+    class AttributeSpec {
         name: String
         levels: Vec~String~
         numeric: bool
@@ -123,36 +123,36 @@ classDiagram
         attr: String
         pairs: pairs of level labels
     }
-    ModelSpec *-- AttrSpec
+    ModelSpec *-- AttributeSpec
     ModelSpec *-- TermSpec
     ModelSpec *-- BlockSpec
 ```
 
-- `AttrSpec::levels` lists a categorical attribute's labels in code order: a node with code k has level
+- `AttributeSpec::levels` lists a categorical attribute's labels in code order: a node with code k has level
   `levels[k]`. A numeric attribute has none.
-- The nodes' attributes come separately, by name: `Columns` is a list of `(name, AttrColumn)`, and an
-  `AttrColumn` is `Codes(Vec<u32>)` for a categorical attribute or `Values(Vec<f64>)` for a numeric one.
+- The nodes' attributes come separately, by name: `Columns` is a list of `(name, AttributeColumn)`, and an
+  `AttributeColumn` is `Codes(Vec<u32>)` for a categorical attribute or `Values(Vec<f64>)` for a numeric one.
 - A block becomes a `NodeMix` term with fixed coefficients: −∞ on the blocked pairs, 0 elsewhere. Its
   coefficients follow the spec's own in the model (`model_coefs`).
 
 ## Attributes
 
-[`src/compile/attrs.rs`](../../src/compile/attrs.rs). One column per attribute, one row per node:
+[`src/compile/attributes.rs`](../../src/compile/attributes.rs). One column per attribute, one row per node:
 
 ```text
-Attributes { n_nodes: 6 }                    node    0     1     2     3     4     5
-  categorical  CatId(0)  "age.grp"  5 levels codes   0     3     1     4     2     0     u32 in 0..levels
-               CatId(1)  "race"     3 levels codes   2     0     1     1     0     2
-  numeric      NumId(0)  "age"               values  23.5  41.0  30.2  58.9  35.0  19.8  finite f64
+Attributes { n_nodes: 6 }                            node    0     1     2     3     4     5
+  categorical  CategoricalId(0)  "age.grp"  5 levels codes   0     3     1     4     2     0     u32 in 0..levels
+               CategoricalId(1)  "race"     3 levels codes   2     0     1     1     0     2
+  numeric      NumericId(0)      "age"               values  23.5  41.0  30.2  58.9  35.0  19.8  finite f64
 
-  Categorical { id: CatId(1), levels: 3 }    the handle NodeFactor("race") keeps
+  Categorical { id: CategoricalId(1), levels: 3 }    the handle NodeFactor("race") keeps
 ```
 
 - **Columns, not rows:** a `CategoricalColumn` is a name, a number of levels and a `Vec<u32>` of codes; a
   `NumericColumn` a name and a `Vec<f64>`. A term reads one column for many nodes.
-- **Handles:** `CatId` and `NumId` are positions in the table. `insert_categorical` and `get_categorical`
-  return a `Categorical` (the id and the number of levels), `insert_numeric` and `get_numeric` a `Numeric`.
-  Terms keep the handles, so a toggle reads `code(id, node)` without a name or a check.
+- **Handles:** `CategoricalId` and `NumericId` are positions in the table. `insert_categorical` and
+  `get_categorical` return a `Categorical` (the id and the number of levels), `insert_numeric` and `get_numeric`
+  a `Numeric`. Terms keep the handles, so a toggle reads `code(id, node)` without a name or a check.
 - **Order:** the attributes the specs declare, in order of first appearance (`spec::attribute_table`).
 - **Changes:** `set_codes` and `set_codes_at` replace codes; `subset` keeps some nodes (departures);
   `push_nodes` appends some (arrivals); `with_nodes` makes a table with the same columns and every code and
@@ -195,16 +195,16 @@ classDiagram
     class Coefs {
         values: Vec~f64~
     }
-    class Context {
+    class NetworkView {
         degrees: slice of u32
-        attrs: Attributes
+        attributes: Attributes
     }
     Model *-- AnyTerm
     AnyTerm *-- NodeMatch
     AnyTerm *-- AbsDiff
     AnyTerm *-- DegRange
     Coefs .. Model : one per statistic
-    AnyTerm ..> Context : add_change reads
+    AnyTerm ..> NetworkView : add_change reads
 ```
 
 A `Model` is its terms, in order, and where each term's statistics are. For the formation model
@@ -218,14 +218,14 @@ statistics  [ 0 | 1  2  3  4  5 | 6  7  8 | 9 ]
               └ Edges: 0..1
 ```
 
-- `Coefs`, a change vector and the parts' scratch space all have `Model::len()` entries, in this order. A term
+- `Coefs` and a change vector (`changes`) have `Model::len()` entries each, in this order. A term
   writes its change statistics into its own range (`Term::add_change`), and the linear predictor sums them in
   statistic order (`math::eta_from`), so the chains are reproducible.
 - `AnyTerm` is an enum, one variant per built-in term, so the hot loop dispatches statically. Each term holds
   its settings and handles: `NodeMatch` a `Categorical`, `diff`, and `keep`, a bit per level whose matches count;
   `NodeMix`, `NodeFactor` a `Categorical`; `NodeCov` a `Numeric`; `AbsDiff` a `Numeric` and `pow`;
   `DegRange` `from` (`concurrent` is `from = 2`); `Edges` and `Isolates` nothing.
-- A term sees the network through a `Context`: the degrees of the network its statistics are evaluated on
+- A term sees the network through a `NetworkView`: the degrees of the network its statistics are evaluated on
   (y ∪ y₀ for formation, y ∩ y₀ for persistence) and the attributes.
 - `Coefs` holds one coefficient per statistic, finite or −∞ (a structural zero). `StergmModel` and
   `StergmCoefs` pair a formation model, or its coefficients, with an optional persistence one.
@@ -238,9 +238,9 @@ in [Concepts](1-Concepts.md#terminology-a-terms-shape-and-its-part); why the par
 
 ```mermaid
 classDiagram
-    class Plan {
+    class EtaDecomposition {
         parts: Vec~Part~
-        table: Vec~TableAttr~
+        table: Vec~TableAttribute~
     }
     class Part {
         <<enumeration>>
@@ -249,31 +249,31 @@ classDiagram
         Table
         Residual
     }
-    class TableAttr {
+    class TableAttribute {
         name: String
         levels: u32
     }
-    class Parts {
-        plan: Plan
-        ids: Vec~CatId~
+    class EtaParts {
+        decomposition: EtaDecomposition
+        ids: Vec~CategoricalId~
         coefs: Coefs
         constant: f64
         nodal: Vec~f64~
         types: Vec~u16~
         table: Vec~f64~
     }
-    class StergmParts {
-        formation: Parts
-        persistence: Option~Parts~
+    class StergmEtaParts {
+        formation: EtaParts
+        persistence: Option~EtaParts~
     }
-    Plan *-- Part : one per term
-    Plan *-- TableAttr : the table's attributes
-    Parts *-- Plan
-    StergmParts *-- Parts
+    EtaDecomposition *-- Part : one per term
+    EtaDecomposition *-- TableAttribute : the table's attributes
+    EtaParts *-- EtaDecomposition
+    StergmEtaParts *-- EtaParts
 ```
 
-A `Plan` has one `Part` per term and lists the table's attributes; `Parts` hold its values for a population and
-coefficients:
+An `EtaDecomposition` has one `Part` per term and lists the table's attributes; `EtaParts` hold its values for
+a population and coefficients:
 
 ```text
 η(i, j) = constant + nodal[i] + nodal[j] + table[types[i] · t + types[j]] + the remainder's θ · Δg
@@ -288,14 +288,14 @@ table     t × t f64, row by row       t node types, at most 1,024
 - **A node's type** is its codes of the table's attributes in mixed radix, the first attribute varying fastest.
   With `nodematch("age.grp")` (5 levels) and `nodemix("race")` (3 levels), the type is age.grp + 5 × race:
   15 types and a table of 225 cells. A node of age group 3 and race 2 has type 3 + 5 × 2 = 13.
-  `Plan::codes_of_type` is the inverse: type 13 has the codes (3, 2).
+  `EtaDecomposition::codes_of_type` is the inverse: type 13 has the codes (3, 2).
 - **The constant and the table** come from the terms' change statistics at the dyad of a `NodePair`, two nodes
   without edges: cell (k, l) with the nodes' codes those of types k and l. A term has one formula, the one the
   chains use.
-- **`ids`** are the table attributes' positions in the attribute table, found by `TableAttr::name`.
-- **`StergmParts`** holds the formation and persistence parts. **`PartsScorer`**
+- **`ids`** are the table attributes' positions in the attribute table, found by `TableAttribute::name`.
+- **`StergmEtaParts`** holds the formation and persistence parts. **`PartsScorer`**
   ([`src/engine/scorer.rs`](../../src/engine/scorer.rs)), made for a step, borrows the model, the parts and
-  the attributes, and keeps a scratch vector (zero between calls) for the remainder's change statistics. It
+  the attributes, and keeps `changes`, a vector for the remainder's change statistics (zero between calls). It
   scores a toggle with the persistence parts for a dyad of y₀ and the formation parts otherwise.
 
 ## Network and dyads
@@ -325,21 +325,21 @@ remove (0,1): the last edge moves into its position, and the index learns its ne
 - **`degrees`** are kept only on request (`track_degrees`): a step's network keeps them, the discord set does
   not.
 - **`Degrees`**, in the same file, is not a network but one degree per node: see
-  [A step's state](#a-steps-state-dynnet).
+  [A step's state](#a-steps-state-dynamicnetwork).
 
-## A step's state: `DynNet`
+## A step's state: `DynamicNetwork`
 
 [`src/engine/mod.rs`](../../src/engine/mod.rs), [`src/engine/proposal.rs`](../../src/engine/proposal.rs).
 More in [The time step](5-Time-step.md).
 
 ```text
-DynNet                                   y₀, the network at the start of the step, is not stored
-  y        Network, degrees tracked      the current network
-  discord  Network                       y xor y₀: the dyads toggled an odd number of times in the step
-  form     Degrees                       one degree per node of y ∪ y₀, which formation statistics read
-  pers     Degrees                       one degree per node of y ∩ y₀, which persistence statistics read
-  drawn    Network                       scratch: where the separable step draws its exact formation; kept
-                                         between steps for its allocation, its edges mean nothing
+DynamicNetwork                               y₀, the network at the start of the step, is not stored
+  y            Network, degrees tracked      the current network
+  discord      Network                       y xor y₀: the dyads toggled an odd number of times in the step
+  formation    Degrees                       one degree per node of y ∪ y₀, which formation statistics read
+  persistence  Degrees                       one degree per node of y ∩ y₀, which persistence statistics read
+  drawn        Network                       where the separable step draws its exact formation:
+                                             kept between steps for its allocation, its edges mean nothing
 ```
 
 **`Degrees` is not a network.** It is a `Vec<u32>`, one degree per node, for a network whose edges are never
@@ -350,28 +350,28 @@ discord set, and in y ∩ y₀ if it is in y and not in the discord set. What th
 2–3:
 
 ```text
-                 edges            0 1 2 3    ← the degrees of nodes 0 to 3
-y₀               0–1  1–2                    not stored
-y                0–1       2–3    1 1 1 1    the Network's own (track_degrees)
-discord               1–2  2–3               a Network without degrees
-y ∪ y₀  (form)   0–1  1–2  2–3    1 2 2 1    Degrees: the degrees alone, no edges
-y ∩ y₀  (pers)   0–1              1 1 0 0    Degrees
+                       edges            0 1 2 3    ← the degrees of nodes 0 to 3
+y₀                     0–1  1–2                    not stored
+y                      0–1       2–3    1 1 1 1    the Network's own (track_degrees)
+discord                     1–2  2–3               a Network without degrees
+y ∪ y₀  (formation)    0–1  1–2  2–3    1 2 2 1    Degrees: the degrees alone, no edges
+y ∩ y₀  (persistence)  0–1              1 1 0 0    Degrees
 ```
 
 A proposal returns a **`Toggle`**: the dyad, whether it is in y (`in_network`), whether it is in the discord set
 (`in_discord`), and log q(y | y′) / q(y′ | y). The two flags say whether the dyad is in y₀, which decides the
 model that scores it and the degrees it changes:
 
-| in y | in discord | in y₀ (`in_y0`) | the toggle | `DynNet::toggle` changes |
+| in y | in discord | in y₀ (`in_y0`) | the toggle | `DynamicNetwork::toggle` changes |
 |---|---|---|---|---|
-| no | no | no | forms an edge | y, discord gains it, `form` +1 |
-| yes | yes | no | undoes a formation | y, discord loses it, `form` −1 |
-| yes | no | yes | dissolves an edge of y₀ | y, discord gains it, `pers` −1 |
-| no | yes | yes | restores it | y, discord loses it, `pers` +1 |
+| no | no | no | forms an edge | y, discord gains it, `formation` +1 |
+| yes | yes | no | undoes a formation | y, discord loses it, `formation` −1 |
+| yes | no | yes | dissolves an edge of y₀ | y, discord gains it, `persistence` −1 |
+| no | yes | yes | restores it | y, discord loses it, `persistence` +1 |
 
-At the end of the step (`end_step`), y₀ becomes y: each dyad of the discord set leaves it, `pers` gains the
-formed edges and `form` loses the dissolved ones. Between steps the discord set is empty and the three degree
-sequences are equal.
+At the end of the step (`end_step`), y₀ becomes y: each dyad of the discord set leaves it, `persistence` gains
+the formed edges and `formation` loses the dissolved ones. Between steps the discord set is empty and the three
+degree sequences are equal.
 
 In the separable step, the formation chain (`FormationTnt`) runs first, so the discord set holds the edges
 formed so far; the persistence draw then takes y's other edges, those of y₀.
@@ -386,9 +386,9 @@ classDiagram
     class Control {
         stop: StopControl
         discordance_fraction: f64
-        mode: Mode
+        sampler: Sampler
     }
-    class Mode {
+    class Sampler {
         <<enumeration>>
         Chain
         Separable
@@ -419,9 +419,9 @@ classDiagram
         Tergm: TergmStop
         Count: per_node, proposals
     }
-    Control *-- Mode
+    Control *-- Sampler
     Control *-- StopControl
-    Mode *-- Draw
+    Sampler *-- Draw
     StopControl *-- TergmControl
     Control ..> DiscordTnt : set_control
     Control ..> Stop : set_control
@@ -471,7 +471,7 @@ classDiagram
     }
     class CalibrationReport {
         flows: Vec~Flow~
-        rungs: Vec~Rung~
+        candidates: Vec~Candidate~
         threshold: Option~f64~
         per_node: Option~f64~
     }
@@ -482,7 +482,7 @@ classDiagram
         tested: bool
         needed: Option~u64~
     }
-    class Rung {
+    class Candidate {
         per_node: f64
         mean: Vec~f64~
         lower: Vec~f64~
@@ -492,12 +492,12 @@ classDiagram
     }
     Calibration ..> CalibrationReport : calibrate
     CalibrationReport *-- Flow : one per flow
-    CalibrationReport *-- Rung : one per candidate
+    CalibrationReport *-- Candidate : one per candidate
 ```
 
-Each replicate steps a clone of the model's `DynNet`, so the compiled model does not change. The flows of the
-replicates are summed into `Moments` (Welford's running means and variances), one per candidate and one for the
-reference.
+Each replicate steps a clone of the model's `DynamicNetwork`, so the compiled model does not change. The flows
+of the replicates are summed into `Moments` (Welford's running means and variances), one per candidate and one
+for the reference.
 
 ## The generator and `Error` (public)
 
@@ -517,9 +517,9 @@ What the structures take, from their types:
 | structure | per node | per edge |
 |---|---|---|
 | `Attributes` | 4 B per categorical attribute, 8 B per numeric one | — |
-| `Parts`, per model | 8 B (`nodal`), plus 2 B with a table (`types`) | — |
-| `DynNet`'s degrees | 12 B: y, y ∪ y₀, y ∩ y₀ | — |
-| `DynNet`'s y | — | 8 B in the edge array, plus 2 to 4 index slots of 16 B |
+| `EtaParts`, per model | 8 B (`nodal`), plus 2 B with a table (`types`) | — |
+| `DynamicNetwork`'s degrees | 12 B: y, y ∪ y₀, y ∩ y₀ | — |
+| `DynamicNetwork`'s y | — | 8 B in the edge array, plus 2 to 4 index slots of 16 B |
 
 The discord set costs the same per dyad toggled in a step. A table takes t² × 8 B per model (8 MiB at 1,024
 types), and the draw by types' cache up to 2 × 32 MiB.

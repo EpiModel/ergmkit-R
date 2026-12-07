@@ -1,7 +1,7 @@
 //! ERGM models: lists of terms, and their coefficients.
 
-use crate::compile::term::{AnyTerm, Context, Term};
-use crate::{CatId, Dyad, Error};
+use crate::compile::term::{AnyTerm, NetworkView, Term};
+use crate::{CategoricalId, Dyad, Error};
 use std::ops::Range;
 
 /// An ERGM's statistics: its terms, in order. A spec builds it
@@ -67,9 +67,9 @@ impl Model {
 
     /// Adds the change statistics of `dyad` to `out` (`len()` entries).
     #[inline]
-    pub fn add_change(&self, ctx: &Context<'_>, dyad: Dyad, is_edge: bool, out: &mut [f64]) {
+    pub fn add_change(&self, view: &NetworkView<'_>, dyad: Dyad, is_edge: bool, out: &mut [f64]) {
         for (term, range) in self.terms.iter().zip(&self.ranges) {
-            term.add_change(ctx, dyad, is_edge, &mut out[range.clone()]);
+            term.add_change(view, dyad, is_edge, &mut out[range.clone()]);
         }
     }
 
@@ -78,14 +78,15 @@ impl Model {
         self.terms.iter().all(Term::is_dyad_independent)
     }
 
-    /// The attributes the terms read, in order of first use.
-    pub fn attributes(&self) -> Vec<CatId> {
-        distinct(self.terms.iter().flat_map(Term::attributes))
+    /// The ids of the categorical attributes the terms read, in order of
+    /// first use.
+    pub fn attribute_ids(&self) -> Vec<CategoricalId> {
+        distinct(self.terms.iter().flat_map(Term::attribute_ids))
     }
 }
 
 /// The distinct `ids`, in order of first use.
-pub(crate) fn distinct(ids: impl Iterator<Item = CatId>) -> Vec<CatId> {
+pub(crate) fn distinct(ids: impl Iterator<Item = CategoricalId>) -> Vec<CategoricalId> {
     let mut distinct = Vec::new();
     for id in ids {
         if !distinct.contains(&id) {
