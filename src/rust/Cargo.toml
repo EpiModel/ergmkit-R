@@ -18,6 +18,10 @@ ergmkit = { path = "ergmkit", features = ["serde"] }
 rand_xoshiro = "0.8"
 serde_json = "1"
 
+# clippy's lints beyond its defaults, as the crate in ergmkit/ has them
+[lints.clippy]
+similar_names = "warn"
+
 [profile.release]
 codegen-units = 1
 lto = "fat"
