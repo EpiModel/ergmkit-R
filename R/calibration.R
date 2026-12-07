@@ -158,12 +158,12 @@ print.ergmkit_calibration <- function(x, ...) {
   farthest <- do.call(rbind, lapply(
     split(tested, tested$per_node),
     function(rows) {
-      row <- rows[which.max(pmax(abs(rows$lower), abs(rows$upper))), ]
+      widest <- rows[which.max(pmax(abs(rows$lower), abs(rows$upper))), ]
       data.frame(
-        per_node = row$per_node,
-        flow = row$flow,
-        lower = sprintf("%+.1f%%", 100 * row$lower),
-        upper = sprintf("%+.1f%%", 100 * row$upper)
+        per_node = widest$per_node,
+        flow = widest$flow,
+        lower = sprintf("%+.1f%%", 100 * widest$lower),
+        upper = sprintf("%+.1f%%", 100 * widest$upper)
       )
     }
   ))

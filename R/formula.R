@@ -71,10 +71,10 @@ compile_term <- function(term, env, levels_of) {
     match.call(signature, term_call),
     error = function(e) unsupported(paste0(" (", conditionMessage(e), ")"))
   )
-  args <- lapply(as.list(matched)[-1], eval, envir = env)
-  is_given <- function(argument) !is.null(args[[argument]])
+  arguments <- lapply(as.list(matched)[-1], eval, envir = env)
+  is_given <- function(argument) !is.null(arguments[[argument]])
   attribute <- if (is_given("attr")) {
-    attribute_name(args[["attr"]], unsupported)
+    attribute_name(arguments[["attr"]], unsupported)
   }
   reading <- function(term_spec, kind) {
     list(term = term_spec, attribute = attribute, kind = kind)
@@ -84,11 +84,11 @@ compile_term <- function(term, env, levels_of) {
     nodematch = {
       if (is_given("keep")) unsupported(" (keep: use levels)")
       term_spec <- list(term = "nodematch", attr = attribute)
-      if (isTRUE(args[["diff"]])) {
+      if (isTRUE(arguments[["diff"]])) {
         term_spec$diff <- TRUE
-      } else if (is_given("levels") && !isTRUE(args[["levels"]])) {
+      } else if (is_given("levels") && !isTRUE(arguments[["levels"]])) {
         selected <- select_levels(
-          args[["levels"]], levels_of(attribute), unsupported
+          arguments[["levels"]], levels_of(attribute), unsupported
         )
         term_spec$levels <- as.list(as.character(selected))
       }
@@ -96,7 +96,7 @@ compile_term <- function(term, env, levels_of) {
       reading(term_spec, "categorical")
     },
     nodefactor = {
-      if (is.list(args[["levels"]])) unsupported(" (grouped levels)")
+      if (is.list(arguments[["levels"]])) unsupported(" (grouped levels)")
       levels_of(attribute)
       reading(list(term = "nodefactor", attr = attribute), "categorical")
     },
@@ -104,7 +104,8 @@ compile_term <- function(term, env, levels_of) {
       if (is_given("b1levels") || is_given("b2levels")) {
         unsupported(" (bipartite levels)")
       }
-      if (is.character(args[["levels2"]]) || is.matrix(args[["levels2"]])) {
+      levels2 <- arguments[["levels2"]]
+      if (is.character(levels2) || is.matrix(levels2)) {
         unsupported(" (grouped levels2)")
       }
       levels_of(attribute)
@@ -112,7 +113,7 @@ compile_term <- function(term, env, levels_of) {
     },
     nodecov = reading(list(term = "nodecov", attr = attribute), "numeric"),
     absdiff = {
-      pow <- args[["pow"]] %||% 1
+      pow <- arguments[["pow"]] %||% 1
       if (!is.numeric(pow) || length(pow) != 1) unsupported(" (pow)")
       term_spec <- list(term = "absdiff", attr = attribute)
       if (pow != 1) term_spec$pow <- pow
@@ -123,9 +124,9 @@ compile_term <- function(term, env, levels_of) {
       list(term = list(term = "concurrent"))
     },
     degrange = {
-      from <- args[["from"]]
-      is_bounded <- !is.infinite(args[["to"]] %||% Inf)
-      is_by <- is_given("by") || isTRUE(args[["homophily"]])
+      from <- arguments[["from"]]
+      is_bounded <- !is.infinite(arguments[["to"]] %||% Inf)
+      is_by <- is_given("by") || isTRUE(arguments[["homophily"]])
       if (length(from) != 1 || is_bounded || is_by) {
         unsupported(" (one `from`, to = Inf, no `by`)")
       }
@@ -204,14 +205,14 @@ compile_blocks <- function(constraints, levels_of) {
                           b1levels = NULL, b2levels = NULL) {
       NULL
     }
-    args <- lapply(
+    arguments <- lapply(
       as.list(match.call(signature, constraint))[-1],
       eval,
       envir = environment(constraints)
     )
-    attribute <- attribute_name(args[["attr"]], unsupported)
+    attribute <- attribute_name(arguments[["attr"]], unsupported)
     selected <- select_levels(
-      args[["levels"]],
+      arguments[["levels"]],
       levels_of(attribute),
       function(why) stop(ergmkit_error("blocks(): levels", why))
     )
@@ -221,14 +222,14 @@ compile_blocks <- function(constraints, levels_of) {
       cbind(seq_len(j), j)
     }))
     level_pairs <- level_pairs[select_levels(
-      args[["levels2"]] %||% FALSE,
+      arguments[["levels2"]] %||% FALSE,
       seq_len(nrow(level_pairs)),
       function(why) stop(ergmkit_error("blocks(): levels2", why))
     ), , drop = FALSE]
     if (!nrow(level_pairs)) next
-    labels <- as.character(selected)
+    level_labels <- as.character(selected)
     pairs <- lapply(seq_len(nrow(level_pairs)), function(k) {
-      as.list(labels[level_pairs[k, ]])
+      as.list(level_labels[level_pairs[k, ]])
     })
     blocks[[length(blocks) + 1]] <- list(
       term = list(attr = attribute, pairs = pairs),

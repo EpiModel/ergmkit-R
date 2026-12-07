@@ -51,10 +51,10 @@ test_that("numeric attributes need thinning; blocks are never edges", {
   expect_identical(
     nrow(simulate_exact(x$n_nodes, blocked, -1, x$node_attributes)), 0L
   )
-  within <- ergm_spec(
+  across_races <- ergm_spec(
     ~edges, x$node_attributes, ~ blocks("race", levels2 = c(1, 3, 6))
   )
-  edgelist <- simulate_exact(x$n_nodes, within, -2, x$node_attributes)
+  edgelist <- simulate_exact(x$n_nodes, across_races, -2, x$node_attributes)
   expect_gt(nrow(edgelist), 0)
   race <- x$node_attributes$race
   expect_true(all(race[edgelist[, 1]] != race[edgelist[, 2]]))
@@ -286,8 +286,8 @@ test_that("attributes are coded the same whatever their type", {
     node_attributes
   )
   coef <- c(-5, rep(0.2, length(formation$names) - 1))
-  run <- function(attributes) {
-    simulate_stergm(NULL, n_nodes, formation, NULL, coef, NULL, attributes,
+  run <- function(coded) {
+    simulate_stergm(NULL, n_nodes, formation, NULL, coef, NULL, coded,
       stergm_control(discordance_fraction = 0),
       n_steps = 3, seed = 2
     )

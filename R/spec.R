@@ -96,10 +96,11 @@ ergm_spec <- function(formula, node_attributes, constraints = NULL) {
 #' An `ergmkit_spec`, with ergm's names of its statistics (from the engine)
 #'
 #' @param definition The spec, as a list in the crate's format.
-#' @param levels Each categorical attribute's levels, as R values, by name.
+#' @param attribute_levels Each categorical attribute's levels, as R values,
+#'   by name.
 #' @param json The definition as JSON, or `NULL` to write it.
 #' @noRd
-new_spec <- function(definition, levels, json = NULL) {
+new_spec <- function(definition, attribute_levels, json = NULL) {
   json <- json %||% as.character(
     jsonlite::toJSON(definition, auto_unbox = TRUE, digits = NA)
   )
@@ -108,7 +109,7 @@ new_spec <- function(definition, levels, json = NULL) {
       definition = definition,
       json = json,
       names = engine_value(.Call(wrap__rs_spec_names, json)),
-      levels = levels
+      levels = attribute_levels
     ),
     class = "ergmkit_spec"
   )
@@ -179,13 +180,13 @@ read_spec <- function(file) {
 parse_spec <- function(text) {
   text <- paste(text, collapse = "\n")
   definition <- jsonlite::fromJSON(text, simplifyVector = FALSE)
-  levels <- list()
+  attribute_levels <- list()
   for (attribute in definition$attributes) {
     if (!isTRUE(attribute$numeric)) {
-      levels[[attribute$name]] <- unlist(attribute$levels)
+      attribute_levels[[attribute$name]] <- unlist(attribute$levels)
     }
   }
-  new_spec(definition, levels, text)
+  new_spec(definition, attribute_levels, text)
 }
 
 #' Coefficients of a spec's statistics

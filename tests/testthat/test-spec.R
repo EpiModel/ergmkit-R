@@ -113,9 +113,9 @@ test_that("ergm fits map onto specs", {
 
 test_that("unsupported terms, arguments and constraints are refused, by name", {
   x <- test_network()
-  refused <- function(formula, message, constraints = NULL) {
+  refused <- function(formula, pattern, constraints = NULL) {
     expect_error(
-      ergm_spec(formula, x$node_attributes, constraints), message,
+      ergm_spec(formula, x$node_attributes, constraints), pattern,
       class = "ergmkit_error"
     )
   }
