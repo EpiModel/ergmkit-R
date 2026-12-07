@@ -85,6 +85,14 @@ calibrate_proposals <- function(model, replicates, reference,
     ladder = ladder, reference = reference, replicates = replicates,
     margin = margin, alpha = alpha, safety = safety
   )
+  check_numbers(
+    settings[c("reference", "replicates", "margin", "alpha", "safety")]
+  )
+  if (!(is.numeric(ladder) && all(is.finite(ladder)))) {
+    stop(ergmkit_error(
+      "`ladder` must be finite numbers, not ", deparse1(ladder)
+    ))
+  }
   engine_settings <- settings
   engine_settings$ladder <- I(as.numeric(ladder))
   report_json <- engine_value(.Call(

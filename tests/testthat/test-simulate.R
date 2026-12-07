@@ -184,7 +184,24 @@ test_that("controls never drop or replace a setting silently", {
     class = "ergmkit_error"
   )
   expect_error(
-    stergm_control(per_node = c(1, 2)), "one number",
+    stergm_control(per_node = c(1, 2)), "one finite number",
+    class = "ergmkit_error"
+  )
+  # a malformed setting is named before it becomes JSON
+  malformed <- list(
+    list(discordance_fraction = NA), list(discordance_fraction = NULL),
+    list(min_proposals = "1000"), list(p_value_threshold = c(0.1, 0.2)),
+    list(per_node = Inf)
+  )
+  for (settings in malformed) {
+    expect_error(
+      do.call(stergm_control, settings),
+      paste0("`", names(settings), "` must be one finite number"),
+      class = "ergmkit_error"
+    )
+  }
+  expect_error(
+    stergm_control(exact = c("thinning", "types")), "`exact` must be NULL",
     class = "ergmkit_error"
   )
   expect_error(

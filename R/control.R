@@ -80,15 +80,26 @@ stergm_control <- function(min_proposals = 1000, max_proposals = 1e5,
                            p_value_threshold = 0.5, extra_proposals_factor = 1,
                            discordance_fraction = 0.5, per_node = NULL,
                            separable = FALSE, exact = NULL) {
-  is_number <- is.numeric(per_node) && length(per_node) == 1 &&
-    !is.na(per_node)
-  if (!is.null(per_node) && !is_number) {
+  check_numbers(list(
+    min_proposals = min_proposals,
+    max_proposals = max_proposals,
+    p_value_threshold = p_value_threshold,
+    extra_proposals_factor = extra_proposals_factor,
+    discordance_fraction = discordance_fraction
+  ))
+  if (!is.null(per_node) && !is_finite_number(per_node)) {
     stop(ergmkit_error(
-      "`per_node` must be one number, or NULL for tergm's rule, not ",
+      "`per_node` must be one finite number, or NULL for tergm's rule, not ",
       deparse1(per_node),
       if (identical(length(per_node), 1L) && is.na(per_node)) {
         " (a calibration that found no number gives NA)"
       }
+    ))
+  }
+  is_one_string <- is.character(exact) && length(exact) == 1 && !is.na(exact)
+  if (!is.null(exact) && !is_one_string) {
+    stop(ergmkit_error(
+      "`exact` must be NULL or one string, not ", deparse1(exact)
     ))
   }
   if (!(isTRUE(separable) || isFALSE(separable))) {

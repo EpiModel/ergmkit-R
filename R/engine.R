@@ -22,6 +22,28 @@ ergmkit_error <- function(...) {
   )
 }
 
+#' Whether `x` is one finite number: JSON has no NA, NaN or Inf
+#' @noRd
+is_finite_number <- function(x) {
+  is.numeric(x) && length(x) == 1 && is.finite(x)
+}
+
+#' Stops unless each setting is one finite number: the crate's JSON reader
+#' cannot name a malformed one
+#'
+#' @param settings A named list of settings.
+#' @noRd
+check_numbers <- function(settings) {
+  for (name in names(settings)) {
+    if (!is_finite_number(settings[[name]])) {
+      stop(ergmkit_error(
+        "`", name, "` must be one finite number, not ",
+        deparse1(settings[[name]])
+      ))
+    }
+  }
+}
+
 #' The engine's seed: `seed`, or one drawn from R's generator
 #' @noRd
 engine_seed <- function(seed) {

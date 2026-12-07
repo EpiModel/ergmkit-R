@@ -63,6 +63,21 @@ test_that("calibration finds the proposals a step needs", {
     class = "ergmkit_error"
   )
   expect_error(
+    calibrate_proposals(model, replicates = 10, reference = 4, margin = NULL),
+    "`margin` must be one finite number",
+    class = "ergmkit_error"
+  )
+  expect_error(
+    calibrate_proposals(model, replicates = NA, reference = 4),
+    "`replicates` must be one finite number",
+    class = "ergmkit_error"
+  )
+  expect_error(
+    calibrate_proposals(model, replicates = 10, reference = 4, ladder = NA),
+    "`ladder` must be finite numbers",
+    class = "ergmkit_error"
+  )
+  expect_error(
     compiled_set_control(model, unclass(stergm_control(per_node = 1))),
     "must come from stergm_control",
     class = "ergmkit_error"
