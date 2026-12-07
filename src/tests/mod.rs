@@ -14,7 +14,8 @@ mod weighted;
 
 use crate::engine::{Proposal, Stop};
 use crate::{
-    Attributes, DynNet, Error, StergmCoefs, StergmModel, StergmParts, StopControl, TergmControl,
+    Attributes, DynamicNetwork, Error, StergmCoefs, StergmEtaParts, StergmModel, StopControl,
+    TergmControl,
 };
 use rand_xoshiro::Xoshiro256StarStar;
 
@@ -26,7 +27,7 @@ pub(crate) trait StepFresh {
         &mut self,
         model: &StergmModel,
         coefs: &StergmCoefs,
-        attrs: &Attributes,
+        attributes: &Attributes,
         proposal: &impl Proposal,
         stop: &mut Stop,
         rng: &mut Xoshiro256StarStar,
@@ -37,36 +38,36 @@ pub(crate) trait StepFresh {
         &mut self,
         model: &StergmModel,
         coefs: &StergmCoefs,
-        attrs: &Attributes,
+        attributes: &Attributes,
         stop: &mut Stop,
         rng: &mut Xoshiro256StarStar,
     ) -> u32;
 }
 
-impl StepFresh for DynNet {
+impl StepFresh for DynamicNetwork {
     fn step(
         &mut self,
         model: &StergmModel,
         coefs: &StergmCoefs,
-        attrs: &Attributes,
+        attributes: &Attributes,
         proposal: &impl Proposal,
         stop: &mut Stop,
         rng: &mut Xoshiro256StarStar,
     ) -> u32 {
-        let parts = StergmParts::new(model, coefs, attrs);
-        self.step_chain(model, &parts, attrs, proposal, stop, rng)
+        let parts = StergmEtaParts::new(model, coefs, attributes);
+        self.step_chain(model, &parts, attributes, proposal, stop, rng)
     }
 
     fn step_separable_fresh(
         &mut self,
         model: &StergmModel,
         coefs: &StergmCoefs,
-        attrs: &Attributes,
+        attributes: &Attributes,
         stop: &mut Stop,
         rng: &mut Xoshiro256StarStar,
     ) -> u32 {
-        let parts = StergmParts::new(model, coefs, attrs);
-        self.step_separable(model, &parts, attrs, stop, rng)
+        let parts = StergmEtaParts::new(model, coefs, attributes);
+        self.step_separable(model, &parts, attributes, stop, rng)
             .expect("the test models' rates do not overflow")
     }
 }

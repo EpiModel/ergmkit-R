@@ -1,17 +1,18 @@
 //! Compiled models, built from specs, give the chains of the per-term linear
-//! predictor (every term evaluated at each toggle, `Plan::residual`) on models
-//! built by hand: the same MH proposals and edges, step after step, while
-//! coefficients, attributes and the population change (the compiled model
-//! updated in place, the reference rebuilt).
+//! predictor (every term evaluated at each toggle,
+//! `EtaDecomposition::residual`) on models built by hand: the same MH
+//! proposals and edges, step after step, while coefficients, attributes and
+//! the population change (the compiled model updated in place, the reference
+//! rebuilt).
 
 use super::tergm;
-use crate::compile::parts::Plan;
+use crate::compile::parts::EtaDecomposition;
 use crate::compile::term::{AbsDiff, DegRange, Edges, NodeCov, NodeFactor, NodeMatch, NodeMix};
 use crate::engine::DiscordTnt;
 use crate::{
-    AttrColumn, AttrSpec, Attributes, Coefs, Columns, CompiledStergm, Control, Dyad, DynNet, Mode,
-    Model, ModelInput, ModelSpec, Parts, StergmModel, StergmParts, StopControl, TergmControl,
-    TermSpec,
+    AttributeColumn, AttributeSpec, Attributes, Coefs, Columns, CompiledStergm, Control, Dyad,
+    DynamicNetwork, EtaParts, Model, ModelInput, ModelSpec, Sampler, StergmEtaParts, StergmModel,
+    StopControl, TergmControl, TermSpec,
 };
 use rand::RngExt;
 use rand::SeedableRng;
@@ -47,14 +48,14 @@ impl Population {
     }
 
     fn attributes(&self) -> Attributes {
-        let mut attrs = Attributes::new(self.n() as usize);
+        let mut attributes = Attributes::new(self.n() as usize);
         for (&(name, levels), codes) in LEVELS.iter().zip(&self.codes) {
-            attrs
+            attributes
                 .insert_categorical(name, levels, codes.clone())
                 .unwrap();
         }
-        attrs.insert_numeric("age", self.age.clone()).unwrap();
-        attrs
+        attributes.insert_numeric("age", self.age.clone()).unwrap();
+        attributes
     }
 
     /// The columns the specs read: the categorical ones (without `big`
@@ -64,17 +65,17 @@ impl Population {
             .iter()
             .zip(&self.codes)
             .filter(|((name, _), _)| big || *name != "big")
-            .map(|(&(name, _), codes)| (name.to_owned(), AttrColumn::Codes(codes.clone())))
+            .map(|(&(name, _), codes)| (name.to_owned(), AttributeColumn::Codes(codes.clone())))
             .collect();
-        columns.push(("age".to_owned(), AttrColumn::Values(self.age.clone())));
+        columns.push(("age".to_owned(), AttributeColumn::Values(self.age.clone())));
         columns
     }
 
-    /// Deletes `n_del` nodes and adds `n_add`: the deleted ids, and the new
+    /// Deletes `n_deleted` nodes and adds `n_add`: the deleted ids, and the new
     /// nodes' columns (categorical, then numeric).
-    fn churn(&mut self, n_del: u32, n_add: u32) -> (Vec<u32>, Vec<AttrColumn>) {
+    fn churn(&mut self, n_deleted: u32, n_add: u32) -> (Vec<u32>, Vec<AttributeColumn>) {
         let mut ids = Vec::new();
-        while ids.len() < n_del as usize {
+        while ids.len() < n_deleted as usize {
             let id = self.rng.random_range(0..self.n());
             if !ids.contains(&id) {
                 ids.push(id);
@@ -93,7 +94,7 @@ impl Population {
                 .map(|_| self.rng.random_range(0..levels))
                 .collect();
             codes.extend(&added);
-            new.push(AttrColumn::Codes(added));
+            new.push(AttributeColumn::Codes(added));
         }
         self.age = self
             .age
@@ -106,7 +107,7 @@ impl Population {
             .map(|_| 15.0 + 50.0 * self.rng.random::<f64>())
             .collect();
         self.age.extend(&added);
-        new.push(AttrColumn::Values(added));
+        new.push(AttributeColumn::Values(added));
         (ids, new)
     }
 
@@ -123,14 +124,14 @@ impl Population {
 /// A main-network-like formation model (every kind of term) and age-mixing
 /// persistence; `big` adds a nodematch on 1500 levels (too many types for a
 /// table: evaluated per toggle).
-fn model(attrs: &Attributes, big: bool) -> StergmModel {
+fn model(attributes: &Attributes, big: bool) -> StergmModel {
     let (age, race, deg, role) = (
-        attrs.get_categorical("age.grp").unwrap(),
-        attrs.get_categorical("race").unwrap(),
-        attrs.get_categorical("deg").unwrap(),
-        attrs.get_categorical("role").unwrap(),
+        attributes.get_categorical("age.grp").unwrap(),
+        attributes.get_categorical("race").unwrap(),
+        attributes.get_categorical("deg").unwrap(),
+        attributes.get_categorical("role").unwrap(),
     );
-    let x = attrs.get_numeric("age").unwrap();
+    let x = attributes.get_numeric("age").unwrap();
     let mut formation = Model::new()
         .with(Edges)
         .with(NodeMatch::diff(age))
@@ -144,7 +145,7 @@ fn model(attrs: &Attributes, big: bool) -> StergmModel {
         .with(AbsDiff::new(x, 0.5))
         .with(NodeMatch::diff(role));
     if big {
-        formation = formation.with(NodeMatch::new(attrs.get_categorical("big").unwrap()));
+        formation = formation.with(NodeMatch::new(attributes.get_categorical("big").unwrap()));
     }
     StergmModel {
         formation,
@@ -155,16 +156,16 @@ fn model(attrs: &Attributes, big: bool) -> StergmModel {
 /// The specs of [`model`].
 fn specs(big: bool) -> (ModelSpec, ModelSpec) {
     let levels = |k: u32| (0..k).map(|l| l.to_string()).collect::<Vec<_>>();
-    let mut attributes: Vec<AttrSpec> = LEVELS
+    let mut attributes: Vec<AttributeSpec> = LEVELS
         .iter()
         .filter(|(name, _)| big || *name != "big")
-        .map(|&(name, k)| AttrSpec {
+        .map(|&(name, k)| AttributeSpec {
             name: name.to_owned(),
             levels: levels(k),
             numeric: false,
         })
         .collect();
-    attributes.push(AttrSpec::numeric("age"));
+    attributes.push(AttributeSpec::numeric("age"));
     let attr = |name: &str| name.to_owned();
     let mut terms = vec![
         TermSpec::Edges,
@@ -203,7 +204,7 @@ fn specs(big: bool) -> (ModelSpec, ModelSpec) {
             levels: None,
         });
     }
-    let age = AttrSpec {
+    let age = AttributeSpec {
         name: attr("age.grp"),
         levels: levels(5),
         numeric: false,
@@ -223,7 +224,7 @@ fn specs(big: bool) -> (ModelSpec, ModelSpec) {
 }
 
 /// The arrivals' columns of [`Population::churn`], by name.
-fn named(new: Vec<AttrColumn>, big: bool) -> Columns {
+fn named(new: Vec<AttributeColumn>, big: bool) -> Columns {
     LEVELS
         .iter()
         .map(|&(name, _)| name)
@@ -239,7 +240,7 @@ fn named(new: Vec<AttrColumn>, big: bool) -> Columns {
 /// nodefactor(deg) 18-21, concurrent 22, deg3+ 23, nodecov 24, absdiff 25,
 /// nodematch(role, diff) 26-28): a degree cap of 2, two role classes that
 /// cannot pair.
-fn form_coefs(rng: &mut Xoshiro256StarStar, big: bool) -> Vec<f64> {
+fn formation_coefs(rng: &mut Xoshiro256StarStar, big: bool) -> Vec<f64> {
     let mut c: Vec<f64> = (0..29).map(|_| 0.4 * (rng.random::<f64>() - 0.5)).collect();
     c[0] = -7.0;
     c[22] = -1.0;
@@ -254,8 +255,8 @@ fn form_coefs(rng: &mut Xoshiro256StarStar, big: bool) -> Vec<f64> {
     c
 }
 
-fn edges_of(nw: &crate::Network) -> Vec<(u32, u32)> {
-    nw.edges().iter().map(|d| d.nodes()).collect()
+fn edges_of(network: &crate::Network) -> Vec<(u32, u32)> {
+    network.edges().iter().map(|d| d.nodes()).collect()
 }
 
 fn run(big: bool, persistence: bool) {
@@ -264,7 +265,7 @@ fn run(big: bool, persistence: bool) {
 
 #[allow(clippy::too_many_lines)] // one scenario of changes between steps, read top to bottom
 fn run_with(big: bool, persistence: bool, separable: bool) {
-    let control = TergmControl {
+    let tergm_control = TergmControl {
         min_proposals: 1_000,
         max_proposals: 20_000,
         pval: 0.2,
@@ -272,12 +273,12 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
     };
     let mut pop = Population::new(1_500, 4);
     let mut coef_rng = Xoshiro256StarStar::seed_from_u64(5);
-    let mut form = form_coefs(&mut coef_rng, big);
-    let pers = [3.0, 0.2, 0.1, 0.0, 0.3, 0.4];
-    let pers = persistence.then_some(&pers[..]);
-    let df = if persistence { 0.5 } else { 0.0 };
-    let build = |attrs: &Attributes| {
-        let m = model(attrs, big);
+    let mut formation_coefs = formation_coefs(&mut coef_rng, big);
+    let persistence_coefs = [3.0, 0.2, 0.1, 0.0, 0.3, 0.4];
+    let persistence_coefs = persistence.then_some(&persistence_coefs[..]);
+    let discordance_fraction = if persistence { 0.5 } else { 0.0 };
+    let build = |attributes: &Attributes| {
+        let m = model(attributes, big);
         if persistence {
             m
         } else {
@@ -288,31 +289,31 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
         }
     };
 
-    let mut reference = DynNet::new(pop.n(), []);
-    let (form_spec, pers_spec) = specs(big);
-    let mode = if separable {
-        Mode::Separable
+    let mut reference = DynamicNetwork::new(pop.n(), []);
+    let (formation_spec, persistence_spec) = specs(big);
+    let sampler = if separable {
+        Sampler::Separable
     } else {
-        Mode::Chain
+        Sampler::Chain
     };
-    let ctl = Control {
-        stop: StopControl::Tergm(control),
-        discordance_fraction: df,
-        mode,
+    let control = Control {
+        stop: StopControl::Tergm(tergm_control),
+        discordance_fraction,
+        sampler,
     };
     let mut compiled = CompiledStergm::new(
-        ModelInput::new(&form_spec, &form),
-        pers.map(|p| ModelInput::new(&pers_spec, p)),
+        ModelInput::new(&formation_spec, &formation_coefs),
+        persistence_coefs.map(|p| ModelInput::new(&persistence_spec, p)),
         pop.n(),
         pop.columns(big),
         [],
-        ctl,
+        control,
     )
     .unwrap();
     let mut rng_ref = Xoshiro256StarStar::seed_from_u64(9);
     let mut rng_comp = Xoshiro256StarStar::seed_from_u64(9);
-    let proposal = DiscordTnt::new(df).unwrap();
-    let mut stop = tergm(control);
+    let proposal = DiscordTnt::new(discordance_fraction).unwrap();
+    let mut stop = tergm(tergm_control);
     for t in 0..16 {
         if t > 0 && t % 4 == 0 {
             let (ids, new) = pop.churn(6, 8);
@@ -341,18 +342,22 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
                 compiled.update_codes("deg", &nodes, &codes).unwrap();
             }
         }
-        form[0] += 0.02 * (f64::from(t % 5) - 2.0);
+        formation_coefs[0] += 0.02 * (f64::from(t % 5) - 2.0);
         if t == 7 {
-            form[7] += 0.3; // a nodefactor coefficient: the nodal values are recomputed
-            form[11] -= 0.2; // a nodematch one: the table is
+            formation_coefs[7] += 0.3; // a nodefactor coefficient: the nodal values are recomputed
+            formation_coefs[11] -= 0.2; // a nodematch one: the table is
         }
-        compiled.set_coefs(&form, pers).unwrap();
+        compiled
+            .set_coefs(&formation_coefs, persistence_coefs)
+            .unwrap();
 
-        let attrs = pop.attributes();
-        let m = build(&attrs);
-        let coefs = m.coefs(&form, pers).unwrap();
-        let per_term = |m: &Model, c: &Coefs| Parts::with_plan(Plan::residual(m), m, &attrs, c);
-        let parts = StergmParts::from_parts(
+        let attributes = pop.attributes();
+        let m = build(&attributes);
+        let coefs = m.coefs(&formation_coefs, persistence_coefs).unwrap();
+        let per_term = |m: &Model, c: &Coefs| {
+            EtaParts::with_decomposition(EtaDecomposition::residual(m), m, &attributes, c)
+        };
+        let parts = StergmEtaParts::from_parts(
             per_term(&m.formation, coefs.formation()),
             m.persistence
                 .as_ref()
@@ -361,10 +366,10 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
         );
         let n_ref = if separable {
             reference
-                .step_separable(&m, &parts, &attrs, &mut stop, &mut rng_ref)
+                .step_separable(&m, &parts, &attributes, &mut stop, &mut rng_ref)
                 .unwrap()
         } else {
-            reference.step_chain(&m, &parts, &attrs, &proposal, &mut stop, &mut rng_ref)
+            reference.step_chain(&m, &parts, &attributes, &proposal, &mut stop, &mut rng_ref)
         };
         let n_comp = compiled.step(&mut rng_comp).unwrap();
         assert_eq!(
@@ -409,25 +414,25 @@ fn same_chains_without_a_table() {
 #[test]
 fn structural_zeros_are_fixed() {
     let pop = Population::new(50, 1);
-    let form = form_coefs(&mut Xoshiro256StarStar::seed_from_u64(5), false);
-    let (form_spec, pers_spec) = specs(false);
+    let formation_coefs = formation_coefs(&mut Xoshiro256StarStar::seed_from_u64(5), false);
+    let (formation_spec, persistence_spec) = specs(false);
     let mut c = CompiledStergm::new(
-        ModelInput::new(&form_spec, &form),
-        Some(ModelInput::new(&pers_spec, &[3.0; 6])),
+        ModelInput::new(&formation_spec, &formation_coefs),
+        Some(ModelInput::new(&persistence_spec, &[3.0; 6])),
         pop.n(),
         pop.columns(false),
         [Dyad::new(0, 1)],
         Control::default(),
     )
     .unwrap();
-    let mut moved = form.clone();
+    let mut moved = formation_coefs.clone();
     moved[23] = -2.0;
     assert!(c.set_coefs(&moved, Some(&[3.0; 6])).is_err());
-    let mut wrong = form.clone();
+    let mut wrong = formation_coefs.clone();
     wrong.pop();
     assert!(c.set_coefs(&wrong, Some(&[3.0; 6])).is_err());
-    assert!(c.set_coefs(&form, None).is_err());
-    assert!(c.set_coefs(&form, Some(&[2.0; 6])).is_ok());
+    assert!(c.set_coefs(&formation_coefs, None).is_err());
+    assert!(c.set_coefs(&formation_coefs, Some(&[2.0; 6])).is_ok());
 }
 
 /// A model that reads no attribute: arrivals are counted, not inferred from
@@ -469,7 +474,7 @@ fn a_separable_step_from_a_complete_network_only_dissolves() {
         .flat_map(|i| (i + 1..n).map(move |j| Dyad::new(i, j)))
         .collect();
     let control = Control {
-        mode: Mode::Separable,
+        sampler: Sampler::Separable,
         ..Control::default()
     };
     for (coef, seed) in [(1.0, 1), (1.0, 2), (f64::NEG_INFINITY, 3)] {

@@ -10,11 +10,11 @@ yet supported](#statnet-terms-not-yet-supported) says which terms could come nex
 
 **A dyad-independent term** (another `nodemix` variant, `attrcov`, `smalldiff`):
 1. **The term** in `src/compile/term/`: a struct with `impl Term`: `len()`, `add_change()`,
-   `is_dyad_independent() → true`, `attributes()` (the categorical columns it reads), `is_categorical()`, and
-   `split()` with `node_eta`/`add_node_etas` or `eta_bound`. That is enough for the parts, both exact draws and
-   the separable step. `attributes()` must list every categorical column the term reads: the parts follow it,
-   so a missing one gives a stale table, and a stale `reads()` (the parts are not refreshed when that column
-   changes).
+   `is_dyad_independent() → true`, `attribute_ids()` (the ids of the categorical columns it reads),
+   `is_categorical()`, and `split()` with `node_eta`/`add_node_etas` or `eta_bound`. That is enough for the
+   parts, both exact draws and the separable step. `attribute_ids()` must list every categorical column the term
+   reads: the parts follow it, so a missing one gives a stale table, and a stale `reads()` (the parts are not
+   refreshed when that column changes).
 2. **The enum:** its name in the `built_in!` list, so that it is dispatched statically (the macro writes the
    `AnyTerm` variant, the dispatch and the `From` impl).
 3. **The spec,** in `src/spec.rs`: a `TermSpec` variant, with a constructor if it has arguments
@@ -26,19 +26,19 @@ yet supported](#statnet-terms-not-yet-supported) says which terms could come nex
    spec's fields.
 5. **Tests:** its change statistics against ergm's (`summary()` differences, in the R package), the names
    against ergm's, and its exact draw's probabilities. `src/tests/parts.rs` (the parts against
-   `Plan::residual`, every term evaluated at every toggle) is the test that catches a wrong `split`, `node_eta`
-   or `attributes`: add the term to its models.
+   `EtaDecomposition::residual`, every term evaluated at every toggle) is the test that catches a wrong
+   `split`, `node_eta` or `attributes`: add the term to its models.
 
-**A degree term** (`degree(k)`, `gwdegree`): `Context::degrees` already holds what it needs. `split()` stays
-`None`, so it goes to the remainder.
+**A degree term** (`degree(k)`, `gwdegree`): `NetworkView::degrees` already holds what it needs. `split()`
+stays `None`, so it goes to the remainder.
 
 ## A new kind of attribute
 
 Categorical (`u32` codes) and numeric (`f64`) columns exist. A new kind, a matrix for `edgecov` say, needs a
-column type in `Attributes` with a handle, a kind in the spec (`AttrSpec`, an `AttrColumn` variant, and its
-place in `spec::Given`, the intake of columns that `spec::attribute_table` and `CompiledStergm`'s arrivals
-share), and the terms that read it. The parts
-work unchanged if the terms say their `split()`.
+column type in `Attributes` with a handle, a kind in the spec (`AttributeSpec`, an `AttributeColumn` variant,
+and its place in `spec::GivenColumns`, the intake of columns that `spec::attribute_table` and
+`CompiledStergm`'s arrivals share), and the terms that read it. The parts work unchanged if the terms say
+their `split()`.
 
 ## Shared-partner terms (triangles, `gwesp`)
 
@@ -48,7 +48,7 @@ the step keeps only their degrees. Two ways:
 - derive their neighbourhoods from y and the discord set: N_{y∪y₀}(i) = N_y(i) ∪ (i's discord partners not in
   y), and likewise for y ∩ y₀.
 
-Either way, `Context` gains a neighbourhood view, and `Network` an adjacency structure, since its edge array
+Either way, `NetworkView` gains neighbourhoods, and `Network` an adjacency structure, since its edge array
 cannot list a node's partners. Such terms are dyad-dependent, so they go to the remainder.
 
 ## Directed and bipartite networks
@@ -107,7 +107,7 @@ from step 1. Each network's model is compiled on its t0 network.
 **The alternative: a reset with the API as it is.** A separate model per network is compiled once with the
 cross-sectional coefficients and no persistence model, then stepped once. Without a persistence model, the
 formation model is scored on the network itself, so the step is an ERGM chain.
-- **A dyad-independent model** is drawn exactly (`Mode::Exact`, [Exact draws](6-Exact-draws.md)).
+- **A dyad-independent model** is drawn exactly (`Sampler::Exact`, [Exact draws](6-Exact-draws.md)).
 - **A dyad-dependent model** runs a chain from the empty network, so no old edge survives. It uses
   `discordance_fraction` 0 and `StopControl::PerNode`.
 - **The check, against ergm.** At 10k, the draws were compared with ergm's long chain from each model (1000
@@ -212,7 +212,7 @@ One term each. The statistic in the second column is summed over the edges.
 | `absdiffcat(attr, levels)` | one statistic per nonzero value of \|x_i − x_j\| | remainder | the spec lists the differences | ergm takes the differences from the data, which change as attributes change |
 | `absdiffby(attr, by, offset)` (EpiModel) | \|x_i − x_j ∓ offset\|; the sign comes from `by` of the end with the lower index | remainder | a term reading a numeric and a binary attribute | age gaps by sex |
 | `absdiffnodemix(attr, by)` (EpiModel) | \|x_i − x_j\|, one statistic per mixing cell of `by` | remainder | a term reading a numeric and a categorical attribute | |
-| `meandeg`, `density` | 2/n and 1/C(n, 2) per edge | constant | n in `Context`, and the constant part recomputed when n changes | Low value: `edges` does the same. See (a). |
+| `meandeg`, `density` | 2/n and 1/C(n, 2) per edge | constant | n in `NetworkView`, and the constant part recomputed when n changes | Low value: `edges` does the same. See (a). |
 | `sociality(nodes)` | one statistic per node: its degree | nodal | coefficients per node | Fixed populations only: the number of statistics is the population size. |
 | `mm(A ~ B)` | mixing cells: A at one end, B at the other | table (joint types) | a term reading two attributes | See (b). |
 | `fuzzynodematch(attr, split, binary)` (EpiModel) | the number of venues the two ends share | remainder | a set-valued attribute, a new kind of column | venue-based mixing |
@@ -230,9 +230,9 @@ Notes:
 
 ### 3. Degree terms
 
-One term each. [`Context::degrees`](../../src/compile/term/mod.rs) already holds what they need. Within a step, it
-holds the degrees of y ∪ y₀ for the formation model and of y ∩ y₀ for the persistence model. A change reads the
-two ends' degrees, so it costs O(1) per proposal.
+One term each. [`NetworkView::degrees`](../../src/compile/term/mod.rs) already holds what they need. Within a
+step, it holds the degrees of y ∪ y₀ for the formation model and of y ∩ y₀ for the persistence model. A change
+reads the two ends' degrees, so it costs O(1) per proposal.
 
 The table gives the change at one end, of degree d without the dyad, when the dyad is added. Removing the dyad
 negates it.
@@ -246,7 +246,7 @@ negates it.
 | `concurrentties` | 1 if d ≥ 1 | |
 | `gwdegree(decay, fixed = TRUE)` | (1 − e^−decay)^d | |
 | `altkstar(lambda, fixed = TRUE)` | λ (1 − (1 − 1/λ)^d) | |
-| `gwdegree`, `altkstar` with `fixed = FALSE`; `Curve()` | | Curved terms. ergm's statistics are degree counts, `degree(1:cutoff)`, with η = map(θ). Binding only, once `degree` exists. |
+| `gwdegree`, `altkstar` with `fixed = FALSE`; `Curve()` | | Curved terms. ergm's statistics are degree counts, `degree(1:cutoff)`, with canonical parameters map(θ) (ergm's η(θ), not the crate's η). Binding only, once `degree` exists. |
 
 ### 4. More state per node
 
@@ -258,9 +258,9 @@ These terms need state that a step does not keep now.
 - `F(~ f, ~ filter)` and `S(~ f, attrs)`, with a degree term f (concurrency within same-race partnerships, say):
   on the edges the filter keeps.
 
-One mechanism serves them all. [`DynNet`](../../src/engine/mod.rs) keeps one pair of `Degrees` per filter (y ∪
-y₀ and y ∩ y₀). It updates them as it updates the full pair, but only on toggles that pass the filter, and
-rebuilds them from the edges at sync.
+One mechanism serves them all. [`DynamicNetwork`](../../src/engine/mod.rs) keeps one pair of `Degrees` per
+filter (y ∪ y₀ and y ∩ y₀). It updates them as it updates the full pair, but only on toggles that pass the
+filter, and rebuilds them from the edges at sync.
 
 **Models on other networks:**
 - **Terms on y itself.** These are cross-sectional terms, outside `Form`/`Persist` in a tergm formula, or
@@ -279,7 +279,7 @@ degree term f, that means y₀'s degrees as they were at the start of the step. 
 1. Each node's partners in y and in the discord set. That is an adjacency per node, which `Network`'s edge array
    cannot give.
 2. A view of the partners in y ∪ y₀ and in y ∩ y₀, derived from those two lists.
-3. `Context` gains that view.
+3. `NetworkView` gains that view.
 
 The step's memory grows by about one partner entry per edge end. After that, each term is one term again:
 
@@ -289,8 +289,8 @@ The step's memory grows by about one partner entry per edge end. After that, eac
 | shared partners | `triangle(attr, diff)`, `esp(d)`, `dsp(d)`, `nsp(d)`, `gwesp`, `gwdsp`, `gwnsp`, `transitiveties`, `cyclicalties`, `localtriangle(x)`, `threetrail`, `opentriad`, `balance`, `triadcensus` | O(d_i + d_j) with sorted partner lists |
 | paths | `cycle(k)` | grows quickly with k |
 
-The curved `gwesp`, `gwdsp` and `gwnsp` (`fixed = FALSE`) are `esp(1:cutoff)` and its kin with η = map(θ), as
-for `gwdegree`.
+The curved `gwesp`, `gwdsp` and `gwnsp` (`fixed = FALSE`) are `esp(1:cutoff)` and its kin with canonical
+parameters map(θ), as for `gwdegree`.
 
 ### 6. Beyond the network
 

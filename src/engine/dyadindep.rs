@@ -9,7 +9,7 @@
 //! number per edge plus one per draw.
 //!
 //! [`DrawCache`] keeps the hazards of pairs of node codes across draws: a
-//! step's `DynNet::draw_exact` passes the compiled model's cache to
+//! step's `DynamicNetwork::draw_exact` passes the compiled model's cache to
 //! [`draw_dyadindep_cached`] for `Draw::Types` (the test-only
 //! `draw_dyadindep` draws without one). Given the same history of calls, the
 //! draws are the same, cached or not. After a shift of the coefficients, a
@@ -27,7 +27,7 @@ use std::collections::HashMap;
 
 /// The nodes grouped by type, types in order of first appearance; the
 /// members of each type in node order. Unlike the node types of
-/// `Parts` (the table terms' attributes only, in mixed radix),
+/// `EtaParts` (the table terms' attributes only, in mixed radix),
 /// these tuple every attribute the model reads, and their order fixes the
 /// order of the drawn edges. The code of a node is its tuple of the
 /// attributes the model reads, in mixed radix with radix the range (largest
@@ -48,16 +48,16 @@ impl Types {
     /// the code space (8 MiB at most); above, in a hash map.
     const MAX_TABLE_CODES: u64 = 1 << 20;
 
-    /// The types of the nodes of `attrs` for `model`.
+    /// The types of the nodes of `attributes` for `model`.
     ///
     /// # Errors
     ///
     /// [`Error::Unsupported`] if the code space does not fit in 64 bits.
-    pub(crate) fn of(attrs: &Attributes, model: &Model) -> Result<Self, Error> {
-        let ids = model.attributes();
+    pub(crate) fn of(attributes: &Attributes, model: &Model) -> Result<Self, Error> {
+        let ids = model.attribute_ids();
         let radix: Vec<u64> = ids
             .iter()
-            .map(|&id| u64::from(attrs.codes(id).iter().copied().max().unwrap_or(0)) + 1)
+            .map(|&id| u64::from(attributes.codes(id).iter().copied().max().unwrap_or(0)) + 1)
             .collect();
         let n_codes = radix
             .iter()
@@ -66,9 +66,9 @@ impl Types {
                 "draw by types: the attribute ranges multiply to more than 2^64 codes; \
                  draw by thinning instead (Draw::Thinning)",
             ))?;
-        let mut node_codes = vec![0u64; attrs.n_nodes()];
+        let mut node_codes = vec![0u64; attributes.n_nodes()];
         for (&id, &r) in ids.iter().zip(&radix) {
-            for (code, &x) in node_codes.iter_mut().zip(attrs.codes(id)) {
+            for (code, &x) in node_codes.iter_mut().zip(attributes.codes(id)) {
                 // a code stays below n_codes: no overflow
                 *code = *code * r + u64::from(x);
             }
@@ -173,18 +173,24 @@ struct CacheState {
     table: Option<HazardTable>,
 }
 
-/// Per pair of codes, in both orders (`n_codes x n_codes`): the hazard and the
-/// linear predictor (-Inf for structural zeros), NaN until computed. Per
-/// statistic: the change of the first pair evaluated, and whether every pair
-/// evaluated since had the same one.
+/// The hazards `DrawCache` keeps, so that a pair of node codes is evaluated
+/// once rather than at every draw.
+///
+/// - `hazards` and `eta`, per pair of codes in both orders
+///   (`n_codes x n_codes`): the hazard and the linear predictor (-Inf for
+///   structural zeros), NaN until the pair is evaluated.
+/// - `change0` and `constant`, per statistic, once `any_pair_evaluated`: the
+///   change at the first pair evaluated, and whether every pair evaluated
+///   since had the same one. A change of the coefficients of constant
+///   statistics alone shifts the table rather than resetting it.
 #[derive(Clone, Debug)]
 struct HazardTable {
     n_codes: usize,
-    h: Vec<f64>,
+    hazards: Vec<f64>,
     eta: Vec<f64>,
     change0: Vec<f64>,
     constant: Vec<bool>,
-    any: bool,
+    any_pair_evaluated: bool,
 }
 
 impl HazardTable {
@@ -197,11 +203,11 @@ impl HazardTable {
         let n = n_codes as usize;
         Some(Self {
             n_codes: n,
-            h: vec![f64::NAN; n * n],
+            hazards: vec![f64::NAN; n * n],
             eta: vec![f64::NAN; n * n],
             change0: vec![0.0; n_coefs],
             constant: vec![false; n_coefs],
-            any: false,
+            any_pair_evaluated: false,
         })
     }
 
@@ -214,7 +220,7 @@ impl HazardTable {
             if c == o {
                 continue;
             }
-            if !self.any || !self.constant[i] || !c.is_finite() || !o.is_finite() {
+            if !self.any_pair_evaluated || !self.constant[i] || !c.is_finite() || !o.is_finite() {
                 return None;
             }
             shift += (c - o) * self.change0[i];
@@ -236,8 +242,8 @@ impl HazardTable {
                 let h = log1p_exp(eta);
                 self.eta[i * n + j] = eta;
                 self.eta[j * n + i] = eta;
-                self.h[i * n + j] = h;
-                self.h[j * n + i] = h;
+                self.hazards[i * n + j] = h;
+                self.hazards[j * n + i] = h;
             }
         }
     }
@@ -250,14 +256,14 @@ impl HazardTable {
     /// Records a newly evaluated pair's changes in the constant-term flags.
     #[allow(clippy::float_cmp)] // exact comparisons: the cache serves exactly the same inputs only
     fn note_changes(&mut self, changes: &[f64]) {
-        if self.any {
+        if self.any_pair_evaluated {
             for ((constant, &c0), &c) in self.constant.iter_mut().zip(&self.change0).zip(changes) {
                 *constant &= c == c0;
             }
         } else {
             self.change0.copy_from_slice(changes);
             self.constant.fill(true);
-            self.any = true;
+            self.any_pair_evaluated = true;
         }
     }
 }
@@ -329,22 +335,22 @@ pub(crate) fn can_draw(model: &Model) -> Result<(), Error> {
     Ok(())
 }
 
-/// Replaces the edges of `nw` with an exact draw from the dyad-independent
-/// `model` with `coefs`; `attrs` has the network's nodes. Degrees stay up to
-/// date if tracked. Returns the number of node types.
+/// Replaces the edges of `network` with an exact draw from the dyad-independent
+/// `model` with `coefs`; `attributes` has the network's nodes. Degrees stay up
+/// to date if tracked. Returns the number of node types.
 ///
 /// # Errors
 ///
 /// As [`can_draw`], or if the attributes' code space does not fit in 64 bits.
 #[cfg(test)]
 pub(crate) fn draw_dyadindep(
-    nw: &mut Network,
+    network: &mut Network,
     model: &Model,
     coefs: &Coefs,
-    attrs: &Attributes,
+    attributes: &Attributes,
     rng: &mut (impl Rng + ?Sized),
 ) -> Result<u32, Error> {
-    draw(nw, model, coefs, attrs, rng, None)
+    draw(network, model, coefs, attributes, rng, None)
 }
 
 /// `draw_dyadindep` with the hazards of `cache`, updated for the next draws.
@@ -352,47 +358,47 @@ pub(crate) fn draw_dyadindep(
 /// # Errors
 ///
 /// As [`can_draw`], or if the attributes' code space does not fit in 64 bits.
-/// `nw` is then left as it was.
+/// `network` is then left as it was.
 pub(crate) fn draw_dyadindep_cached(
-    nw: &mut Network,
+    network: &mut Network,
     model: &Model,
     coefs: &Coefs,
-    attrs: &Attributes,
+    attributes: &Attributes,
     rng: &mut (impl Rng + ?Sized),
     cache: &mut DrawCache,
 ) -> Result<u32, Error> {
-    draw(nw, model, coefs, attrs, rng, Some(cache))
+    draw(network, model, coefs, attributes, rng, Some(cache))
 }
 
 #[allow(clippy::many_single_char_names)] // the notation of the walk
 fn draw(
-    nw: &mut Network,
+    network: &mut Network,
     model: &Model,
     coefs: &Coefs,
-    attrs: &Attributes,
+    attributes: &Attributes,
     rng: &mut (impl Rng + ?Sized),
     cache: Option<&mut DrawCache>,
 ) -> Result<u32, Error> {
     can_draw(model)?;
-    let types = Types::of(attrs, model)?;
-    nw.clear();
+    let types = Types::of(attributes, model)?;
+    network.clear();
     let n_types = types.len();
     let mut table = cache.and_then(|c| c.prepare(coefs.values(), &types.radix, types.n_codes));
 
     // the change statistics of a pair of types: at a dyad between nodes with
     // the attributes of a member of each
-    let mut pair = NodePair::new(attrs);
+    let mut pair = NodePair::new(attributes);
     let mut changes = vec![0.0; model.len()];
     let mut hazard_of = |a: usize, b: usize| {
         let (code_a, code_b) = (types.codes[a], types.codes[b]);
         if let Some(t) = table.as_deref() {
-            let h = t.h[t.cell(code_a, code_b)];
+            let h = t.hazards[t.cell(code_a, code_b)];
             if !h.is_nan() {
                 return h;
             }
         }
-        pair.set_node(0, attrs, types.representative(a));
-        pair.set_node(1, attrs, types.representative(b));
+        pair.set_node(0, attributes, types.representative(a));
+        pair.set_node(1, attributes, types.representative(b));
         pair.add_model_change(model, &mut changes);
         let eta = coefs.eta(&changes);
         let h = log1p_exp(eta);
@@ -401,8 +407,8 @@ fn draw(
             let (ab, ba) = (t.cell(code_a, code_b), t.cell(code_b, code_a));
             t.eta[ab] = eta;
             t.eta[ba] = eta;
-            t.h[ab] = h;
-            t.h[ba] = h;
+            t.hazards[ab] = h;
+            t.hazards[ba] = h;
         }
         changes.fill(0.0);
         h
@@ -438,7 +444,7 @@ fn draw(
                 } else {
                     Dyad::new(mem_a[(k / size_b) as usize], mem_b[(k % size_b) as usize])
                 };
-                nw.insert(dyad);
+                network.insert(dyad);
                 k += 1;
                 e = rng.sample(Exp1);
             }
