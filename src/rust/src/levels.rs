@@ -1,0 +1,270 @@
+//! The coding of attributes: raw R values to the codes of a categorical
+//! attribute's levels, as R's `match()` would, or to the values of a numeric
+//! one.
+
+use crate::error;
+use ergmkit::{AttributeColumn, Columns, ModelSpec};
+use extendr_api::Result;
+use extendr_api::prelude::*;
+use std::collections::HashMap;
+
+/// The numbers of an R vector: doubles, integers or logicals (NA as NaN).
+pub(crate) fn numbers(x: &Robj) -> Option<Vec<f64>> {
+    if let Some(values) = x.as_real_slice() {
+        return Some(values.to_vec());
+    }
+    if let Some(values) = x.as_integer_slice() {
+        return Some(
+            values
+                .iter()
+                .map(|&v| {
+                    if v == i32::MIN {
+                        f64::NAN
+                    } else {
+                        f64::from(v)
+                    }
+                })
+                .collect(),
+        );
+    }
+    x.as_logical_slice().map(|values| {
+        values
+            .iter()
+            .map(|v| {
+                if v.is_na() {
+                    f64::NAN
+                } else if v.is_true() {
+                    1.0
+                } else {
+                    0.0
+                }
+            })
+            .collect()
+    })
+}
+
+/// The levels of a categorical attribute as R values, to code raw values as
+/// R's `match()` would.
+#[derive(Debug)]
+pub(crate) enum Levels {
+    /// Integer levels in `min..min + table.len()`: the code of `v` is
+    /// `table[v - min]` (`u32::MAX` for no level).
+    Dense { min: i64, table: Vec<u32> },
+    /// Other numeric levels, by value.
+    Numbers(HashMap<u64, u32>),
+    /// String levels.
+    Strings(HashMap<String, u32>),
+}
+
+/// A number as a key: its bits, with -0 as 0.
+fn number_key(v: f64) -> u64 {
+    if v == 0.0 { 0 } else { v.to_bits() }
+}
+
+impl Levels {
+    /// The levels of a vector of R values (numbers or strings), in code order.
+    pub(crate) fn new(name: &str, levels: &Robj) -> Result<Levels> {
+        if let Some(strings) = levels.as_str_iter() {
+            return Ok(Levels::Strings(
+                strings
+                    .enumerate()
+                    .map(|(code, s)| (s.to_owned(), code as u32))
+                    .collect(),
+            ));
+        }
+        let values = numbers(levels).ok_or_else(|| {
+            error(format!(
+                "attribute `{name}`: levels neither numbers nor strings"
+            ))
+        })?;
+        let is_integral = values.iter().all(|x| x.is_finite() && x.fract() == 0.0);
+        let (min, max) = values
+            .iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), &x| {
+                (low.min(x), high.max(x))
+            });
+        if is_integral && !values.is_empty() && max - min < 65536.0 {
+            let mut table = vec![u32::MAX; (max - min) as usize + 1];
+            for (code, &x) in values.iter().enumerate() {
+                table[(x - min) as usize] = code as u32;
+            }
+            return Ok(Levels::Dense {
+                min: min as i64,
+                table,
+            });
+        }
+        Ok(Levels::Numbers(
+            values
+                .iter()
+                .enumerate()
+                .map(|(code, &x)| (number_key(x), code as u32))
+                .collect(),
+        ))
+    }
+
+    /// The code of a number, if it is a level.
+    fn code_of_number(&self, v: f64) -> Option<u32> {
+        match self {
+            Levels::Dense { min, table } if v.fract() == 0.0 => {
+                let offset = (v as i64).checked_sub(*min)?;
+                usize::try_from(offset)
+                    .ok()
+                    .and_then(|k| table.get(k))
+                    .copied()
+                    .filter(|&code| code != u32::MAX)
+            }
+            Levels::Numbers(codes) => codes.get(&number_key(v)).copied(),
+            // as R's match(), a number against strings is its text
+            Levels::Strings(codes) if v.fract() == 0.0 => {
+                codes.get(&format!("{}", v as i64)).copied()
+            }
+            _ => None,
+        }
+    }
+
+    /// The code of a string, if it is a level.
+    fn code_of_string(&self, s: &str) -> Option<u32> {
+        match self {
+            Levels::Strings(codes) => codes.get(s).copied(),
+            _ => s.parse::<f64>().ok().and_then(|v| self.code_of_number(v)),
+        }
+    }
+
+    /// The codes of an R vector of values (numbers, strings, logicals or a
+    /// factor).
+    fn encode(&self, name: &str, x: &Robj) -> Result<Vec<u32>> {
+        let outside = |node: usize, value: &str| {
+            error(format!(
+                "attribute `{name}`: node {} has the value {value}, not one of the levels the model was compiled with (it has no coefficient)",
+                node + 1
+            ))
+        };
+        if x.inherits("factor") {
+            let label_codes: Vec<Option<u32>> = x
+                .get_attrib("levels")
+                .and_then(|labels| {
+                    labels
+                        .as_str_iter()
+                        .map(|labels| labels.map(|s| self.code_of_string(s)).collect())
+                })
+                .ok_or_else(|| error(format!("attribute `{name}`: a factor without levels")))?;
+            return x
+                .as_integer_slice()
+                .unwrap_or(&[])
+                .iter()
+                .enumerate()
+                .map(|(node, &f)| {
+                    usize::try_from(f - 1)
+                        .ok()
+                        .and_then(|f| label_codes.get(f).copied().flatten())
+                        .ok_or_else(|| outside(node, &factor_label(x, f)))
+                })
+                .collect();
+        }
+        if let Some(strings) = x.as_str_iter() {
+            return strings
+                .enumerate()
+                .map(|(node, s)| {
+                    self.code_of_string(s)
+                        .ok_or_else(|| outside(node, &format!("\"{s}\"")))
+                })
+                .collect();
+        }
+        let values = numbers(x).ok_or_else(|| {
+            error(format!(
+                "attribute `{name}`: neither numbers, strings, logicals nor a factor"
+            ))
+        })?;
+        values
+            .iter()
+            .enumerate()
+            .map(|(node, &v)| {
+                self.code_of_number(v).ok_or_else(|| {
+                    let value = if v.is_nan() {
+                        "NA".to_owned()
+                    } else {
+                        v.to_string()
+                    };
+                    outside(node, &value)
+                })
+            })
+            .collect()
+    }
+}
+
+/// The label of a factor's code `f` (1-based), as R prints it: `NA` for none.
+fn factor_label(x: &Robj, f: i32) -> String {
+    x.get_attrib("levels")
+        .and_then(|labels| {
+            labels
+                .as_str_iter()
+                .and_then(|mut labels| labels.nth(usize::try_from(f - 1).ok()?))
+        })
+        .map_or_else(|| "NA".to_owned(), |s| format!("\"{s}\""))
+}
+
+/// A column of R values: coded with `levels` if categorical, as numbers if
+/// numeric.
+pub(crate) fn column(name: &str, levels: Option<&Levels>, x: &Robj) -> Result<AttributeColumn> {
+    if x.is_null() {
+        return Err(error(format!("attribute `{name}` is missing")));
+    }
+    match levels {
+        Some(levels) => Ok(AttributeColumn::Codes(levels.encode(name, x)?)),
+        None => numbers(x)
+            .map(AttributeColumn::Values)
+            .ok_or_else(|| error(format!("attribute `{name}`: not a numeric vector"))),
+    }
+}
+
+/// The levels of each attribute of `spec` (`None` for a numeric one), from R's
+/// list of level vectors in the spec's order (`NULL` for a numeric one).
+pub(crate) fn spec_levels(spec: &ModelSpec, levels: &List) -> Result<Vec<Option<Levels>>> {
+    if levels.len() != spec.attributes.len() {
+        return Err(error(format!(
+            "{} level vectors for the spec's {} attributes",
+            levels.len(),
+            spec.attributes.len()
+        )));
+    }
+    spec.attributes
+        .iter()
+        .zip(levels.values())
+        .map(|(attribute, given)| {
+            if attribute.numeric {
+                return Ok(None);
+            }
+            if given.len() != attribute.levels.len() {
+                return Err(error(format!(
+                    "attribute `{}`: {} levels where the spec has {}",
+                    attribute.name,
+                    given.len(),
+                    attribute.levels.len()
+                )));
+            }
+            Levels::new(&attribute.name, &given).map(Some)
+        })
+        .collect()
+}
+
+/// A spec's attribute columns by name, from R's raw vectors and levels, both
+/// in the spec's order.
+pub(crate) fn spec_columns(spec: &ModelSpec, values: &List, levels: &List) -> Result<Columns> {
+    if values.len() != spec.attributes.len() {
+        return Err(error(format!(
+            "{} attribute vectors for the spec's {} attributes",
+            values.len(),
+            spec.attributes.len()
+        )));
+    }
+    let levels = spec_levels(spec, levels)?;
+    spec.attributes
+        .iter()
+        .zip(values.values())
+        .zip(&levels)
+        .map(|((attribute, x), attribute_levels)| {
+            let column = column(&attribute.name, attribute_levels.as_ref(), &x)?;
+            Ok((attribute.name.clone(), column))
+        })
+        .collect()
+}

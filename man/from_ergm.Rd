@@ -4,13 +4,13 @@
 \alias{from_ergm}
 \title{The spec and coefficients of an ergm fit}
 \usage{
-from_ergm(fit, attrs = NULL)
+from_ergm(fit, node_attributes = NULL)
 }
 \arguments{
 \item{fit}{An \code{ergm} object.}
 
-\item{attrs}{The nodes' attributes, as in \code{\link[=ergm_spec]{ergm_spec()}}; by default those
-of the fit's network.}
+\item{node_attributes}{The nodes' attributes, as in \code{\link[=ergm_spec]{ergm_spec()}}; by
+default those of the fit's network.}
 }
 \value{
 A list of \code{spec} and \code{coef} (one per statistic, \code{\link[=spec_coefs]{spec_coefs()}}).

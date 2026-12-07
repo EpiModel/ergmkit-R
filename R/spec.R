@@ -1,8 +1,3 @@
-## Model specs from ergm formulas and fits. The spec (a list, sent to Rust as
-## JSON) keeps every level of every term; the R side only parses formulas and
-## finds the attributes' levels. Names, coefficient matching and validation
-## are the Rust crate's (`ergmkit::ModelSpec`), shared by every binding.
-
 #' The model spec of an ergm formula
 #'
 #' Turns an ergm formula into an ergmkit model spec: the language-agnostic
@@ -21,72 +16,125 @@
 #' names it.
 #'
 #' @param formula An ergm formula; its left-hand side, if any, is ignored.
-#' @param attrs The nodes' attributes: a named list, a data frame, or a
-#'   `network` or `networkLite` object. They give the levels of each
+#' @param node_attributes The nodes' attributes: a named list, a data frame,
+#'   or a `network` or `networkLite` object. They give the levels of each
 #'   categorical attribute: its sorted unique values, as ergm takes them. Give
-#'   the fit's network ([from_ergm()] does): the levels are then the fit's, and
-#'   a compiled model refuses a value outside them, with an error naming it,
-#'   rather than simulating a level that has no coefficient.
+#'   the fit's network ([from_ergm()] does): the levels are then the fit's,
+#'   and a compiled model refuses a value outside them, with an error naming
+#'   it, rather than simulating a level that has no coefficient.
 #' @param constraints `NULL` or `~.` for none, or a formula of `blocks()`
 #'   terms.
-#' @return An `ergmkit_spec`: `spec` (the spec, as a list), `json` (the same,
-#'   as JSON), `names` (ergm's names of the statistics) and `values` (each
-#'   categorical attribute's levels as values, to code the nodes).
+#' @return An `ergmkit_spec`: `definition` (the spec, as a list), `json` (the
+#'   same, as JSON), `names` (ergm's names of the statistics) and `levels`
+#'   (each categorical attribute's levels as values, to code the nodes).
 #' @examples
-#' attrs <- list(race = rep(c("B", "H", "W"), 20), age = 20 + 1:60 %% 30)
-#' s <- ergm_spec(~ edges + nodefactor("race") + absdiff("age"), attrs)
-#' s$names
+#' node_attributes <- list(
+#'   race = rep(c("B", "H", "W"), 20), age = 20 + 1:60 %% 30
+#' )
+#' spec <- ergm_spec(
+#'   ~ edges + nodefactor("race") + absdiff("age"), node_attributes
+#' )
+#' spec$names
 #' @export
-ergm_spec <- function(formula, attrs, constraints = NULL) {
-  attrs <- node_attrs(attrs)
+ergm_spec <- function(formula, node_attributes, constraints = NULL) {
+  node_attributes <- node_attribute_list(node_attributes)
   env <- environment(formula) %||% parent.frame()
-  values <- list()
-  levels_of <- function(a) {
-    if (is.null(values[[a]])) {
-      x <- attrs[[a]]
-      if (is.null(x)) stop("attribute `", a, "` is not among the nodes' attributes", call. = FALSE)
-      if (anyNA(x)) stop("attribute `", a, "` has missing values", call. = FALSE)
-      values[[a]] <<- sort(unique(x))
+  attribute_levels <- list()
+  levels_of <- function(name) {
+    if (is.null(attribute_levels[[name]])) {
+      values <- node_attributes[[name]]
+      if (is.null(values)) {
+        stop(ergmkit_error(
+          "attribute `", name, "` is not among the nodes' attributes"
+        ))
+      }
+      if (anyNA(values)) {
+        stop(ergmkit_error("attribute `", name, "` has missing values"))
+      }
+      attribute_levels[[name]] <<- sort(unique(values))
     }
-    values[[a]]
+    attribute_levels[[name]]
   }
-  terms <- lapply(rhs_terms(formula), compile_term, env = env, levels_of = levels_of)
-  blocks <- compile_blocks(constraints, levels_of)
+  compiled_terms <- lapply(
+    rhs_terms(formula), compile_term,
+    env = env, levels_of = levels_of
+  )
+  compiled_blocks <- compile_blocks(constraints, levels_of)
   kinds <- list()
-  for (t in c(terms, blocks)) {
-    if (is.null(t$attr)) next
-    if (!is.null(kinds[[t$attr]]) && kinds[[t$attr]] != t$kind) {
-      stop("attribute `", t$attr, "` is used both as categorical and as numeric", call. = FALSE)
+  for (compiled in c(compiled_terms, compiled_blocks)) {
+    attribute <- compiled$attribute
+    if (is.null(attribute)) next
+    if (!is.null(kinds[[attribute]]) && kinds[[attribute]] != compiled$kind) {
+      stop(ergmkit_error(
+        "attribute `", attribute, "` is used both as categorical and as numeric"
+      ))
     }
-    kinds[[t$attr]] <- t$kind
+    kinds[[attribute]] <- compiled$kind
   }
-  attributes <- lapply(names(kinds), function(a) {
-    if (kinds[[a]] == "numeric") {
-      if (!is.numeric(attrs[[a]])) stop("attribute `", a, "` is not numeric", call. = FALSE)
-      list(name = a, numeric = TRUE)
+  attribute_specs <- lapply(names(kinds), function(name) {
+    if (kinds[[name]] == "numeric") {
+      if (!is.numeric(node_attributes[[name]])) {
+        stop(ergmkit_error("attribute `", name, "` is not numeric"))
+      }
+      list(name = name, numeric = TRUE)
     } else {
-      list(name = a, levels = as.list(as.character(levels_of(a))))
+      list(name = name, levels = as.list(as.character(levels_of(name))))
     }
   })
-  spec <- list(ergmkit = 1L, attributes = attributes, terms = lapply(terms, `[[`, "term"))
-  if (length(blocks)) spec$blocks <- lapply(blocks, `[[`, "term")
-  new_spec(spec, values[names(kinds)[unlist(kinds) == "categorical"]])
+  definition <- list(
+    ergmkit = 1L,
+    attributes = attribute_specs,
+    terms = lapply(compiled_terms, `[[`, "term")
+  )
+  if (length(compiled_blocks)) {
+    definition$blocks <- lapply(compiled_blocks, `[[`, "term")
+  }
+  categorical <- names(kinds)[unlist(kinds) == "categorical"]
+  new_spec(definition, attribute_levels[categorical])
 }
 
-new_spec <- function(spec, values, json = NULL) {
-  json <- json %||% as.character(jsonlite::toJSON(spec, auto_unbox = TRUE, digits = NA))
-  structure(list(spec = spec, json = json, names = rs(.Call(wrap__rs_spec_names, json)), values = values),
-            class = "ergmkit_spec")
+#' An `ergmkit_spec`, with ergm's names of its statistics (from the engine)
+#'
+#' @param definition The spec, as a list in the crate's format.
+#' @param levels Each categorical attribute's levels, as R values, by name.
+#' @param json The definition as JSON, or `NULL` to write it.
+#' @noRd
+new_spec <- function(definition, levels, json = NULL) {
+  json <- json %||% as.character(
+    jsonlite::toJSON(definition, auto_unbox = TRUE, digits = NA)
+  )
+  structure(
+    list(
+      definition = definition,
+      json = json,
+      names = engine_value(.Call(wrap__rs_spec_names, json)),
+      levels = levels
+    ),
+    class = "ergmkit_spec"
+  )
 }
 
 #' @export
 print.ergmkit_spec <- function(x, ...) {
-  a <- vapply(x$spec$attributes, function(a) {
-    if (isTRUE(a$numeric)) paste0(a$name, " (numeric)") else paste0(a$name, " (", length(a$levels), " levels)")
-  }, "")
-  cat("ergmkit model spec:", length(x$spec$terms), "terms,", length(x$names), "statistics\n")
-  if (length(a)) cat("attributes:", paste(a, collapse = ", "), "\n")
-  if (length(x$spec$blocks)) cat("blocks on:", paste(vapply(x$spec$blocks, `[[`, "", "attr"), collapse = ", "), "\n")
+  describe <- function(attribute) {
+    if (isTRUE(attribute$numeric)) {
+      paste0(attribute$name, " (numeric)")
+    } else {
+      paste0(attribute$name, " (", length(attribute$levels), " levels)")
+    }
+  }
+  attribute_descriptions <- vapply(x$definition$attributes, describe, "")
+  cat(
+    "ergmkit model spec:", length(x$definition$terms), "terms,",
+    length(x$names), "statistics\n"
+  )
+  if (length(attribute_descriptions)) {
+    cat("attributes:", paste(attribute_descriptions, collapse = ", "), "\n")
+  }
+  if (length(x$definition$blocks)) {
+    blocked <- vapply(x$definition$blocks, `[[`, "", "attr")
+    cat("blocks on:", paste(blocked, collapse = ", "), "\n")
+  }
   cat("statistics:", paste(x$names, collapse = " "), "\n")
   invisible(x)
 }
@@ -96,33 +144,48 @@ print.ergmkit_spec <- function(x, ...) {
 #' The JSON is the Rust crate's format (`ergmkit::ModelSpec`), the same for
 #' every binding: a spec written from R can be read in another language.
 #'
-#' @param spec An `ergmkit_spec`.
-#' @param file A path to write to, or `NULL` to return the text.
-#' @param json JSON text, or a path to a JSON file.
+#' @param spec An `ergmkit_spec` ([ergm_spec()]).
+#' @param file A path: to write to (`NULL` to return the text), or to read
+#'   from.
+#' @param text JSON text: one string, or lines.
 #' @return `spec_json()`: the JSON text (invisibly when written to `file`).
-#'   `read_spec()`: an `ergmkit_spec`.
+#'   `read_spec()` and `parse_spec()`: an `ergmkit_spec`.
 #' @examples
 #' # the crate's reference example: every term, a numeric attribute, blocks()
-#' spec <- read_spec(system.file("extdata", "spec-example.json", package = "ergmkit"))
+#' spec <- read_spec(
+#'   system.file("extdata", "spec-example.json", package = "ergmkit")
+#' )
 #' spec
 #' cat(spec_json(spec))
+#' identical(parse_spec(spec_json(spec))$names, spec$names)
 #' @export
 spec_json <- function(spec, file = NULL) {
   text <- jsonlite::prettify(spec$json, indent = 2)
-  if (is.null(file)) return(text)
+  if (is.null(file)) {
+    return(text)
+  }
   writeLines(text, file)
   invisible(text)
 }
 
 #' @rdname spec_json
 #' @export
-read_spec <- function(json) {
-  if (length(json) == 1 && !grepl("[{]", json) && file.exists(json)) json <- readLines(json, warn = FALSE)
-  json <- paste(json, collapse = "\n")
-  spec <- jsonlite::fromJSON(json, simplifyVector = FALSE)
-  values <- list()
-  for (a in spec$attributes) if (!isTRUE(a$numeric)) values[[a$name]] <- unlist(a$levels)
-  new_spec(spec, values, json)
+read_spec <- function(file) {
+  parse_spec(readLines(file, warn = FALSE))
+}
+
+#' @rdname spec_json
+#' @export
+parse_spec <- function(text) {
+  text <- paste(text, collapse = "\n")
+  definition <- jsonlite::fromJSON(text, simplifyVector = FALSE)
+  levels <- list()
+  for (attribute in definition$attributes) {
+    if (!isTRUE(attribute$numeric)) {
+      levels[[attribute$name]] <- unlist(attribute$levels)
+    }
+  }
+  new_spec(definition, levels, text)
 }
 
 #' Coefficients of a spec's statistics
@@ -131,14 +194,14 @@ read_spec <- function(json) {
 #' `offset()` stripped), the statistics the fit dropped getting 0; or in
 #' order, when `coef` has no names and one value per statistic.
 #'
-#' @param spec An `ergmkit_spec`.
+#' @inheritParams spec_json
 #' @param coef The coefficients, e.g. `coef(fit)` or a netest's `coef.form`.
 #' @return The coefficient vector, one per statistic, named.
 #' @export
 spec_coefs <- function(spec, coef) {
-  out <- stats::setNames(numeric(length(spec$names)), spec$names)
-  out[spec_coef_index(spec, coef)] <- coef
-  out
+  coefs <- stats::setNames(numeric(length(spec$names)), spec$names)
+  coefs[spec_coef_index(spec, coef)] <- coef
+  coefs
 }
 
 #' Positions of coefficients among a spec's statistics
@@ -154,166 +217,66 @@ spec_coefs <- function(spec, coef) {
 spec_coef_index <- function(spec, coef) {
   if (is.null(names(coef))) {
     if (length(coef) != length(spec$names)) {
-      stop(length(coef), " unnamed coefficients for ", length(spec$names), " statistics", call. = FALSE)
+      stop(ergmkit_error(
+        length(coef), " unnamed coefficients for ", length(spec$names),
+        " statistics"
+      ))
     }
     return(seq_along(coef))
   }
-  rs(.Call(wrap__rs_coef_index, spec$json, names(coef)))
+  engine_value(.Call(wrap__rs_coef_index, spec$json, names(coef)))
 }
 
 #' The spec and coefficients of an ergm fit
 #'
 #' @param fit An `ergm` object.
-#' @param attrs The nodes' attributes, as in [ergm_spec()]; by default those
-#'   of the fit's network.
+#' @param node_attributes The nodes' attributes, as in [ergm_spec()]; by
+#'   default those of the fit's network.
 #' @return A list of `spec` and `coef` (one per statistic, [spec_coefs()]).
 #' @export
-from_ergm <- function(fit, attrs = NULL) {
-  spec <- ergm_spec(fit$formula, attrs %||% fit$network, fit$constraints)
+from_ergm <- function(fit, node_attributes = NULL) {
+  spec <- ergm_spec(
+    fit$formula, node_attributes %||% fit$network, fit$constraints
+  )
   list(spec = spec, coef = spec_coefs(spec, stats::coef(fit)))
 }
 
-## Formula parsing --------------------------------------------------------------
-
-#' The nodes' attributes as a named list
-#' @noRd
-node_attrs <- function(x) {
-  if (inherits(x, "network")) {
-    names <- network::list.vertex.attributes(x)
-    return(stats::setNames(lapply(names, function(a) network::get.vertex.attribute(x, a)), names))
-  }
-  as.list(x)
-}
-
-#' The terms of a formula's right-hand side
-#' @noRd
-rhs_terms <- function(formula) {
-  rhs <- formula[[length(formula)]]
-  split <- function(e) {
-    if (is.call(e) && identical(e[[1]], as.name("+")) && length(e) == 3) c(split(e[[2]]), split(e[[3]])) else list(e)
-  }
-  split(rhs)
-}
-
-## the signatures of the supported ergm terms (ergm 4), for matching their
-## arguments as ergm does
-term_signatures <- list(
-  edges = function() NULL,
-  nodematch = function(attr, diff = FALSE, keep = NULL, levels = NULL) NULL,
-  nodefactor = function(attr, base = 1, levels = -1) NULL,
-  nodemix = function(attr, base = NULL, b1levels = NULL, b2levels = NULL, levels = NULL, levels2 = -1) NULL,
-  nodecov = function(attr) NULL,
-  absdiff = function(attr, pow = 1) NULL,
-  concurrent = function(by = NULL, levels = NULL) NULL,
-  degrange = function(from, to = Inf, by = NULL, homophily = FALSE, levels = NULL) NULL,
-  isolates = function() NULL
-)
-
-#' One term: its spec (`term`), the attribute it reads and its kind
-#' @noRd
-compile_term <- function(t, env, levels_of) {
-  if (is.call(t) && identical(t[[1]], as.name("offset"))) t <- t[[2]]
-  name <- if (is.call(t)) as.character(t[[1]]) else as.character(t)
-  unsupported <- function(why = "") stop("unsupported term: ", deparse1(t), why, call. = FALSE)
-  sig <- term_signatures[[name]]
-  if (is.null(sig)) unsupported()
-  call <- if (is.call(t)) t else as.call(list(t))
-  matched <- tryCatch(match.call(sig, call), error = function(e) unsupported(paste0(" (", conditionMessage(e), ")")))
-  args <- lapply(as.list(matched)[-1], eval, envir = env)
-  given <- function(a) !is.null(args[[a]])
-  attr <- if (given("attr")) attr_name(args[["attr"]], unsupported)
-  cat_term <- function(term) list(term = term, attr = attr, kind = "categorical")
-  switch(name,
-    edges = list(term = list(term = "edges")),
-    nodematch = {
-      if (given("keep")) unsupported(" (keep: use levels)")
-      out <- cat_term(list(term = "nodematch", attr = attr))
-      if (isTRUE(args[["diff"]])) {
-        out$term$diff <- TRUE
-      } else if (given("levels") && !isTRUE(args[["levels"]])) {
-        out$term$levels <- as.list(as.character(select_levels(args[["levels"]], levels_of(attr), unsupported)))
-      }
-      levels_of(attr)
-      out
-    },
-    nodefactor = {
-      if (is.list(args[["levels"]])) unsupported(" (grouped levels)")
-      levels_of(attr)
-      cat_term(list(term = "nodefactor", attr = attr))
-    },
-    nodemix = {
-      if (given("b1levels") || given("b2levels")) unsupported(" (bipartite levels)")
-      if (is.character(args[["levels2"]]) || is.matrix(args[["levels2"]])) unsupported(" (grouped levels2)")
-      levels_of(attr)
-      cat_term(list(term = "nodemix", attr = attr))
-    },
-    nodecov = list(term = list(term = "nodecov", attr = attr), attr = attr, kind = "numeric"),
-    absdiff = {
-      pow <- args[["pow"]] %||% 1
-      if (!is.numeric(pow) || length(pow) != 1) unsupported(" (pow)")
-      term <- list(term = "absdiff", attr = attr)
-      if (pow != 1) term$pow <- pow
-      list(term = term, attr = attr, kind = "numeric")
-    },
-    concurrent = {
-      if (given("by")) unsupported(" (by an attribute)")
-      list(term = list(term = "concurrent"))
-    },
-    degrange = {
-      from <- args[["from"]]
-      if (length(from) != 1 || !is.infinite(args[["to"]] %||% Inf) || given("by") || isTRUE(args[["homophily"]])) {
-        unsupported(" (one `from`, to = Inf, no `by`)")
-      }
-      list(term = list(term = "degrange", from = as.integer(from)))
-    },
-    isolates = list(term = list(term = "isolates"))
+#' Change statistics
+#'
+#' For each dyad, the spec's statistics with the dyad as an edge minus
+#' without it, on the network of `edgelist`: what the engine's sampler uses,
+#' to check against ergm.
+#'
+#' @inheritParams spec_json
+#' @inheritParams simulate_stergm
+#' @param dyads A two-column matrix of node pairs.
+#' @return A matrix, one row per dyad and one column per statistic.
+#' @export
+change_stats <- function(spec, node_attributes, edgelist, n_nodes, dyads) {
+  columns <- spec_columns(spec, node_attributes)
+  change <- engine_value(.Call(
+    wrap__rs_change_stats, as.integer(n_nodes), node_pairs(edgelist),
+    spec$json, columns$values, columns$levels, node_pairs(dyads)
+  ))
+  matrix(
+    change,
+    nrow = nrow(dyads), byrow = TRUE, dimnames = list(NULL, spec$names)
   )
 }
 
-#' An attribute given as a string or as a one-variable formula
+#' The attributes a spec reads, in its order: `values`, their raw vectors in
+#' `node_attributes` (coded on the Rust side, as `match()` would), and
+#' `levels`, each categorical one's levels (`NULL` for a numeric one). Empty
+#' lists for no spec.
 #' @noRd
-attr_name <- function(a, unsupported) {
-  if (is.character(a) && length(a) == 1) return(a)
-  if (inherits(a, "formula") && length(a) == 2 && is.name(a[[2]])) return(as.character(a[[2]]))
-  unsupported(" (attribute: a name, or a formula of one variable)")
-}
-
-#' ergm's level selection (`ergm_attr_levels()`): NULL or TRUE keep every
-#' level, FALSE none, a logical vector selects; positive numbers are positions
-#' in the sorted values and negative ones drop positions, unless in `I()`;
-#' other values are matched directly
-#' @noRd
-select_levels <- function(spec, all, unsupported) {
-  if (is.null(spec) || isTRUE(spec)) return(all)
-  if (is.function(spec) || is.list(spec)) unsupported(" (levels as a function or a list)")
-  if (is.logical(spec)) return(all[rep_len(spec, length(all))])
-  if (is.numeric(spec) && !inherits(spec, "AsIs")) return(all[spec])
-  all[as.character(all) %in% as.character(unclass(spec))]
-}
-
-#' The `blocks()` terms of a constraints formula, as block specs
-#' @noRd
-compile_blocks <- function(constraints, levels_of) {
-  if (is.null(constraints)) return(list())
-  out <- list()
-  for (t in rhs_terms(constraints)) {
-    name <- if (is.call(t)) as.character(t[[1]]) else as.character(t)
-    if (name == ".") next
-    if (name != "blocks") stop("unsupported constraint: ", deparse1(t), call. = FALSE)
-    sig <- function(attr = NULL, levels = NULL, levels2 = FALSE, b1levels = NULL, b2levels = NULL) NULL
-    args <- lapply(as.list(match.call(sig, t))[-1], eval, envir = environment(constraints))
-    attr <- attr_name(args[["attr"]], function(why) stop("unsupported constraint: ", deparse1(t), why, call. = FALSE))
-    all <- levels_of(attr)
-    sel <- select_levels(args[["levels"]], all, function(why) stop("blocks(): levels", why, call. = FALSE))
-    if (!length(sel)) next
-    # the pairs of selected levels (row <= col, by col), as ergm lists them
-    pairs <- do.call(rbind, lapply(seq_along(sel), function(j) cbind(seq_len(j), j)))
-    no_groups <- function(why) stop("blocks(): levels2", why, call. = FALSE)
-    pairs <- pairs[select_levels(args[["levels2"]] %||% FALSE, seq_len(nrow(pairs)), no_groups), , drop = FALSE]
-    if (!nrow(pairs)) next
-    labels <- as.character(sel)
-    pairs <- lapply(seq_len(nrow(pairs)), function(k) as.list(labels[pairs[k, ]]))
-    out[[length(out) + 1]] <- list(term = list(attr = attr, pairs = pairs), attr = attr, kind = "categorical")
-  }
-  out
+spec_columns <- function(spec, node_attributes) {
+  attribute_specs <- spec$definition$attributes
+  list(
+    values = lapply(attribute_specs, function(attribute) {
+      node_attributes[[attribute$name]]
+    }),
+    levels = lapply(attribute_specs, function(attribute) {
+      if (!isTRUE(attribute$numeric)) spec$levels[[attribute$name]]
+    })
+  )
 }

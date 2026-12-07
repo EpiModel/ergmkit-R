@@ -79,18 +79,18 @@ test_that("exact draws and one-call STERGM steps are the recorded ones", {
     edgelist_digest(tergm_rule), c(n_edges = 564, checksum = 23055285607)
   )
   expect_identical(
-    attr(tergm_rule, "n_mh"), c(4511L, 4043L, 4177L, 6205L, 5952L)
+    attr(tergm_rule, "n_proposals"), c(4511L, 4043L, 4177L, 6205L, 5952L)
   )
   per_node <- step(stergm_control(per_node = 1 / 3), 4, 6)
   expect_identical(
     edgelist_digest(per_node), c(n_edges = 337, checksum = 7760097298)
   )
-  expect_identical(attr(per_node, "n_mh"), rep(100L, 4))
+  expect_identical(attr(per_node, "n_proposals"), rep(100L, 4))
   separable <- step(stergm_control(per_node = 1.5, separable = TRUE), 4, 7)
   expect_identical(
     edgelist_digest(separable), c(n_edges = 472, checksum = 15804123373)
   )
-  expect_identical(attr(separable, "n_mh"), rep(450L, 4))
+  expect_identical(attr(separable, "n_proposals"), rep(450L, 4))
   formation_alone <- step(
     stergm_control(discordance_fraction = 0), 3, 9, NULL, NULL
   )
@@ -98,7 +98,7 @@ test_that("exact draws and one-call STERGM steps are the recorded ones", {
     edgelist_digest(formation_alone), c(n_edges = 65, checksum = 299407534)
   )
   expect_identical(
-    attr(formation_alone, "n_mh"), c(8360L, 5901L, 5768L)
+    attr(formation_alone, "n_proposals"), c(8360L, 5901L, 5768L)
   )
 })
 
@@ -149,7 +149,7 @@ test_that("a compiled model synced over steps draws the recorded steps", {
     compiled_set_coefs(model, coef_formation, models$coef_persistence)
     if (step == 5) compiled_set_control(model, stergm_control(per_node = 2))
     edgelist <- compiled_step(model, seed = 100 + step)
-    n_proposals <- c(n_proposals, attr(edgelist, "n_mh"))
+    n_proposals <- c(n_proposals, attr(edgelist, "n_proposals"))
   }
   expect_identical(
     edgelist_digest(edgelist), c(n_edges = 602, checksum = 24215450683)
@@ -170,7 +170,7 @@ test_that("a calibration finds the recorded flows", {
     ladder = c(0.02, 0.5, 2, 4), margin = 0.1, seed = 2
   )
   expect_identical(calibration$threshold, 2)
-  expect_identical(calibration$per_node, 4)
+  expect_identical(calibration$recommended_per_node, 4)
   expect_identical(calibration$candidates$passes, c(FALSE, FALSE, TRUE, TRUE))
   expect_equal(
     calibration$flows$mean,

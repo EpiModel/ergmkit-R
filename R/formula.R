@@ -1,0 +1,240 @@
+#' The nodes' attributes as a named list
+#'
+#' @param x A named list, a data frame, or a `network` or `networkLite`
+#'   object.
+#' @noRd
+node_attribute_list <- function(x) {
+  if (inherits(x, "network")) {
+    attribute_names <- network::list.vertex.attributes(x)
+    attribute_values <- lapply(attribute_names, function(name) {
+      network::get.vertex.attribute(x, name)
+    })
+    return(stats::setNames(attribute_values, attribute_names))
+  }
+  as.list(x)
+}
+
+#' The terms of a formula's right-hand side
+#' @noRd
+rhs_terms <- function(formula) {
+  split_sum <- function(e) {
+    if (is.call(e) && identical(e[[1]], as.name("+")) && length(e) == 3) {
+      c(split_sum(e[[2]]), split_sum(e[[3]]))
+    } else {
+      list(e)
+    }
+  }
+  split_sum(formula[[length(formula)]])
+}
+
+#' The signatures of the supported ergm terms (ergm 4), to match their
+#' arguments as ergm does
+#' @noRd
+term_signatures <- list(
+  edges = function() NULL,
+  nodematch = function(attr, diff = FALSE, keep = NULL, levels = NULL) NULL,
+  nodefactor = function(attr, base = 1, levels = -1) NULL,
+  nodemix = function(attr, base = NULL, b1levels = NULL, b2levels = NULL,
+                     levels = NULL, levels2 = -1) {
+    NULL
+  },
+  nodecov = function(attr) NULL,
+  absdiff = function(attr, pow = 1) NULL,
+  concurrent = function(by = NULL, levels = NULL) NULL,
+  degrange = function(from, to = Inf, by = NULL, homophily = FALSE,
+                      levels = NULL) {
+    NULL
+  },
+  isolates = function() NULL
+)
+
+#' One term of a formula, compiled: `term`, its spec; `attribute`, the
+#' attribute it reads, if any, and `kind`, how it reads it (`"categorical"` or
+#' `"numeric"`)
+#'
+#' @param term The term, a call or a name.
+#' @param env The formula's environment, to evaluate the term's arguments.
+#' @param levels_of A function of an attribute's name, its levels.
+#' @noRd
+compile_term <- function(term, env, levels_of) {
+  if (is.call(term) && identical(term[[1]], as.name("offset"))) {
+    term <- term[[2]]
+  }
+  name <- if (is.call(term)) as.character(term[[1]]) else as.character(term)
+  unsupported <- function(why = "") {
+    stop(ergmkit_error("unsupported term: ", deparse1(term), why))
+  }
+  signature <- term_signatures[[name]]
+  if (is.null(signature)) unsupported()
+  term_call <- if (is.call(term)) term else as.call(list(term))
+  matched <- tryCatch(
+    match.call(signature, term_call),
+    error = function(e) unsupported(paste0(" (", conditionMessage(e), ")"))
+  )
+  args <- lapply(as.list(matched)[-1], eval, envir = env)
+  is_given <- function(argument) !is.null(args[[argument]])
+  attribute <- if (is_given("attr")) {
+    attribute_name(args[["attr"]], unsupported)
+  }
+  reading <- function(term_spec, kind) {
+    list(term = term_spec, attribute = attribute, kind = kind)
+  }
+  switch(name,
+    edges = list(term = list(term = "edges")),
+    nodematch = {
+      if (is_given("keep")) unsupported(" (keep: use levels)")
+      term_spec <- list(term = "nodematch", attr = attribute)
+      if (isTRUE(args[["diff"]])) {
+        term_spec$diff <- TRUE
+      } else if (is_given("levels") && !isTRUE(args[["levels"]])) {
+        selected <- select_levels(
+          args[["levels"]], levels_of(attribute), unsupported
+        )
+        term_spec$levels <- as.list(as.character(selected))
+      }
+      levels_of(attribute)
+      reading(term_spec, "categorical")
+    },
+    nodefactor = {
+      if (is.list(args[["levels"]])) unsupported(" (grouped levels)")
+      levels_of(attribute)
+      reading(list(term = "nodefactor", attr = attribute), "categorical")
+    },
+    nodemix = {
+      if (is_given("b1levels") || is_given("b2levels")) {
+        unsupported(" (bipartite levels)")
+      }
+      if (is.character(args[["levels2"]]) || is.matrix(args[["levels2"]])) {
+        unsupported(" (grouped levels2)")
+      }
+      levels_of(attribute)
+      reading(list(term = "nodemix", attr = attribute), "categorical")
+    },
+    nodecov = reading(list(term = "nodecov", attr = attribute), "numeric"),
+    absdiff = {
+      pow <- args[["pow"]] %||% 1
+      if (!is.numeric(pow) || length(pow) != 1) unsupported(" (pow)")
+      term_spec <- list(term = "absdiff", attr = attribute)
+      if (pow != 1) term_spec$pow <- pow
+      reading(term_spec, "numeric")
+    },
+    concurrent = {
+      if (is_given("by")) unsupported(" (by an attribute)")
+      list(term = list(term = "concurrent"))
+    },
+    degrange = {
+      from <- args[["from"]]
+      is_bounded <- !is.infinite(args[["to"]] %||% Inf)
+      is_by <- is_given("by") || isTRUE(args[["homophily"]])
+      if (length(from) != 1 || is_bounded || is_by) {
+        unsupported(" (one `from`, to = Inf, no `by`)")
+      }
+      list(term = list(term = "degrange", from = as.integer(from)))
+    },
+    isolates = list(term = list(term = "isolates"))
+  )
+}
+
+#' An attribute's name, given as a string or as a one-variable formula
+#'
+#' @param attribute The term's `attr` argument.
+#' @param unsupported A function of the reason, raising the term's error.
+#' @noRd
+attribute_name <- function(attribute, unsupported) {
+  if (is.character(attribute) && length(attribute) == 1) {
+    return(attribute)
+  }
+  is_one_variable <- inherits(attribute, "formula") &&
+    length(attribute) == 2 && is.name(attribute[[2]])
+  if (is_one_variable) {
+    return(as.character(attribute[[2]]))
+  }
+  unsupported(" (attribute: a name, or a formula of one variable)")
+}
+
+#' ergm's level selection (`ergm_attr_levels()`)
+#'
+#' `NULL` or `TRUE` keep every level, `FALSE` none, a logical vector selects;
+#' positive numbers are positions in the sorted values and negative ones drop
+#' positions, unless in `I()`; other values are matched directly.
+#'
+#' @param selection The selection, as a term's `levels` argument.
+#' @param all_levels The attribute's levels, sorted.
+#' @param unsupported A function of the reason, raising the term's error.
+#' @noRd
+select_levels <- function(selection, all_levels, unsupported) {
+  if (is.null(selection) || isTRUE(selection)) {
+    return(all_levels)
+  }
+  if (is.function(selection) || is.list(selection)) {
+    unsupported(" (levels as a function or a list)")
+  }
+  if (is.logical(selection)) {
+    return(all_levels[rep_len(selection, length(all_levels))])
+  }
+  if (is.numeric(selection) && !inherits(selection, "AsIs")) {
+    return(all_levels[selection])
+  }
+  all_levels[as.character(all_levels) %in% as.character(unclass(selection))]
+}
+
+#' The `blocks()` terms of a constraints formula, compiled as `compile_term()`
+#' compiles terms: `term` is the block's spec
+#'
+#' @param constraints `NULL`, or a formula of `blocks()` terms.
+#' @param levels_of A function of an attribute's name, its levels.
+#' @noRd
+compile_blocks <- function(constraints, levels_of) {
+  if (is.null(constraints)) {
+    return(list())
+  }
+  blocks <- list()
+  for (constraint in rhs_terms(constraints)) {
+    name <- if (is.call(constraint)) {
+      as.character(constraint[[1]])
+    } else {
+      as.character(constraint)
+    }
+    if (name == ".") next
+    unsupported <- function(why = "") {
+      stop(ergmkit_error("unsupported constraint: ", deparse1(constraint), why))
+    }
+    if (name != "blocks") unsupported()
+    signature <- function(attr = NULL, levels = NULL, levels2 = FALSE,
+                          b1levels = NULL, b2levels = NULL) {
+      NULL
+    }
+    args <- lapply(
+      as.list(match.call(signature, constraint))[-1],
+      eval,
+      envir = environment(constraints)
+    )
+    attribute <- attribute_name(args[["attr"]], unsupported)
+    selected <- select_levels(
+      args[["levels"]],
+      levels_of(attribute),
+      function(why) stop(ergmkit_error("blocks(): levels", why))
+    )
+    if (!length(selected)) next
+    # the pairs of selected levels (row <= col, by col), as ergm lists them
+    level_pairs <- do.call(rbind, lapply(seq_along(selected), function(j) {
+      cbind(seq_len(j), j)
+    }))
+    level_pairs <- level_pairs[select_levels(
+      args[["levels2"]] %||% FALSE,
+      seq_len(nrow(level_pairs)),
+      function(why) stop(ergmkit_error("blocks(): levels2", why))
+    ), , drop = FALSE]
+    if (!nrow(level_pairs)) next
+    labels <- as.character(selected)
+    pairs <- lapply(seq_len(nrow(level_pairs)), function(k) {
+      as.list(labels[level_pairs[k, ]])
+    })
+    blocks[[length(blocks) + 1]] <- list(
+      term = list(attr = attribute, pairs = pairs),
+      attribute = attribute,
+      kind = "categorical"
+    )
+  }
+  blocks
+}

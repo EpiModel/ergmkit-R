@@ -6,13 +6,55 @@
 \alias{ergmkit-package}
 \title{ergmkit: simulation of ERGMs and STERGMs with the Rust engine ergmkit}
 \description{
-The statnet side of the Rust crate ergmkit: ergm formulas and fits become
-model specs, the language-agnostic description the crate builds its models
-from (\code{\link[=ergm_spec]{ergm_spec()}}, \code{\link[=from_ergm]{from_ergm()}}, \code{\link[=spec_coefs]{spec_coefs()}}). The specs then drive
-tergm's time step (\code{\link[=simulate_stergm]{simulate_stergm()}}) and exact draws from
+The statnet side of the Rust crate ergmkit, which simulates
+exponential-family random graph models (ERGMs) and separable temporal ERGMs
+(STERGMs). ergm formulas and fits become model specs (\code{\link[=ergm_spec]{ergm_spec()}},
+\code{\link[=from_ergm]{from_ergm()}}, \code{\link[=spec_coefs]{spec_coefs()}}). The specs then drive tergm's time step
+(\code{\link[=simulate_stergm]{simulate_stergm()}}, \code{\link[=compile_stergm]{compile_stergm()}}) and exact draws from
 dyad-independent models (\code{\link[=simulate_exact]{simulate_exact()}}), on edgelists, so that any
 simulator (an EpiModel network step, for one) can call them.
 }
+\section{Model specs}{
+
+A spec is the language-agnostic description the crate builds its models
+from: a list on the R side, sent to Rust as JSON (\code{ergmkit::ModelSpec}). It
+keeps every level of every term. The R side only parses formulas and finds
+the attributes' levels; the statistics' names, the matching of coefficients
+and the checks are the crate's, shared by every binding.
+}
+
+\section{Simulation}{
+
+A simulation compiles its model once (\code{\link[=compile_stergm]{compile_stergm()}}). Between steps it
+passes the population and network now (\code{\link[=compiled_sync]{compiled_sync()}}: the model finds
+what changed) and new coefficients (\code{\link[=compiled_set_coefs]{compiled_set_coefs()}}). Attribute
+values go to Rust raw, coded there with the levels kept at compilation.
+The one-call simulations (\code{\link[=simulate_stergm]{simulate_stergm()}}, \code{\link[=simulate_exact]{simulate_exact()}}) compile
+a model, step it and drop it; a kept model runs their chains for the same
+inputs and seeds. Random numbers come from the engine's own generator,
+seeded from R's (\code{set.seed()} makes a run reproducible) unless \code{seed} is
+given.
+}
+
+\section{Errors}{
+
+An input refused, by the R side or by the engine, raises an \code{ergmkit_error}
+condition whose message names what is wrong.
+}
+
+\section{Abbreviations}{
+
+\itemize{
+\item ERGM: exponential-family random graph model;
+\item STERGM: separable temporal ERGM, made of a formation model and a
+persistence model;
+\item MCMC: Markov chain Monte Carlo;
+\item MH: Metropolis-Hastings, the MCMC algorithm of a time step;
+\item TNT: tie/no-tie, the proposal that picks an edge or a non-edge with equal
+probability, which tergm's discordTNT proposal builds on.
+}
+}
+
 \seealso{
 Useful links:
 \itemize{

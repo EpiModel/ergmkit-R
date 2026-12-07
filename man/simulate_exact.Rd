@@ -5,22 +5,23 @@
 \title{Exact draws from a dyad-independent ERGM}
 \usage{
 simulate_exact(
-  n,
+  n_nodes,
   spec,
   coef,
-  attrs,
-  method = c("thinning", "types"),
+  node_attributes,
+  method = "thinning",
   seed = NULL
 )
 }
 \arguments{
-\item{n}{The number of nodes.}
+\item{n_nodes}{The number of nodes.}
 
-\item{spec}{An \code{ergmkit_spec} of dyad-independent terms.}
+\item{spec}{An \code{ergmkit_spec} of dyad-independent terms (\code{\link[=ergm_spec]{ergm_spec()}}).}
 
 \item{coef}{Its coefficients, one per statistic (\code{\link[=spec_coefs]{spec_coefs()}}).}
 
-\item{attrs}{The nodes' attributes, a named list.}
+\item{node_attributes}{The nodes' attributes, raw values: a named list
+with those of every spec.}
 
 \item{method}{\code{"thinning"} or \code{"types"}.}
 

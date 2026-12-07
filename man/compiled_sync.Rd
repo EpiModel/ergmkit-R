@@ -4,19 +4,19 @@
 \alias{compiled_sync}
 \title{Bring a compiled STERGM to the population and network now}
 \usage{
-compiled_sync(model, ids, attrs, el)
+compiled_sync(model, ids, node_attributes, edgelist)
 }
 \arguments{
 \item{model}{An \code{ergmkit_compiled} (\code{\link[=compile_stergm]{compile_stergm()}}).}
 
 \item{ids}{The nodes' ids now: numbers, one per node.}
 
-\item{attrs}{The nodes' attributes now: a named list with every attribute
-of the specs, raw values (as for \code{\link[=ergm_spec]{ergm_spec()}}).}
+\item{node_attributes}{The nodes' attributes now: a named list with every
+attribute of the specs, raw values (as for \code{\link[=ergm_spec]{ergm_spec()}}).}
 
-\item{el}{The network now: a two-column matrix of 1-based positions in
-\code{ids} (row k of \code{attrs}), not of the ids themselves, as in tergmLite's
-edgelists; or \code{NULL}.}
+\item{edgelist}{The network now: a two-column matrix of 1-based positions
+in \code{ids} (row k of \code{node_attributes}), not of the ids themselves, as in
+tergmLite's edgelists; or \code{NULL}.}
 }
 \value{
 \code{model}, invisibly (it is updated in place). A value of a
@@ -26,12 +26,12 @@ coefficient in the model.
 }
 \description{
 One call per time step, with the whole state, from which the model finds
-what changed: \code{ids} are matched, in order, to those of the last call (or of
-\code{\link[=compile_stergm]{compile_stergm()}}); the ids not matched departed, those after the last
+what changed: \code{ids} are matched, in order, to those of the last call (or
+of \code{\link[=compile_stergm]{compile_stergm()}}); the ids not matched departed, those after the last
 match arrived. The attributes are compared to the model's, the nodes whose
-values changed updated, and the network is rebuilt from \code{el}. Nothing here
-is O(n) in R: the work is in Rust, on R's vectors as they are. Kept nodes are
-reused when they keep their order, arrivals after them (as EpiModel orders
-its nodes); in any other order the result is the same, but nodes are
-rebuilt as arrivals.
+values changed updated, and the network is rebuilt from \code{edgelist}. Nothing
+here is O(n) in R: the work is in Rust, on R's vectors as they are. Kept
+nodes are reused when they keep their order, arrivals after them (as
+EpiModel orders its nodes); in any other order the result is the same, but
+nodes are rebuilt as arrivals.
 }
