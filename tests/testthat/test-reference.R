@@ -1,7 +1,4 @@
-## Reference draws of the R entry points, pinned: the same seeds give the same
-## draws, before and after a change of the binding or a pull of the crate. The
-## values were recorded on the base branch of the renames of issue #3. A
-## change that alters a draw on purpose records them again, and says why.
+## Reference draws of the R entry points, pinned (AGENTS.md rule 21)
 
 ## The edges' number and an order-sensitive checksum (exact in doubles)
 edgelist_digest <- function(edgelist) {
@@ -100,6 +97,58 @@ test_that("exact draws and one-call STERGM steps are the recorded ones", {
   expect_identical(
     attr(formation_alone, "n_proposals"), c(8360L, 5901L, 5768L)
   )
+  # tergm's settings reach the crate each under its own name
+  tergm_settings <- step(stergm_control(
+    min_proposals = 2000, max_proposals = 5e4, p_value_threshold = 0.2,
+    extra_proposals_factor = 1.5, discordance_fraction = 0.3
+  ), 3, 5)
+  expect_identical(
+    edgelist_digest(tergm_settings), c(n_edges = 472, checksum = 14959064131)
+  )
+  expect_identical(
+    attr(tergm_settings, "n_proposals"), c(6198L, 5077L, 6145L)
+  )
+  set.seed(12)
+  from_r_seed <- simulate_stergm(start, n_nodes, models$formation,
+    models$persistence, models$coef_formation, models$coef_persistence,
+    node_attributes, stergm_control(),
+    n_steps = 2
+  )
+  expect_identical(
+    edgelist_digest(from_r_seed), c(n_edges = 407, checksum = 11530930216)
+  )
+  expect_identical(attr(from_r_seed, "n_proposals"), c(5739L, 4951L))
+})
+
+test_that("steps drawn exactly are the recorded ones", {
+  nodes <- reference_nodes()
+  n_nodes <- nodes$n_nodes
+  node_attributes <- nodes$node_attributes
+  models <- reference_models(node_attributes)
+  coef_dyad_independent <- c(-5, 0.5, 0, 0.1, 0.2, 0.3)
+  start <- simulate_exact(
+    n_nodes, ergm_spec(~edges, node_attributes), -5, node_attributes,
+    seed = 1
+  )
+  # the separable step of a dyad-independent formation model: no proposals
+  separable <- simulate_stergm(start, n_nodes, models$dyad_independent,
+    models$persistence, coef_dyad_independent, models$coef_persistence,
+    node_attributes, stergm_control(separable = TRUE), 4,
+    seed = 8
+  )
+  expect_identical(
+    edgelist_digest(separable), c(n_edges = 2051, checksum = 297137450379)
+  )
+  expect_identical(attr(separable, "n_proposals"), rep(0L, 4))
+  exact <- simulate_stergm(NULL, n_nodes, models$dyad_independent, NULL,
+    coef_dyad_independent, NULL, node_attributes,
+    stergm_control(exact = "types"), 2,
+    seed = 10
+  )
+  expect_identical(
+    edgelist_digest(exact), c(n_edges = 483, checksum = 16237505830)
+  )
+  expect_identical(attr(exact, "n_proposals"), c(0L, 0L))
 })
 
 test_that("a compiled model synced over steps draws the recorded steps", {
@@ -180,6 +229,30 @@ test_that("a calibration finds the recorded flows", {
   expect_equal(
     calibration$flows$sd,
     c(4.1674322596529372, 3.6717290481323035, 3.9526235589650032),
+    tolerance = 1e-14
+  )
+  separable_model <- compile_stergm(NULL, 400,
+    ergm_spec(~ edges + concurrent, list()), ergm_spec(~edges, list()),
+    c(-8, -0.5), 2, list(),
+    control = stergm_control(per_node = 8, separable = TRUE)
+  )
+  invisible(compiled_step(separable_model, 40, seed = 3))
+  separable <- calibrate_proposals(separable_model,
+    replicates = 200, reference = 4, ladder = c(0.5, 1, 2), margin = 0.1,
+    alpha = 0.1, safety = 1.5, seed = 4
+  )
+  expect_identical(separable$sampler, "separable")
+  expect_identical(separable$threshold, 0.5)
+  expect_identical(separable$recommended_per_node, 0.75)
+  expect_identical(separable$candidates$passes, c(TRUE, TRUE, TRUE))
+  expect_equal(
+    separable$flows$mean,
+    c(18.779999999999987, 11.190000000000005, 18.944999999999997),
+    tolerance = 1e-14
+  )
+  expect_equal(
+    separable$flows$sd,
+    c(4.2451982925080856, 3.5350221936428818, 3.5588342905420141),
     tolerance = 1e-14
   )
 })
