@@ -1,29 +1,11 @@
 #' Calibrate the number of proposals per node
 #'
-#' Measures how many MH proposals per node a compiled STERGM's time step
-#' needs, once per model: many independent steps from the model's current
-#' network with `reference` proposals per node, enough for the step to have
-#' converged, each read on the way after each number of `ladder` (a step with
-#' fewer proposals is exactly the start of one with more). Each step is
-#' summarized by its flows: the formations each formation statistic counts
-#' (its change from y0 to y0 | y1) and the dissolutions each persistence
-#' statistic counts (from y0 & y1 to y0; the formation statistics without a
-#' persistence model). A candidate passes when the mean of every flow is
-#' equivalent to the reference's: two one-sided tests at level `alpha` with a
-#' margin of `margin` times the reference's mean, on the differences within
-#' each replicate (a paired test). The threshold is the smallest candidate
-#' that passes (a failure above it means too few replicates, as more
-#' proposals never take a step further from its distribution); the
-#' recommendation is the threshold times `safety`.
-#'
-#' Only the flows the replicates resolve are tested: those whose interval,
-#' for a candidate as good as the reference, would take at most a third of
-#' the margin (it then fails by chance with probability about 0.1%). A flow
-#' of mean 0, or one too noisy for the margin (rare levels), is reported but
-#' left out of the decision; `flows$needed` is the number of replicates that
-#' would test it. The flows grow with the population, so a larger network
-#' needs fewer replicates. Per node, the result holds at other sizes. The
-#' model is not changed; the calibration cannot be interrupted.
+#' Measures, once per model, the smallest number of MH proposals per node
+#' whose steps match a long reference's on every formation and dissolution
+#' flow, within `margin`; the recommendation is that number times `safety`.
+#' It costs about `replicates * reference` proposals per node, runs from the
+#' model's current network without changing the model, and cannot be
+#' interrupted.
 #'
 #' @param model An `ergmkit_compiled` ([compile_stergm()]) at equilibrium, on
 #'   its fit's network for instance. Its sampler is calibrated: tergm's chain,
@@ -58,6 +40,9 @@
 #'     relative to it (`NA` for a flow of mean 0), and whether it is
 #'     `equivalent` (the interval within the margin);
 #'   - `settings`: the arguments.
+#' @seealso How the calibration decides, and how to read its report:
+#'   `r wiki_link("Stopping rules", "12-Stopping-rules.md#what-it-does")`, in
+#'   ergmkit's wiki.
 #' @examples
 #' n_nodes <- 400
 #' formation <- ergm_spec(~ edges + concurrent, list())

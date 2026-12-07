@@ -6,14 +6,23 @@
 #' `levels = TRUE`), so it does not depend on which levels a fit dropped; a
 #' fit's coefficients map onto it by name ([spec_coefs()]).
 #'
-#' Terms: `edges`, `nodematch` (`diff`, `levels`), `nodefactor`, `nodemix`,
-#' `nodecov`, `absdiff` (`pow`), `concurrent`, `degrange(from)` and
-#' `isolates`, each possibly in `offset()`, with attributes named by a string
-#' (or a one-variable formula, `~race`). Level selections (`levels`,
-#' `levels2`, `base`) keep every level in the spec; the statistics they drop
-#' get coefficient 0. Constraints: `blocks(attr, levels2 = ...)`, as
-#' structural zeros. Any other term, argument or constraint is an error that
-#' names it.
+#' @section What is supported:
+#' - **Terms:** `edges`, `nodematch` (`diff`, `levels`), `nodefactor`,
+#'   `nodemix`, `nodecov`, `absdiff` (`pow`), `concurrent`, `degrange(from)`
+#'   and `isolates`, each possibly in `offset()`. `concurrent`, `degrange` and
+#'   `isolates` are dyad-dependent; the others, and blocks, are
+#'   dyad-independent.
+#' - **Attributes:** named by a string, or by a one-variable formula
+#'   (`~race`).
+#' - **Level selections:** `levels`, `levels2` and `base` keep every level in
+#'   the spec; the statistics they drop get coefficient 0.
+#' - **Constraints:** `blocks(attr, levels, levels2)`, as structural zeros. In
+#'   a STERGM step they are -Inf terms, so blocked dyads are proposed and
+#'   rejected where tergm's proposal skips them: the same target, other
+#'   dynamics within a step.
+#' - **Networks:** undirected, not bipartite.
+#'
+#' Any other term, argument or constraint is an error that names it.
 #'
 #' @param formula An ergm formula; its left-hand side, if any, is ignored.
 #' @param node_attributes The nodes' attributes: a named list, a data frame,
@@ -27,6 +36,9 @@
 #' @return An `ergmkit_spec`: `definition` (the spec, as a list), `json` (the
 #'   same, as JSON), `names` (ergm's names of the statistics) and `levels`
 #'   (each categorical attribute's levels as values, to code the nodes).
+#' @seealso The spec's format, its terms and their statistics:
+#'   `r ergmkit_link("The model spec", "README.md#the-model-spec-json")`, in
+#'   ergmkit's README.
 #' @examples
 #' node_attributes <- list(
 #'   race = rep(c("B", "H", "W"), 20), age = 20 + 1:60 %% 30
@@ -143,8 +155,12 @@ print.ergmkit_spec <- function(x, ...) {
 #' A spec as JSON, and back
 #'
 #' The JSON is the Rust crate's format (`ergmkit::ModelSpec`), the same for
-#' every binding: a spec written from R can be read in another language.
+#' every binding: a spec written from R can be read in another language. The
+#' package installs a copy of the crate's reference example,
+#' `system.file("extdata", "spec-example.json", package = "ergmkit")`: every
+#' term, a numeric attribute and blocks.
 #'
+#' @inherit ergm_spec seealso
 #' @param spec An `ergmkit_spec` ([ergm_spec()]).
 #' @param file A path: to write to (`NULL` to return the text), or to read
 #'   from.

@@ -43,11 +43,15 @@ An \code{ergmkit_compiled}: an external pointer to the compiled model
 \code{persistence}).
 }
 \description{
-Compiles the model once for a simulation: the toggles are then scored from
-precomputed parts (a constant, a value per node, a table over pairs of node
-types) and the remaining terms, and the parts are updated in place as the
-coefficients, the attributes and the population change. What is fixed: the
-terms, the attributes and their levels, the sampler, and which
-coefficients are -Inf. A kept model runs the chains of \code{\link[=simulate_stergm]{simulate_stergm()}}
-for the same inputs and seeds.
+Compiles the model once for a simulation, to step it (\code{\link[=compiled_step]{compiled_step()}})
+and bring it, between steps, to the population, network, coefficients and
+control now (\code{\link[=compiled_sync]{compiled_sync()}}, \code{\link[=compiled_set_coefs]{compiled_set_coefs()}},
+\code{\link[=compiled_set_control]{compiled_set_control()}}). What is fixed at compilation: the terms, the
+attributes and their levels, the sampler, and which coefficients are -Inf.
+A kept model runs the chains of \code{\link[=simulate_stergm]{simulate_stergm()}} for the same inputs and
+seeds.
+}
+\seealso{
+How a compiled model steps and what it keeps:
+\href{https://github.com/EpiModel/ergmkit/blob/2676c637643f34d3409e8a6bc30edb6e092e30e3/docs/wiki/5-Time-step.md}{The time step}, in ergmkit's wiki.
 }

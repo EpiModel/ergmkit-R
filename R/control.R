@@ -1,59 +1,24 @@
 #' Control of the STERGM time step
 #'
-#' tergm's adaptive number of MH proposals per step (`MCMC.burnin.*` of
-#' `tergm::control.simulate.formula.tergm()`) and the discordTNT proposal's
-#' discordance fraction; or a number of proposals per node; and tergm's
-#' single chain, the separable step or an exact draw.
-#' `as_stergm_control()` takes tergm's settings from a tergm control list.
+#' How a time step is drawn: its sampler (tergm's chain, the separable step or
+#' an exact draw), and how many MH proposals it makes (tergm's adaptive rule,
+#' or a number per node). `as_stergm_control()` takes tergm's settings from a
+#' tergm control list.
 #'
-#' tergm's rule takes fewer proposals per node as the population grows, and
-#' the networks thin at large sizes; `per_node` makes the work grow with the
-#' population instead. The separable step draws persistence exactly (one
-#' Bernoulli per edge of the previous network; the persistence model must be
-#' dyad-independent) and formation exactly by thinning when its terms allow
-#' it, by MCMC over the previous network's non-edges otherwise. Its target is
-#' the step's distribution, which tergm's chain reaches when it runs long
-#' enough; its draws are not tergm's. An exact draw replaces the network with
-#' a fresh draw from the formation model at every step (no persistence model,
-#' and a dyad-independent formation model).
-#'
-#' A control is the crate's (`ergmkit::Control`), checked by the engine when a
-#' model is compiled or takes it: a setting out of range is an error then.
-#' Nothing is dropped or replaced silently: settings that do not go together
-#' are an error rather than one of them ignored, and a `per_node` of `NA` (a
-#' calibration that found no number) is an error, not tergm's rule. The
-#' sampler (`separable`, `exact`) is fixed when a model is compiled:
+#' A control is the crate's (`ergmkit::Control`). R checks that each setting
+#' is one value of the right type, and that the arguments go together; the
+#' engine checks their ranges and whether the sampler fits the model when a
+#' model is compiled or takes the control. Nothing is dropped or replaced
+#' silently: a `per_node` of `NA` (a calibration that found no number) is an
+#' error, not tergm's rule. The sampler is fixed when a model is compiled:
 #' [compiled_set_control()] refuses to change it.
-#'
-#' @section Which sampler:
-#' The crate's wiki page "Choosing a sampler"
-#' (`src/rust/ergmkit/docs/wiki/13-Choosing-a-sampler.md`) says why:
-#' - **parity with tergm:** `stergm_control()`, tergm's chain and rule, or
-#'   `as_stergm_control(tergm_control)`;
-#' - **a dyad-independent persistence model:** `separable = TRUE`, with
-#'   `per_node` from [calibrate_proposals()] if the formation model is
-#'   dyad-dependent (otherwise the step is exact and makes no proposals);
-#' - **a dyad-dependent persistence model:** `per_node` from
-#'   [calibrate_proposals()];
-#' - **duration 1 (no persistence model), dyad-independent formation:**
-#'   `exact = "thinning"`, or `"types"`, faster when the attributes are
-#'   categorical with few node types;
-#' - **duration 1, dyad-dependent formation:** `discordance_fraction = 0` and
-#'   a large `per_node`, from [calibrate_proposals()] with a longer ladder and
-#'   reference.
-#'
-#' `edges`, `nodematch`, `nodefactor`, `nodemix`, `nodecov`, `absdiff` and
-#' blocks are dyad-independent; `concurrent`, `degrange` and `isolates` are
-#' not. A sampler that does not fit the model is refused when the model is
-#' compiled or its control set.
 #'
 #' @param min_proposals,max_proposals tergm's `MCMC.burnin.min` and
 #'   `MCMC.burnin.max`, with its defaults: the bounds on the number of
 #'   proposals of a step.
-#' @param p_value_threshold tergm's `MCMC.burnin.pval`, with its default.
-#'   After `min_proposals`, the step tests whether the number of dyads it has
-#'   toggled still grows; once the test's p-value exceeds this threshold, it
-#'   makes its last proposals.
+#' @param p_value_threshold tergm's `MCMC.burnin.pval`, with its default: the
+#'   p-value above which tergm's test ends the step, after the proposals of
+#'   `extra_proposals_factor`.
 #' @param extra_proposals_factor tergm's `MCMC.burnin.add`, with its default:
 #'   once the test passes, the step makes this factor times the proposals made
 #'   so far, then ends.
@@ -62,16 +27,22 @@
 #'   networks, as EpiModel does). For `as_stergm_control()`, `NULL` takes it
 #'   from `tergm_control$MCMC.prop.args` (0.5 if not set).
 #' @param per_node `NULL` for tergm's rule, or a number of proposals per node
-#'   per step.
-#' @param separable `TRUE` for the separable step (models with persistence).
-#' @param exact `NULL`, or `"thinning"` or `"types"` for an exact draw at
-#'   every step (see [simulate_exact()]); it makes no proposals, so it goes
-#'   without `per_node` and `separable`.
+#'   per step, from [calibrate_proposals()].
+#' @param separable `TRUE` for the separable step, which draws persistence
+#'   exactly: it needs a dyad-independent persistence model.
+#' @param exact `NULL`, or `"thinning"` or `"types"` for an exact draw from
+#'   the formation model at every step (as [simulate_exact()]): it needs no
+#'   persistence model and a dyad-independent formation model. It makes no
+#'   proposals, so it goes without `per_node` and `separable`.
 #' @param tergm_control A `tergm::control.simulate.formula.tergm()` list.
 #' @return An `ergmkit_control`, for [simulate_stergm()], [compile_stergm()]
 #'   and [compiled_set_control()]: the arguments by name. Its print says the
 #'   sampler in words. Edit it with `stergm_control()`, not by hand: a control
 #'   is checked again when used, and a name it does not know is an error.
+#' @seealso Which sampler and stopping rule for which model, and why:
+#'   `r wiki_link("Choosing a sampler", "13-Choosing-a-sampler.md")` and
+#'   `r wiki_link("Stopping rules", "12-Stopping-rules.md")`, in ergmkit's
+#'   wiki. [ergm_spec()] says which terms are dyad-independent.
 #' @examples
 #' stergm_control(per_node = 2, separable = TRUE)
 #' stergm_control(exact = "types")

@@ -40,14 +40,15 @@ simulate_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
 #' Exact draws from a dyad-independent ERGM
 #'
 #' Every dyad is an edge independently, with its probability under the model.
-#' By Poisson thinning (EpiModelHIV-p's `simulate_dyadindep()` method), which
-#' handles numeric attributes, or by node types, which needs categorical ones.
 #'
 #' @inheritParams simulate_stergm
 #' @param spec An `ergmkit_spec` of dyad-independent terms ([ergm_spec()]).
 #' @param coef Its coefficients, one per statistic ([spec_coefs()]).
-#' @param method `"thinning"` or `"types"`.
+#' @param method `"thinning"` (by Poisson thinning, any attributes) or
+#'   `"types"` (by node types, categorical attributes only).
 #' @return The edges, a sorted two-column matrix.
+#' @seealso The two draws, and which is faster when:
+#'   `r wiki_link("Exact draws", "6-Exact-draws.md")`, in ergmkit's wiki.
 #' @export
 simulate_exact <- function(n_nodes, spec, coef, node_attributes,
                            method = "thinning", seed = NULL) {

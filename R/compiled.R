@@ -1,18 +1,20 @@
 #' Compile a STERGM, kept from step to step
 #'
-#' Compiles the model once for a simulation: the toggles are then scored from
-#' precomputed parts (a constant, a value per node, a table over pairs of node
-#' types) and the remaining terms, and the parts are updated in place as the
-#' coefficients, the attributes and the population change. What is fixed: the
-#' terms, the attributes and their levels, the sampler, and which
-#' coefficients are -Inf. A kept model runs the chains of [simulate_stergm()]
-#' for the same inputs and seeds.
+#' Compiles the model once for a simulation, to step it ([compiled_step()])
+#' and bring it, between steps, to the population, network, coefficients and
+#' control now ([compiled_sync()], [compiled_set_coefs()],
+#' [compiled_set_control()]). What is fixed at compilation: the terms, the
+#' attributes and their levels, the sampler, and which coefficients are -Inf.
+#' A kept model runs the chains of [simulate_stergm()] for the same inputs and
+#' seeds.
 #'
 #' @inheritParams simulate_stergm
 #' @param ids The nodes' ids, for [compiled_sync()]: numbers, one per node.
 #' @return An `ergmkit_compiled`: an external pointer to the compiled model
 #'   (`pointer`, invalid in a new R session) and its specs (`formation`,
 #'   `persistence`).
+#' @seealso How a compiled model steps and what it keeps:
+#'   `r wiki_link("The time step", "5-Time-step.md")`, in ergmkit's wiki.
 #' @export
 compile_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
                            coef_formation, coef_persistence = NULL,

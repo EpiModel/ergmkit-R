@@ -63,31 +63,12 @@ relative to it (\code{NA} for a flow of mean 0), and whether it is
 }
 }
 \description{
-Measures how many MH proposals per node a compiled STERGM's time step
-needs, once per model: many independent steps from the model's current
-network with \code{reference} proposals per node, enough for the step to have
-converged, each read on the way after each number of \code{ladder} (a step with
-fewer proposals is exactly the start of one with more). Each step is
-summarized by its flows: the formations each formation statistic counts
-(its change from y0 to y0 | y1) and the dissolutions each persistence
-statistic counts (from y0 & y1 to y0; the formation statistics without a
-persistence model). A candidate passes when the mean of every flow is
-equivalent to the reference's: two one-sided tests at level \code{alpha} with a
-margin of \code{margin} times the reference's mean, on the differences within
-each replicate (a paired test). The threshold is the smallest candidate
-that passes (a failure above it means too few replicates, as more
-proposals never take a step further from its distribution); the
-recommendation is the threshold times \code{safety}.
-}
-\details{
-Only the flows the replicates resolve are tested: those whose interval,
-for a candidate as good as the reference, would take at most a third of
-the margin (it then fails by chance with probability about 0.1\%). A flow
-of mean 0, or one too noisy for the margin (rare levels), is reported but
-left out of the decision; \code{flows$needed} is the number of replicates that
-would test it. The flows grow with the population, so a larger network
-needs fewer replicates. Per node, the result holds at other sizes. The
-model is not changed; the calibration cannot be interrupted.
+Measures, once per model, the smallest number of MH proposals per node
+whose steps match a long reference's on every formation and dissolution
+flow, within \code{margin}; the recommendation is that number times \code{safety}.
+It costs about \code{replicates * reference} proposals per node, runs from the
+model's current network without changing the model, and cannot be
+interrupted.
 }
 \examples{
 n_nodes <- 400
@@ -108,4 +89,9 @@ calibration
 compiled_set_control(
   model, stergm_control(per_node = calibration$recommended_per_node)
 )
+}
+\seealso{
+How the calibration decides, and how to read its report:
+\href{https://github.com/EpiModel/ergmkit/blob/2676c637643f34d3409e8a6bc30edb6e092e30e3/docs/wiki/12-Stopping-rules.md#what-it-does}{Stopping rules}, in
+ergmkit's wiki.
 }

@@ -56,12 +56,9 @@ probability, which tergm's discordTNT proposal builds on.
 }
 
 \seealso{
-Useful links:
-\itemize{
-  \item \url{https://github.com/EpiModel/ergmkit-R}
-  \item Report bugs at \url{https://github.com/EpiModel/ergmkit-R/issues}
-}
-
+The engine's method, from its concepts to its samplers:
+\href{https://github.com/EpiModel/ergmkit/blob/2676c637643f34d3409e8a6bc30edb6e092e30e3/docs/wiki/Home.md}{ergmkit's wiki}, at the commit this package
+vendors.
 }
 \author{
 \strong{Maintainer}: Adrien Le Guillou \email{git@aleguillou.org} (\href{https://orcid.org/0000-0002-4791-418X}{ORCID})

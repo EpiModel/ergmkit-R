@@ -31,16 +31,28 @@ description the Rust engine builds its model from (JSON, see
 \code{levels = TRUE}), so it does not depend on which levels a fit dropped; a
 fit's coefficients map onto it by name (\code{\link[=spec_coefs]{spec_coefs()}}).
 }
-\details{
-Terms: \code{edges}, \code{nodematch} (\code{diff}, \code{levels}), \code{nodefactor}, \code{nodemix},
-\code{nodecov}, \code{absdiff} (\code{pow}), \code{concurrent}, \code{degrange(from)} and
-\code{isolates}, each possibly in \code{offset()}, with attributes named by a string
-(or a one-variable formula, \code{~race}). Level selections (\code{levels},
-\code{levels2}, \code{base}) keep every level in the spec; the statistics they drop
-get coefficient 0. Constraints: \code{blocks(attr, levels2 = ...)}, as
-structural zeros. Any other term, argument or constraint is an error that
-names it.
+\section{What is supported}{
+
+\itemize{
+\item \strong{Terms:} \code{edges}, \code{nodematch} (\code{diff}, \code{levels}), \code{nodefactor},
+\code{nodemix}, \code{nodecov}, \code{absdiff} (\code{pow}), \code{concurrent}, \code{degrange(from)}
+and \code{isolates}, each possibly in \code{offset()}. \code{concurrent}, \code{degrange} and
+\code{isolates} are dyad-dependent; the others, and blocks, are
+dyad-independent.
+\item \strong{Attributes:} named by a string, or by a one-variable formula
+(\code{~race}).
+\item \strong{Level selections:} \code{levels}, \code{levels2} and \code{base} keep every level in
+the spec; the statistics they drop get coefficient 0.
+\item \strong{Constraints:} \code{blocks(attr, levels, levels2)}, as structural zeros. In
+a STERGM step they are -Inf terms, so blocked dyads are proposed and
+rejected where tergm's proposal skips them: the same target, other
+dynamics within a step.
+\item \strong{Networks:} undirected, not bipartite.
 }
+
+Any other term, argument or constraint is an error that names it.
+}
+
 \examples{
 node_attributes <- list(
   race = rep(c("B", "H", "W"), 20), age = 20 + 1:60 \%\% 30
@@ -49,4 +61,9 @@ spec <- ergm_spec(
   ~ edges + nodefactor("race") + absdiff("age"), node_attributes
 )
 spec$names
+}
+\seealso{
+The spec's format, its terms and their statistics:
+\href{https://github.com/EpiModel/ergmkit/blob/2676c637643f34d3409e8a6bc30edb6e092e30e3/README.md#the-model-spec-json}{The model spec}, in
+ergmkit's README.
 }

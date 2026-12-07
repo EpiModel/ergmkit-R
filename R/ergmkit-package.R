@@ -39,6 +39,35 @@
 #' - TNT: tie/no-tie, the proposal that picks an edge or a non-edge with equal
 #'   probability, which tergm's discordTNT proposal builds on.
 #'
+#' @seealso The engine's method, from its concepts to its samplers:
+#'   `r wiki_link("ergmkit's wiki", "Home.md")`, at the commit this package
+#'   vendors.
 #' @keywords internal
 #' @useDynLib ergmkit, .registration = TRUE
 "_PACKAGE"
+
+#' The commit of ergmkit vendored in `src/rust/ergmkit`, to which the help
+#' pages link the crate's docs; updated with each subtree pull
+#' @noRd
+ergmkit_commit <- "2676c637643f34d3409e8a6bc30edb6e092e30e3"
+
+#' A markdown link to a file of ergmkit's repository at `ergmkit_commit`, for
+#' the help pages (inline R code in roxygen)
+#'
+#' @param text The link's text.
+#' @param path The file's path in the repository, with an anchor if any.
+#' @noRd
+ergmkit_link <- function(text, path) {
+  sprintf(
+    "[%s](https://github.com/EpiModel/ergmkit/blob/%s/%s)",
+    text, ergmkit_commit, path
+  )
+}
+
+#' A markdown link to a page of ergmkit's wiki (`ergmkit_link()`)
+#'
+#' @param page The page's file, with an anchor if any.
+#' @noRd
+wiki_link <- function(text, page) {
+  ergmkit_link(text, paste0("docs/wiki/", page))
+}

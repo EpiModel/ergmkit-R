@@ -23,7 +23,8 @@ simulate_exact(
 \item{node_attributes}{The nodes' attributes, raw values: a named list
 with those of every spec.}
 
-\item{method}{\code{"thinning"} or \code{"types"}.}
+\item{method}{\code{"thinning"} (by Poisson thinning, any attributes) or
+\code{"types"} (by node types, categorical attributes only).}
 
 \item{seed}{\code{NULL} to seed the engine from R's generator, or a whole number
 from 0 to 2^32 - 1; anything else is an error.}
@@ -33,6 +34,8 @@ The edges, a sorted two-column matrix.
 }
 \description{
 Every dyad is an edge independently, with its probability under the model.
-By Poisson thinning (EpiModelHIV-p's \code{simulate_dyadindep()} method), which
-handles numeric attributes, or by node types, which needs categorical ones.
+}
+\seealso{
+The two draws, and which is faster when:
+\href{https://github.com/EpiModel/ergmkit/blob/2676c637643f34d3409e8a6bc30edb6e092e30e3/docs/wiki/6-Exact-draws.md}{Exact draws}, in ergmkit's wiki.
 }

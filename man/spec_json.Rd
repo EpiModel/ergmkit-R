@@ -26,7 +26,10 @@ from.}
 }
 \description{
 The JSON is the Rust crate's format (\code{ergmkit::ModelSpec}), the same for
-every binding: a spec written from R can be read in another language.
+every binding: a spec written from R can be read in another language. The
+package installs a copy of the crate's reference example,
+\code{system.file("extdata", "spec-example.json", package = "ergmkit")}: every
+term, a numeric attribute and blocks.
 }
 \examples{
 # the crate's reference example: every term, a numeric attribute, blocks()
@@ -36,4 +39,9 @@ spec <- read_spec(
 spec
 cat(spec_json(spec))
 identical(parse_spec(spec_json(spec))$names, spec$names)
+}
+\seealso{
+The spec's format, its terms and their statistics:
+\href{https://github.com/EpiModel/ergmkit/blob/2676c637643f34d3409e8a6bc30edb6e092e30e3/README.md#the-model-spec-json}{The model spec}, in
+ergmkit's README.
 }
