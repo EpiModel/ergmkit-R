@@ -2,44 +2,22 @@
 % Please edit documentation in R/compiled.R
 \name{compiled_set_coefs}
 \alias{compiled_set_coefs}
-\alias{compiled_set_attr}
-\alias{compiled_rebuild}
-\title{Update a compiled STERGM}
+\title{New coefficients for a compiled STERGM}
 \usage{
-compiled_set_coefs(model, coef_form, coef_pers = NULL)
-
-compiled_set_attr(model, name, values, nodes = NULL)
-
-compiled_rebuild(model, deleted, added, el, n)
+compiled_set_coefs(model, coef_formation, coef_persistence = NULL)
 }
 \arguments{
 \item{model}{An \code{ergmkit_compiled} (\code{\link[=compile_stergm]{compile_stergm()}}).}
 
-\item{coef_form, coef_pers}{The coefficients.}
-
-\item{name}{An attribute's name.}
-
-\item{values}{Its new values, for \code{nodes}.}
-
-\item{nodes}{The nodes (1-based); \code{NULL} for every node.}
-
-\item{deleted}{The departed nodes (1-based ids, before the departures).}
-
-\item{added}{The arrivals' attributes: a named list, one vector per
-attribute of the specs.}
-
-\item{el}{The network on the new population: a two-column matrix of node
-ids, or \code{NULL}.}
-
-\item{n}{The new population's size.}
+\item{coef_formation, coef_persistence}{The coefficients of the formation
+and persistence models, one per statistic of their specs
+(\code{\link[=spec_coefs]{spec_coefs()}}); -Inf for structural zeros. \code{coef_persistence} is \code{NULL}
+without a persistence model.}
 }
 \value{
 \code{model}, invisibly (it is updated in place).
 }
 \description{
-\code{compiled_set_coefs()}: new coefficients, one per statistic of each spec
-(\code{\link[=spec_coefs]{spec_coefs()}}); only the parts whose coefficients changed are recomputed.
-\code{compiled_set_attr()}: new values of an attribute for some nodes (1-based),
-or for every node. \code{compiled_rebuild()}: departures, arrivals and the
-network, in one rebuild.
+One coefficient per statistic of each spec (\code{\link[=spec_coefs]{spec_coefs()}}); only the
+parts whose coefficients changed are recomputed.
 }

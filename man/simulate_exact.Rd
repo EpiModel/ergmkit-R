@@ -5,24 +5,26 @@
 \title{Exact draws from a dyad-independent ERGM}
 \usage{
 simulate_exact(
-  n,
+  n_nodes,
   spec,
   coef,
-  attrs,
-  method = c("thinning", "types"),
+  node_attributes,
+  method = "thinning",
   seed = NULL
 )
 }
 \arguments{
-\item{n}{The number of nodes.}
+\item{n_nodes}{The number of nodes.}
 
-\item{spec}{An \code{ergmkit_spec} of dyad-independent terms.}
+\item{spec}{An \code{ergmkit_spec} of dyad-independent terms (\code{\link[=ergm_spec]{ergm_spec()}}).}
 
 \item{coef}{Its coefficients, one per statistic (\code{\link[=spec_coefs]{spec_coefs()}}).}
 
-\item{attrs}{The nodes' attributes, a named list.}
+\item{node_attributes}{The nodes' attributes, raw values: a named list
+with those of every spec.}
 
-\item{method}{\code{"thinning"} or \code{"types"}.}
+\item{method}{\code{"thinning"} (by Poisson thinning, any attributes) or
+\code{"types"} (by node types, categorical attributes only).}
 
 \item{seed}{\code{NULL} to seed the engine from R's generator, or a whole number
 from 0 to 2^32 - 1; anything else is an error.}
@@ -32,6 +34,8 @@ The edges, a sorted two-column matrix.
 }
 \description{
 Every dyad is an edge independently, with its probability under the model.
-By Poisson thinning (EpiModelHIV-p's \code{simulate_dyadindep()} method), which
-handles numeric attributes, or by node types, which needs categorical ones.
+}
+\seealso{
+The two draws, and which is faster when:
+\href{https://github.com/EpiModel/ergmkit/blob/2676c637643f34d3409e8a6bc30edb6e092e30e3/docs/wiki/6-Exact-draws.md}{Exact draws}, in ergmkit's wiki.
 }

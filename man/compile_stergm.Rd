@@ -5,30 +5,33 @@
 \title{Compile a STERGM, kept from step to step}
 \usage{
 compile_stergm(
-  el,
-  n,
+  edgelist,
+  n_nodes,
   formation,
   persistence = NULL,
-  coef_form,
-  coef_pers = NULL,
-  attrs,
+  coef_formation,
+  coef_persistence = NULL,
+  node_attributes,
   control = stergm_control(),
-  ids = seq_len(n)
+  ids = seq_len(n_nodes)
 )
 }
 \arguments{
-\item{el}{The current edges: a two-column matrix of 1-based node positions
-(row k of \code{attrs}), or \code{NULL} for none.}
+\item{edgelist}{The current edges: a two-column matrix of 1-based node
+positions (row k of \code{node_attributes}), or \code{NULL} for none.}
 
-\item{n}{The number of nodes.}
+\item{n_nodes}{The number of nodes.}
 
-\item{formation, persistence}{\code{ergmkit_spec}s (\code{\link[=ergm_spec]{ergm_spec()}}); \code{persistence}
-\code{NULL} for none.}
+\item{formation, persistence}{\code{ergmkit_spec}s (\code{\link[=ergm_spec]{ergm_spec()}});
+\code{persistence} \code{NULL} for none.}
 
-\item{coef_form, coef_pers}{Their coefficients, one per statistic
-(\code{\link[=spec_coefs]{spec_coefs()}}); -Inf for structural zeros.}
+\item{coef_formation, coef_persistence}{The coefficients of the formation
+and persistence models, one per statistic of their specs
+(\code{\link[=spec_coefs]{spec_coefs()}}); -Inf for structural zeros. \code{coef_persistence} is \code{NULL}
+without a persistence model.}
 
-\item{attrs}{The nodes' attributes, a named list with those of both specs.}
+\item{node_attributes}{The nodes' attributes, raw values: a named list
+with those of every spec.}
 
 \item{control}{\code{\link[=stergm_control]{stergm_control()}}.}
 
@@ -36,12 +39,19 @@ compile_stergm(
 }
 \value{
 An \code{ergmkit_compiled}: an external pointer to the compiled model
-(\code{ptr}, invalid in a new R session) and its specs.
+(\code{pointer}, invalid in a new R session) and its specs (\code{formation},
+\code{persistence}).
 }
 \description{
-Compiles the model once for a simulation: the toggles are then scored from
-precomputed parts (a constant, a value per node, a table over pairs of node
-types) and the remaining terms, and the parts are updated in place as the
-coefficients, the attributes and the population change. What is fixed: the
-terms, the attributes and their levels, and which coefficients are -Inf.
+Compiles the model once for a simulation, to step it (\code{\link[=compiled_step]{compiled_step()}})
+and bring it, between steps, to the population, network, coefficients and
+control now (\code{\link[=compiled_sync]{compiled_sync()}}, \code{\link[=compiled_set_coefs]{compiled_set_coefs()}},
+\code{\link[=compiled_set_control]{compiled_set_control()}}). What is fixed at compilation: the terms, the
+attributes and their levels, the sampler, and which coefficients are -Inf.
+A kept model runs the chains of \code{\link[=simulate_stergm]{simulate_stergm()}} for the same inputs and
+seeds.
+}
+\seealso{
+How a compiled model steps and what it keeps:
+\href{https://github.com/EpiModel/ergmkit/blob/2676c637643f34d3409e8a6bc30edb6e092e30e3/docs/wiki/5-Time-step.md}{The time step}, in ergmkit's wiki.
 }

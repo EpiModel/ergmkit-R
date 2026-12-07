@@ -7,7 +7,7 @@
 spec_coefs(spec, coef)
 }
 \arguments{
-\item{spec}{An \code{ergmkit_spec}.}
+\item{spec}{An \code{ergmkit_spec} (\code{\link[=ergm_spec]{ergm_spec()}}).}
 
 \item{coef}{The coefficients, e.g. \code{coef(fit)} or a netest's \code{coef.form}.}
 }

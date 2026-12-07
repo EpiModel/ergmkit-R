@@ -1,0 +1,72 @@
+#' The value of a Rust call, or its error raised
+#'
+#' The Rust side returns an `ergmkit_error` condition instead of unwinding (no
+#' panic, so no panic hook, which is the R process's, to install).
+#'
+#' @param value What the call returned.
+#' @noRd
+engine_value <- function(value) {
+  if (inherits(value, "ergmkit_error")) stop(value)
+  value
+}
+
+#' An `ergmkit_error` condition: the class of every input error, the R side's
+#' as the engine's
+#'
+#' @param ... Pasted into the message.
+#' @noRd
+ergmkit_error <- function(...) {
+  structure(
+    class = c("ergmkit_error", "error", "condition"),
+    list(message = paste0(...), call = NULL)
+  )
+}
+
+#' Whether `x` is one finite number: JSON has no NA, NaN or Inf
+#' @noRd
+is_finite_number <- function(x) {
+  is.numeric(x) && length(x) == 1 && is.finite(x)
+}
+
+#' Stops unless each setting is one finite number: the crate's JSON reader
+#' cannot name a malformed one
+#'
+#' @param settings A named list of settings.
+#' @noRd
+check_numbers <- function(settings) {
+  for (name in names(settings)) {
+    if (!is_finite_number(settings[[name]])) {
+      stop(ergmkit_error(
+        "`", name, "` must be one finite number, not ",
+        deparse1(settings[[name]])
+      ))
+    }
+  }
+}
+
+#' The engine's seed: `seed`, or one drawn from R's generator
+#' @noRd
+engine_seed <- function(seed) {
+  if (is.null(seed)) {
+    # a u32 from R's generator: two draws of 16 bits
+    seed <- sum((sample.int(65536L, 2L, replace = TRUE) - 1) * c(65536, 1))
+  }
+  as.numeric(seed)
+}
+
+#' A two-column matrix of 1-based nodes (an edgelist, dyads) as the engine
+#' reads it: its two columns as integers, one after the other; `NULL` for none
+#' @noRd
+node_pairs <- function(pairs) {
+  if (is.null(pairs)) {
+    return(integer())
+  }
+  c(as.integer(pairs[, 1]), as.integer(pairs[, 2]))
+}
+
+#' A list as JSON for the engine: numbers to 17 significant digits, so that
+#' each reads back as the same double
+#' @noRd
+engine_json <- function(x) {
+  as.character(jsonlite::toJSON(x, auto_unbox = TRUE, digits = I(17)))
+}

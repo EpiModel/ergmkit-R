@@ -5,42 +5,45 @@
 \title{STERGM time steps}
 \usage{
 simulate_stergm(
-  el,
-  n,
+  edgelist,
+  n_nodes,
   formation,
   persistence = NULL,
-  coef_form,
-  coef_pers = NULL,
-  attrs,
+  coef_formation,
+  coef_persistence = NULL,
+  node_attributes,
   control = stergm_control(),
-  nsteps = 1L,
+  n_steps = 1L,
   seed = NULL
 )
 }
 \arguments{
-\item{el}{The current edges: a two-column matrix of 1-based node positions
-(row k of \code{attrs}), or \code{NULL} for none.}
+\item{edgelist}{The current edges: a two-column matrix of 1-based node
+positions (row k of \code{node_attributes}), or \code{NULL} for none.}
 
-\item{n}{The number of nodes.}
+\item{n_nodes}{The number of nodes.}
 
-\item{formation, persistence}{\code{ergmkit_spec}s (\code{\link[=ergm_spec]{ergm_spec()}}); \code{persistence}
-\code{NULL} for none.}
+\item{formation, persistence}{\code{ergmkit_spec}s (\code{\link[=ergm_spec]{ergm_spec()}});
+\code{persistence} \code{NULL} for none.}
 
-\item{coef_form, coef_pers}{Their coefficients, one per statistic
-(\code{\link[=spec_coefs]{spec_coefs()}}); -Inf for structural zeros.}
+\item{coef_formation, coef_persistence}{The coefficients of the formation
+and persistence models, one per statistic of their specs
+(\code{\link[=spec_coefs]{spec_coefs()}}); -Inf for structural zeros. \code{coef_persistence} is \code{NULL}
+without a persistence model.}
 
-\item{attrs}{The nodes' attributes, a named list with those of both specs.}
+\item{node_attributes}{The nodes' attributes, raw values: a named list
+with those of every spec.}
 
 \item{control}{\code{\link[=stergm_control]{stergm_control()}}.}
 
-\item{nsteps}{The number of time steps.}
+\item{n_steps}{The number of time steps.}
 
 \item{seed}{\code{NULL} to seed the engine from R's generator, or a whole number
 from 0 to 2^32 - 1; anything else is an error.}
 }
 \value{
 The edges after the steps, a sorted two-column matrix, with the
-number of MH proposals of each step as attribute \code{n_mh}.
+number of MH proposals of each step as attribute \code{n_proposals}.
 }
 \description{
 tergm's time step (\code{simulate(..., dynamic = TRUE)} on
@@ -48,5 +51,6 @@ tergm's time step (\code{simulate(..., dynamic = TRUE)} on
 tergm's adaptive number of them, by the Rust engine. With no persistence
 model, the step simulates the formation model alone from the current
 network, as EpiModel does for duration-1 networks (with
-\code{discordance_fraction = 0}).
+\code{discordance_fraction = 0}). It compiles the model (\code{\link[=compile_stergm]{compile_stergm()}}),
+steps it and drops it.
 }

@@ -4,19 +4,19 @@
 \alias{compiled_step}
 \title{Time steps of a compiled STERGM}
 \usage{
-compiled_step(model, nsteps = 1L, seed = NULL)
+compiled_step(model, n_steps = 1L, seed = NULL)
 }
 \arguments{
-\item{model}{An \code{ergmkit_compiled}.}
+\item{model}{An \code{ergmkit_compiled} (\code{\link[=compile_stergm]{compile_stergm()}}).}
 
-\item{nsteps}{The number of time steps.}
+\item{n_steps}{The number of time steps.}
 
 \item{seed}{\code{NULL} to seed the engine from R's generator, or a whole number
 from 0 to 2^32 - 1; anything else is an error.}
 }
 \value{
 The edges after the steps, a sorted two-column matrix, with the
-number of MH proposals of each step as attribute \code{n_mh}. A step by
+number of MH proposals of each step as attribute \code{n_proposals}. A step by
 thinning (an exact draw, or a separable step's formation) whose rate of
 candidates overflows, the coefficients too large for the nodes, is an
 \code{ergmkit_error} naming the step: that step changes nothing, the steps

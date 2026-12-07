@@ -1,120 +1,270 @@
 test_that("exact draws are on target, by thinning and by types", {
-  x <- test_network(n = 200)
-  spec <- ergm_spec(~ edges + nodefactor("race") + nodematch("grp"), x$attrs)
+  x <- test_network(n_nodes = 200)
+  spec <- ergm_spec(
+    ~ edges + nodefactor("race") + nodematch("grp"), x$node_attributes
+  )
   coef <- c(-5, 0, 0.4, 0.8, 1)
   # the expected number of edges, summed over dyads
-  pairs <- t(combn(x$n, 2))
-  code <- match(x$attrs$race, c("B", "H", "W"))
-  eta <- coef[1] + c(0, 0.4, 0.8)[code[pairs[, 1]]] + c(0, 0.4, 0.8)[code[pairs[, 2]]] +
-    coef[5] * (x$attrs$grp[pairs[, 1]] == x$attrs$grp[pairs[, 2]])
+  pairs <- t(combn(x$n_nodes, 2))
+  code <- match(x$node_attributes$race, c("B", "H", "W"))
+  race_effect <- c(0, 0.4, 0.8)
+  grp <- x$node_attributes$grp
+  same_grp <- grp[pairs[, 1]] == grp[pairs[, 2]]
+  eta <- coef[1] + race_effect[code[pairs[, 1]]] +
+    race_effect[code[pairs[, 2]]] + coef[5] * same_grp
   p <- stats::plogis(eta)
   for (method in c("thinning", "types")) {
     set.seed(1)
-    edges <- replicate(300, nrow(simulate_exact(x$n, spec, coef, x$attrs, method)))
-    z <- (mean(edges) - sum(p)) / sqrt(sum(p * (1 - p)) / length(edges))
+    n_edges <- replicate(300, nrow(simulate_exact(
+      x$n_nodes, spec, coef, x$node_attributes, method
+    )))
+    z <- (mean(n_edges) - sum(p)) / sqrt(sum(p * (1 - p)) / length(n_edges))
     expect_lt(abs(z), 4, label = method)
   }
-  el <- simulate_exact(x$n, spec, coef, x$attrs, seed = 5)
-  expect_true(all(el[, 1] < el[, 2]))
-  expect_false(is.unsorted(el[, 1] * 1e6 + el[, 2]))
+  edgelist <- simulate_exact(
+    x$n_nodes, spec, coef, x$node_attributes,
+    seed = 5
+  )
+  expect_true(all(edgelist[, 1] < edgelist[, 2]))
+  expect_false(is.unsorted(edgelist[, 1] * 1e6 + edgelist[, 2]))
+  expect_error(
+    simulate_exact(x$n_nodes, spec, coef, x$node_attributes, "bogus"),
+    "unknown variant `bogus`",
+    class = "ergmkit_error"
+  )
 })
 
 test_that("numeric attributes need thinning; blocks are never edges", {
-  x <- test_network(n = 200)
-  spec <- ergm_spec(~ edges + absdiff("age"), x$attrs)
-  expect_gt(nrow(simulate_exact(x$n, spec, c(-3, -0.02), x$attrs)), 0)
-  expect_error(simulate_exact(x$n, spec, c(-3, -0.02), x$attrs, "types"), "categorical")
-  blocked <- ergm_spec(~edges, x$attrs, ~blocks("race", levels2 = TRUE))
+  x <- test_network(n_nodes = 200)
+  spec <- ergm_spec(~ edges + absdiff("age"), x$node_attributes)
+  expect_gt(
+    nrow(simulate_exact(x$n_nodes, spec, c(-3, -0.02), x$node_attributes)), 0
+  )
+  expect_error(
+    simulate_exact(x$n_nodes, spec, c(-3, -0.02), x$node_attributes, "types"),
+    "categorical"
+  )
+  blocked <- ergm_spec(
+    ~edges, x$node_attributes, ~ blocks("race", levels2 = TRUE)
+  )
   # every pair of levels blocked: no edge at all
-  expect_identical(nrow(simulate_exact(x$n, blocked, -1, x$attrs)), 0L)
-  within <- ergm_spec(~edges, x$attrs, ~blocks("race", levels2 = c(1, 3, 6)))
-  el <- simulate_exact(x$n, within, -2, x$attrs)
-  expect_gt(nrow(el), 0)
-  expect_true(all(x$attrs$race[el[, 1]] != x$attrs$race[el[, 2]]))
+  expect_identical(
+    nrow(simulate_exact(x$n_nodes, blocked, -1, x$node_attributes)), 0L
+  )
+  across_races <- ergm_spec(
+    ~edges, x$node_attributes, ~ blocks("race", levels2 = c(1, 3, 6))
+  )
+  edgelist <- simulate_exact(x$n_nodes, across_races, -2, x$node_attributes)
+  expect_gt(nrow(edgelist), 0)
+  race <- x$node_attributes$race
+  expect_true(all(race[edgelist[, 1]] != race[edgelist[, 2]]))
 })
 
 test_that("STERGM steps are reproducible and on scale", {
-  x <- test_network(n = 500, n_edges = 0)
-  form <- ergm_spec(~ edges + nodematch("race") + concurrent, x$attrs)
-  pers <- ergm_spec(~edges, x$attrs)
+  x <- test_network(n_nodes = 500, n_edges = 0)
+  formation <- ergm_spec(
+    ~ edges + nodematch("race") + concurrent, x$node_attributes
+  )
+  persistence <- ergm_spec(~edges, x$node_attributes)
   # formation for mean degree about 0.8 at duration 20 (edges dissolve at 1/20)
-  coef_form <- c(log(200 / 20 / choose(500, 2)), 0.5, -0.5)
+  coef_formation <- c(log(200 / 20 / choose(500, 2)), 0.5, -0.5)
   run <- function(seed) {
-    el <- NULL
-    for (t in 1:150) el <- simulate_stergm(el, x$n, form, pers, coef_form, log(19), x$attrs, seed = seed + t)
-    el
+    edgelist <- NULL
+    for (step in 1:150) {
+      edgelist <- simulate_stergm(edgelist, x$n_nodes, formation, persistence,
+        coef_formation, log(19), x$node_attributes,
+        seed = seed + step
+      )
+    }
+    edgelist
   }
-  a <- run(10)
-  expect_identical(a, run(10))
-  expect_gt(nrow(a), 100)
-  expect_lt(nrow(a), 400)
+  first <- run(10)
+  expect_identical(first, run(10))
+  expect_gt(nrow(first), 100)
+  expect_lt(nrow(first), 400)
   set.seed(3)
-  b <- simulate_stergm(a, x$n, form, pers, coef_form, log(19), x$attrs, nsteps = 3)
+  stepped <- simulate_stergm(first, x$n_nodes, formation, persistence,
+    coef_formation, log(19), x$node_attributes,
+    n_steps = 3
+  )
   set.seed(3)
-  expect_identical(simulate_stergm(a, x$n, form, pers, coef_form, log(19), x$attrs, nsteps = 3), b)
-  expect_length(attr(b, "n_mh"), 3)
-  expect_true(all(attr(b, "n_mh") >= 1000))
+  expect_identical(
+    simulate_stergm(first, x$n_nodes, formation, persistence, coef_formation,
+      log(19), x$node_attributes,
+      n_steps = 3
+    ),
+    stepped
+  )
+  expect_length(attr(stepped, "n_proposals"), 3)
+  expect_true(all(attr(stepped, "n_proposals") >= 1000))
   # formation alone, from the current network (EpiModel's duration-1 networks)
-  one <- simulate_stergm(a, x$n, form, NULL, coef_form, NULL, x$attrs, stergm_control(discordance_fraction = 0))
-  expect_true(is.matrix(one))
+  formation_alone <- simulate_stergm(
+    first, x$n_nodes, formation, NULL,
+    coef_formation, NULL, x$node_attributes,
+    stergm_control(discordance_fraction = 0)
+  )
+  expect_true(is.matrix(formation_alone))
 })
 
 test_that("inputs are checked by the engine", {
-  x <- test_network(n = 50, n_edges = 0)
-  form <- ergm_spec(~ edges + nodefactor("race"), x$attrs)
-  expect_error(simulate_stergm(NULL, x$n, form, NULL, c(-3, 0), NULL, x$attrs), "coefficients")
-  expect_error(simulate_stergm(cbind(1, 1), x$n, form, NULL, c(-3, 0, 0, 0), NULL, x$attrs), "edge 1")
-  expect_error(simulate_stergm(rbind(c(1, 2), c(2, 1)), x$n, form, NULL, c(-3, 0, 0, 0), NULL, x$attrs), "twice")
-  bad <- x$attrs
+  x <- test_network(n_nodes = 50, n_edges = 0)
+  formation <- ergm_spec(~ edges + nodefactor("race"), x$node_attributes)
+  simulate <- function(edgelist, coef, node_attributes = x$node_attributes) {
+    simulate_stergm(
+      edgelist, x$n_nodes, formation, NULL, coef, NULL,
+      node_attributes
+    )
+  }
+  expect_error(
+    simulate(NULL, c(-3, 0)), "coefficients",
+    class = "ergmkit_error"
+  )
+  expect_error(
+    simulate(cbind(1, 1), c(-3, 0, 0, 0)), "edge 1",
+    class = "ergmkit_error"
+  )
+  expect_error(
+    simulate(rbind(c(1, 2), c(2, 1)), c(-3, 0, 0, 0)),
+    "edge 2: \\(2, 1\\) given twice",
+    class = "ergmkit_error"
+  )
+  bad <- x$node_attributes
   bad$race[3] <- "Q"
-  expect_error(simulate_stergm(NULL, x$n, form, NULL, c(-3, 0, 0, 0), NULL, bad), 'value "Q", not one of the levels')
+  expect_error(
+    simulate(NULL, c(-3, 0, 0, 0), bad), 'value "Q", not one of the levels',
+    class = "ergmkit_error"
+  )
 })
 
 test_that("tergm controls convert", {
-  ctl <- list(MCMC.burnin.min = 2000, MCMC.burnin.max = 5e4, MCMC.burnin.pval = 0.2, MCMC.burnin.add = 1,
-              MCMC.prop.args = list(discordance_fraction = 0.3))
-  x <- unclass(as_stergm_control(ctl))
-  expect_identical(x[c("min_proposals", "max_proposals", "pval", "add", "discordance_fraction")],
-                   list(min_proposals = 2000, max_proposals = 5e4, pval = 0.2, add = 1, discordance_fraction = 0.3))
-  expect_null(x$per_node)
-  expect_false(x$separable)
-  expect_identical(as_stergm_control(ctl, 0)$discordance_fraction, 0)
-  x <- as_stergm_control(ctl, 0, per_node = 2, separable = TRUE)
-  expect_identical(c(x$per_node, x$separable), c(2, TRUE))
+  tergm_control <- list(
+    MCMC.burnin.min = 2000, MCMC.burnin.max = 5e4, MCMC.burnin.pval = 0.2,
+    MCMC.burnin.add = 1, MCMC.prop.args = list(discordance_fraction = 0.3)
+  )
+  control <- unclass(as_stergm_control(tergm_control))
+  expect_identical(
+    control[c(
+      "min_proposals", "max_proposals", "p_value_threshold",
+      "extra_proposals_factor", "discordance_fraction"
+    )],
+    list(
+      min_proposals = 2000, max_proposals = 5e4, p_value_threshold = 0.2,
+      extra_proposals_factor = 1, discordance_fraction = 0.3
+    )
+  )
+  expect_null(control$per_node)
+  expect_false(control$separable)
+  expect_identical(
+    as_stergm_control(tergm_control, 0)$discordance_fraction, 0
+  )
+  control <- as_stergm_control(tergm_control, 0,
+    per_node = 2, separable = TRUE
+  )
+  expect_identical(c(control$per_node, control$separable), c(2, TRUE))
   # named, and said in words
   expect_identical(stergm_control(exact = "types")$exact, "types")
-  expect_output(print(stergm_control(exact = "types")), "an exact draw by types")
-  expect_output(print(x), "the separable step, 2 proposals per node")
-  expect_output(print(stergm_control()), "tergm's chain, tergm's adaptive rule")
-  expect_error(stergm_control(separable = TRUE, exact = "types"), "not both")
+  expect_output(
+    print(stergm_control(exact = "types")), "an exact draw by types"
+  )
+  expect_output(print(control), "the separable step, 2 proposals per node")
+  expect_output(
+    print(stergm_control()), "tergm's chain, tergm's adaptive rule"
+  )
+  expect_output(print(stergm_control()), "p_value_threshold 0.5")
+  expect_error(
+    stergm_control(separable = TRUE, exact = "types"), "not both",
+    class = "ergmkit_error"
+  )
 })
 
 test_that("controls never drop or replace a setting silently", {
   # a calibration that found no number gives NA: an error, not tergm's rule
-  expect_error(stergm_control(per_node = NA), "calibration that found no number")
-  expect_error(stergm_control(per_node = -1), "positive number")
-  expect_error(stergm_control(per_node = c(1, 2)), "one positive number")
-  expect_error(stergm_control(exact = "thinning", per_node = 1), "without `per_node`")
-  expect_error(as_stergm_control(list(MCMC.burnin.min = 1000)), "not a tergm control list")
-  # the engine refuses the same in a control vector built by hand
-  x <- test_network(n = 50, n_edges = 0)
-  form <- ergm_spec(~ edges, x$attrs)
-  ctl <- stergm_control()
-  ctl$per_node <- NA
-  expect_error(compile_stergm(NULL, x$n, form, NULL, -3, NULL, x$attrs, ctl), "positive number")
-  ctl <- stergm_control()
-  ctl$per_nod <- 2
-  expect_error(compile_stergm(NULL, x$n, form, NULL, -3, NULL, x$attrs, ctl), "unused argument")
-  expect_error(compile_stergm(NULL, x$n, form, NULL, -3, NULL, x$attrs, c(1000, 1e5, 0.5, 1, 0.5, 0, 0)),
-               "must come from stergm_control")
+  expect_error(
+    stergm_control(per_node = NA), "calibration that found no number",
+    class = "ergmkit_error"
+  )
+  expect_error(
+    stergm_control(per_node = c(1, 2)), "one finite number",
+    class = "ergmkit_error"
+  )
+  # a malformed setting is named before it becomes JSON
+  malformed <- list(
+    list(discordance_fraction = NA), list(discordance_fraction = NULL),
+    list(min_proposals = "1000"), list(p_value_threshold = c(0.1, 0.2)),
+    list(per_node = Inf)
+  )
+  for (settings in malformed) {
+    expect_error(
+      do.call(stergm_control, settings),
+      paste0("`", names(settings), "` must be one finite number"),
+      class = "ergmkit_error"
+    )
+  }
+  expect_error(
+    stergm_control(exact = c("thinning", "types")), "`exact` must be NULL",
+    class = "ergmkit_error"
+  )
+  expect_error(
+    stergm_control(exact = "thinning", per_node = 1), "without `per_node`",
+    class = "ergmkit_error"
+  )
+  expect_error(
+    as_stergm_control(list(MCMC.burnin.min = 1000)),
+    "not a tergm control list",
+    class = "ergmkit_error"
+  )
+  # the engine checks the settings' ranges, when a model takes the control
+  x <- test_network(n_nodes = 50, n_edges = 0)
+  formation <- ergm_spec(~edges, x$node_attributes)
+  compile <- function(control) {
+    compile_stergm(
+      NULL, x$n_nodes, formation, NULL, -3, NULL,
+      x$node_attributes, control
+    )
+  }
+  expect_error(
+    compile(stergm_control(per_node = -1)), "finite and positive",
+    class = "ergmkit_error"
+  )
+  expect_error(
+    compile(stergm_control(min_proposals = 1000.5)), "expected u32",
+    class = "ergmkit_error"
+  )
+  expect_error(
+    compile(stergm_control(exact = "bogus")), "unknown variant `bogus`",
+    class = "ergmkit_error"
+  )
+  control <- stergm_control()
+  control$per_node <- NA
+  expect_error(
+    compile(control), "calibration that found no number",
+    class = "ergmkit_error"
+  )
+  control <- stergm_control()
+  control$per_nod <- 2
+  expect_error(
+    compile(control), "unknown setting `per_nod`",
+    class = "ergmkit_error"
+  )
+  expect_error(
+    compile(c(1000, 1e5, 0.5, 1, 0.5, 0, 0)), "must come from stergm_control",
+    class = "ergmkit_error"
+  )
 })
 
 test_that("seeds are u32 only, and errors come back as R conditions", {
-  x <- test_network(n = 50, n_edges = 0)
-  form <- ergm_spec(~ edges, x$attrs)
-  model <- compile_stergm(NULL, x$n, form, NULL, -3, NULL, x$attrs, stergm_control(exact = "thinning"))
-  expect_identical(compiled_step(model, seed = 2^32 - 1), compiled_step(model, seed = 2^32 - 1))
-  for (bad in list(2^32, -1, 1.5, NA, c(1, 2))) expect_error(compiled_step(model, seed = bad), "a u32")
+  x <- test_network(n_nodes = 50, n_edges = 0)
+  formation <- ergm_spec(~edges, x$node_attributes)
+  model <- compile_stergm(
+    NULL, x$n_nodes, formation, NULL, -3, NULL,
+    x$node_attributes, stergm_control(exact = "thinning")
+  )
+  expect_identical(
+    compiled_step(model, seed = 2^32 - 1), compiled_step(model, seed = 2^32 - 1)
+  )
+  for (bad in list(2^32, -1, 1.5, NA, c(1, 2))) {
+    expect_error(compiled_step(model, seed = bad), "a u32")
+  }
   # an engine error is an `ergmkit_error` condition raised in R, not a panic
   expect_error(compiled_set_coefs(model, c(-3, 1)), class = "ergmkit_error")
   expect_error(compiled_set_coefs(model, c(-3, 1)), "coefficients")
@@ -125,43 +275,86 @@ test_that("seeds are u32 only, and errors come back as R conditions", {
 ## outside the levels.
 test_that("attributes are coded the same whatever their type", {
   set.seed(5)
-  n <- 300
-  attrs <- list(race = sample(c("B", "H", "W"), n, TRUE), deg = sample(0:3, n, TRUE), hiv = sample(c(TRUE, FALSE), n, TRUE))
-  form <- ergm_spec(~ edges + nodematch("race") + nodefactor("deg") + nodefactor("hiv"), attrs)
-  coef <- c(-5, rep(0.2, length(form$names) - 1))
-  run <- function(a) simulate_stergm(NULL, n, form, NULL, coef, NULL, a, stergm_control(discordance_fraction = 0),
-                                     nsteps = 3, seed = 2)
-  ref <- run(attrs)
-  expect_gt(nrow(ref), 10)
-  expect_identical(run(modifyList(attrs, list(race = factor(attrs$race, levels = c("W", "H", "B"))))), ref)
-  expect_identical(run(modifyList(attrs, list(deg = as.numeric(attrs$deg)))), ref)
-  expect_identical(run(modifyList(attrs, list(hiv = as.integer(attrs$hiv)))), ref)
-  bad <- attrs
+  n_nodes <- 300
+  node_attributes <- list(
+    race = sample(c("B", "H", "W"), n_nodes, TRUE),
+    deg = sample(0:3, n_nodes, TRUE),
+    hiv = sample(c(TRUE, FALSE), n_nodes, TRUE)
+  )
+  formation <- ergm_spec(
+    ~ edges + nodematch("race") + nodefactor("deg") + nodefactor("hiv"),
+    node_attributes
+  )
+  coef <- c(-5, rep(0.2, length(formation$names) - 1))
+  run <- function(coded) {
+    simulate_stergm(NULL, n_nodes, formation, NULL, coef, NULL, coded,
+      stergm_control(discordance_fraction = 0),
+      n_steps = 3, seed = 2
+    )
+  }
+  reference <- run(node_attributes)
+  expect_gt(nrow(reference), 10)
+  recoded <- function(...) modifyList(node_attributes, list(...))
+  expect_identical(
+    run(recoded(race = factor(node_attributes$race, c("W", "H", "B")))),
+    reference
+  )
+  expect_identical(
+    run(recoded(deg = as.numeric(node_attributes$deg))), reference
+  )
+  expect_identical(
+    run(recoded(hiv = as.integer(node_attributes$hiv))), reference
+  )
+  bad <- node_attributes
   bad$deg[7] <- 9L
-  expect_error(run(bad), "attribute `deg`: node 7 has the value 9, not one of the levels")
-  expect_error(run(attrs[c("race", "hiv")]), "attribute `deg` is missing")
+  expect_error(
+    run(bad), "attribute `deg`: node 7 has the value 9, not one of the levels"
+  )
+  expect_error(
+    run(node_attributes[c("race", "hiv")]), "attribute `deg` is missing"
+  )
 })
 
 ## Proposals per node, and the separable step: its persistence model must be
 ## dyad-independent; a kept model steps it as the one-call simulation does.
 test_that("per-node proposals and the separable step", {
   set.seed(6)
-  n <- 400
-  attrs <- list(race = sample(c("B", "H", "W"), n, TRUE))
-  form <- ergm_spec(~ edges + nodematch("race") + concurrent, attrs)
-  pers <- ergm_spec(~ edges + nodematch("race"), attrs)
-  coef_form <- c(-6, 0.5, -0.5)
-  coef_pers <- c(3, 0.3)
-  el <- simulate_exact(n, ergm_spec(~edges, attrs), -5.5, attrs, seed = 1)
-  out <- simulate_stergm(el, n, form, pers, coef_form, coef_pers, attrs, stergm_control(per_node = 2), seed = 3)
-  expect_identical(attr(out, "n_mh"), 800L)
-  ctl <- stergm_control(per_node = 1, separable = TRUE)
-  a <- simulate_stergm(el, n, form, pers, coef_form, coef_pers, attrs, ctl, nsteps = 4, seed = 4)
-  expect_identical(attr(a, "n_mh"), rep(400L, 4))
-  expect_gt(nrow(a), nrow(el) / 2)
-  model <- compile_stergm(el, n, form, pers, coef_form, coef_pers, attrs, ctl)
-  expect_identical(compiled_step(model, 4, seed = 4), a)
-  deg <- ergm_spec(~ edges + concurrent, attrs)
-  expect_error(simulate_stergm(el, n, form, deg, coef_form, c(3, -1), attrs, ctl, seed = 1),
-               "dyad-independent persistence")
+  n_nodes <- 400
+  node_attributes <- list(race = sample(c("B", "H", "W"), n_nodes, TRUE))
+  formation <- ergm_spec(
+    ~ edges + nodematch("race") + concurrent, node_attributes
+  )
+  persistence <- ergm_spec(~ edges + nodematch("race"), node_attributes)
+  coef_formation <- c(-6, 0.5, -0.5)
+  coef_persistence <- c(3, 0.3)
+  edgelist <- simulate_exact(
+    n_nodes, ergm_spec(~edges, node_attributes), -5.5, node_attributes,
+    seed = 1
+  )
+  stepped <- simulate_stergm(edgelist, n_nodes, formation, persistence,
+    coef_formation, coef_persistence, node_attributes,
+    stergm_control(per_node = 2),
+    seed = 3
+  )
+  expect_identical(attr(stepped, "n_proposals"), 800L)
+  control <- stergm_control(per_node = 1, separable = TRUE)
+  separable <- simulate_stergm(edgelist, n_nodes, formation, persistence,
+    coef_formation, coef_persistence, node_attributes, control,
+    n_steps = 4, seed = 4
+  )
+  expect_identical(attr(separable, "n_proposals"), rep(400L, 4))
+  expect_gt(nrow(separable), nrow(edgelist) / 2)
+  model <- compile_stergm(
+    edgelist, n_nodes, formation, persistence,
+    coef_formation, coef_persistence, node_attributes, control
+  )
+  expect_identical(compiled_step(model, 4, seed = 4), separable)
+  degree_persistence <- ergm_spec(~ edges + concurrent, node_attributes)
+  expect_error(
+    simulate_stergm(edgelist, n_nodes, formation, degree_persistence,
+      coef_formation, c(3, -1), node_attributes, control,
+      seed = 1
+    ),
+    "dyad-independent persistence"
+  )
 })

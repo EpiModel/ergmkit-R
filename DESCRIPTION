@@ -3,17 +3,17 @@ Title: Simulation of ERGMs and STERGMs with the Rust Engine ergmkit
 Version: 0.1.0
 Authors@R: person("Adrien", "Le Guillou", email = "git@aleguillou.org",
     role = c("aut", "cre"), comment = c(ORCID = "0000-0002-4791-418X"))
-Description: Simulates separable temporal ERGMs (tergm's time step:
-    discordTNT proposals and tergm's adaptive number of them) and draws
-    dyad-independent ERGMs exactly, with the Rust crate ergmkit. ergm
-    formulas and fits become model specs, the language-agnostic description
-    the engine builds its models from; the simulations take and return
-    edgelists.
+Description: Simulates exponential-family random graph models (ERGMs)
+    and separable temporal ERGMs (STERGMs) with the Rust crate ergmkit:
+    tergm's time step (discordTNT proposals and tergm's adaptive number of
+    them), and exact draws from dyad-independent ERGMs. ergm formulas and
+    fits become model specs, the language-agnostic description the engine
+    builds its models from; the simulations take and return edgelists.
 License: GPL-3
 URL: https://github.com/EpiModel/ergmkit-R
 BugReports: https://github.com/EpiModel/ergmkit-R/issues
 Encoding: UTF-8
-Depends: R (>= 4.2)
+Depends: R (>= 4.4)
 Imports: jsonlite, stats, utils
 Suggests: ergm, network, networkLite, testthat (>= 3.0.0)
 SystemRequirements: Cargo (Rust's package manager), rustc >= 1.85

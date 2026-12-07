@@ -3,30 +3,45 @@
 \name{spec_json}
 \alias{spec_json}
 \alias{read_spec}
+\alias{parse_spec}
 \title{A spec as JSON, and back}
 \usage{
 spec_json(spec, file = NULL)
 
-read_spec(json)
+read_spec(file)
+
+parse_spec(text)
 }
 \arguments{
-\item{spec}{An \code{ergmkit_spec}.}
+\item{spec}{An \code{ergmkit_spec} (\code{\link[=ergm_spec]{ergm_spec()}}).}
 
-\item{file}{A path to write to, or \code{NULL} to return the text.}
+\item{file}{A path: to write to (\code{NULL} to return the text), or to read
+from.}
 
-\item{json}{JSON text, or a path to a JSON file.}
+\item{text}{JSON text: one string, or lines.}
 }
 \value{
 \code{spec_json()}: the JSON text (invisibly when written to \code{file}).
-\code{read_spec()}: an \code{ergmkit_spec}.
+\code{read_spec()} and \code{parse_spec()}: an \code{ergmkit_spec}.
 }
 \description{
 The JSON is the Rust crate's format (\code{ergmkit::ModelSpec}), the same for
-every binding: a spec written from R can be read in another language.
+every binding: a spec written from R can be read in another language. The
+package installs a copy of the crate's reference example,
+\code{system.file("extdata", "spec-example.json", package = "ergmkit")}: every
+term, a numeric attribute and blocks.
 }
 \examples{
 # the crate's reference example: every term, a numeric attribute, blocks()
-spec <- read_spec(system.file("extdata", "spec-example.json", package = "ergmkit"))
+spec <- read_spec(
+  system.file("extdata", "spec-example.json", package = "ergmkit")
+)
 spec
 cat(spec_json(spec))
+identical(parse_spec(spec_json(spec))$names, spec$names)
+}
+\seealso{
+The spec's format, its terms and their statistics:
+\href{https://github.com/EpiModel/ergmkit/blob/2676c637643f34d3409e8a6bc30edb6e092e30e3/README.md#the-model-spec-json}{The model spec}, in
+ergmkit's README.
 }

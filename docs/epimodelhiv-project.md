@@ -21,7 +21,7 @@ initialization. Everything else stays EpiModel's:
 | The R package ergmkit | this repository, github.com/EpiModel/ergmkit-R | Model specs from the fits' formulas, and compiled models stepped on edgelists. It carries the Rust crate, so it is all you install |
 | The EpiModel layer | epimodel-libergm, [`R/epimodel/ergmkit.R`](https://github.com/AdrienLeGuillou/epimodel-libergm/blob/main/R/epimodel/ergmkit.R): one file, sourced | The modules: `resim_nets_ergmkit()`, `initialize_msm_ergmkit()`, `initialize_net_ergmkit()`, and `calibrate_netest()` |
 | The layer's tests | epimodel-libergm, `R/epimodel/test-ergmkit.R` | SI models through the layer: the errors, the controls (the exact one-off draw included), restarts, EpiModel's t0 kept |
-| The Rust crate ergmkit | github.com/EpiModel/ergmkit; here in `src/rust/ergmkit` | The engine. Its wiki is in `src/rust/ergmkit/docs/wiki/` |
+| The Rust crate ergmkit | github.com/EpiModel/ergmkit; here in `src/rust/ergmkit` | The engine. Its [wiki](https://github.com/EpiModel/ergmkit/blob/2676c637643f34d3409e8a6bc30edb6e092e30e3/docs/wiki/Home.md) explains the method |
 | A project that uses them | EMTemplate_libergm (the EpiModelHIV template with pixi) | `pixi.toml` (task `install-ergmkit`) and `R/hpc_configs.R`: the install, locally and on the HPC |
 
 The four repositories are private: you need a `GITHUB_PAT` that can read them.
@@ -33,7 +33,8 @@ and is meant to move into EpiModel, with `initialize_msm_ergmkit()` going to Epi
 
 - **Rust:** cargo and rustc 1.85 or later, wherever the package is built, the HPC included. Use conda-forge's
   `rust` in a pixi environment, or rustup in your home directory.
-- **crates.io:** at the first build, cargo downloads extendr, serde, rand and libm.
+- **crates.io:** at the first build, cargo downloads extendr-api, serde_json, rand_xoshiro and the crate's own
+  dependencies.
 - **Versions tested:** EpiModel 2.7.0, EpiModelHIV-p 3.3.2, ergm 4.12.0 and tergm 4.2.2.
 
 ## 1. Install the R package
@@ -204,20 +205,22 @@ At 100k, each step forms 8% fewer main partnerships than the model says.
 control:
 
 ```r
-ergmkit_layer$calibrate_netest(est$fit_main)                     # tergm's chain
-ergmkit_layer$calibrate_netest(est$fit_main, separable = TRUE)   # the separable step, for networks with persistence
+# tergm's chain; then the separable step, for networks with persistence
+ergmkit_layer$calibrate_netest(est$fit_main, replicates = 4000, reference = 16)
+ergmkit_layer$calibrate_netest(est$fit_main, separable = TRUE, replicates = 4000, reference = 16)
 control <- control_msm(..., ergmkit.control = list(list(per_node = 2, separable = TRUE),
                                                    list(per_node = 0.5, separable = TRUE),
                                                    list(exact = "types")))   # main, casual, one-off
 ```
 
+- **The cost:** `replicates` and `reference` have no default. A calibration makes about `replicates * reference`
+  proposals per node; 4,000 and 16, as above, were the settings of the results below.
 - **The template's fits:** the calibration recommended 2 per node for main, in both modes. For casual it
   recommended 1 in tergm's chain and 0.5 in the separable step.
 - **Results change:** a change from tergm's rule changes the simulation, so calibrate the epidemic parameters
   with the setting you will use.
-- **Further reading:** the crate's wiki pages [Choosing a sampler](../src/rust/ergmkit/docs/wiki/13-Choosing-a-sampler.md),
-  [Exact draws](../src/rust/ergmkit/docs/wiki/6-Exact-draws.md) and
-  [Stopping rules](../src/rust/ergmkit/docs/wiki/12-Stopping-rules.md).
+- **Further reading:** the crate's wiki pages [Choosing a sampler](https://github.com/EpiModel/ergmkit/blob/2676c637643f34d3409e8a6bc30edb6e092e30e3/docs/wiki/13-Choosing-a-sampler.md),
+  [Exact draws](https://github.com/EpiModel/ergmkit/blob/2676c637643f34d3409e8a6bc30edb6e092e30e3/docs/wiki/6-Exact-draws.md) and [Stopping rules](https://github.com/EpiModel/ergmkit/blob/2676c637643f34d3409e8a6bc30edb6e092e30e3/docs/wiki/12-Stopping-rules.md).
 
 ## 6. Check that it ran
 
@@ -247,6 +250,6 @@ control <- control_msm(..., ergmkit.control = list(list(per_node = 2, separable 
 EpiModelHIV-p's `dat.updates` gives each network, at t0, degree attributes from the other fits' networks. Each
 fit's own network is then off target, so a simulation cannot simply start from it. EpiModel's t0 draws each
 network again from its fit, under those attributes. The crate's wiki page
-[Extending](../src/rust/ergmkit/docs/wiki/9-Extending.md#a-starting-network-a-reset) describes:
+[Extending](https://github.com/EpiModel/ergmkit/blob/2676c637643f34d3409e8a6bc30edb6e092e30e3/docs/wiki/9-Extending.md#a-starting-network-a-reset) describes:
 - what EpiModel does at t0;
 - the alternative, a reset drawn by ergmkit, and its cost.
