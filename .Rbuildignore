@@ -5,6 +5,7 @@
 ^README\.md$
 ^\.gitignore$
 ^\.lintr$
+^AGENTS\.md$
 ^docs$
 ^src/rust/ergmkit/\.github$
 ^src/rust/ergmkit/CHANGELOG\.md$
