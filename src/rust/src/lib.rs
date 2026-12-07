@@ -13,8 +13,8 @@
 
 use ergmkit::rand::SeedableRng;
 use ergmkit::{
-    AttrColumn, Calibration, Columns, CompiledStergm, Control, Draw, Dyad, Mode, ModelInput,
-    ModelSpec, Network, Rung, StopControl, TergmControl,
+    AttributeColumn, Calibration, Candidate, Columns, CompiledStergm, Control, Draw, Dyad,
+    ModelInput, ModelSpec, Network, Sampler, StopControl, TergmControl,
 };
 use extendr_api::prelude::*;
 use extendr_api::{Error, Result};
@@ -61,7 +61,7 @@ fn parse(json: &str) -> Result<ModelSpec> {
 /// `mode` 0 tergm's chain, 1 the separable step, 2 an exact draw by thinning,
 /// 3 by types.
 fn control(v: &[f64]) -> Result<Control> {
-    let &[min, max, pval, add, discordance_fraction, per_node, mode] = v else {
+    let &[min, max, pval, add, discordance_fraction, per_node, sampler] = v else {
         return Err(error(
             "control: c(min_proposals, max_proposals, pval, add, discordance_fraction, per_node, mode)",
         ));
@@ -83,11 +83,11 @@ fn control(v: &[f64]) -> Result<Control> {
             "control: per_node {per_node}, not a positive number (0 for tergm's rule)"
         )));
     };
-    let mode = match mode as i32 {
-        0 => Mode::Chain,
-        1 => Mode::Separable,
-        2 => Mode::Exact(Draw::Thinning),
-        3 => Mode::Exact(Draw::Types),
+    let sampler = match sampler as i32 {
+        0 => Sampler::Chain,
+        1 => Sampler::Separable,
+        2 => Sampler::Exact(Draw::Thinning),
+        3 => Sampler::Exact(Draw::Types),
         _ => {
             return Err(error(
                 "control: mode 0 (chain), 1 (separable), 2 or 3 (exact draw)",
@@ -97,7 +97,7 @@ fn control(v: &[f64]) -> Result<Control> {
     Ok(Control {
         stop,
         discordance_fraction,
-        mode,
+        sampler,
     })
 }
 
@@ -313,7 +313,10 @@ impl Levels {
         if let Some(s) = x.as_str_iter() {
             return s
                 .enumerate()
-                .map(|(node, v)| self.string(v).ok_or_else(|| outside(node, &format!("\"{v}\""))))
+                .map(|(node, v)| {
+                    self.string(v)
+                        .ok_or_else(|| outside(node, &format!("\"{v}\"")))
+                })
                 .collect();
         }
         let v = numbers(x).ok_or_else(|| {
@@ -325,7 +328,11 @@ impl Levels {
             .enumerate()
             .map(|(node, &c)| {
                 self.number(c).ok_or_else(|| {
-                    let value = if c.is_nan() { "NA".to_owned() } else { c.to_string() };
+                    let value = if c.is_nan() {
+                        "NA".to_owned()
+                    } else {
+                        c.to_string()
+                    };
                     outside(node, &value)
                 })
             })
@@ -336,20 +343,23 @@ impl Levels {
 /// The label of a factor's code `f` (1-based), as R prints it: `NA` for none.
 fn factor_label(x: &Robj, f: i32) -> String {
     x.get_attrib("levels")
-        .and_then(|l| l.as_str_iter().and_then(|mut s| s.nth(usize::try_from(f - 1).ok()?)))
+        .and_then(|l| {
+            l.as_str_iter()
+                .and_then(|mut s| s.nth(usize::try_from(f - 1).ok()?))
+        })
         .map_or_else(|| "NA".to_owned(), |s| format!("\"{s}\""))
 }
 
 /// A column of R values: coded with `levels` if categorical, as numbers if
 /// numeric.
-fn column(name: &str, levels: Option<&Levels>, x: &Robj) -> Result<AttrColumn> {
+fn column(name: &str, levels: Option<&Levels>, x: &Robj) -> Result<AttributeColumn> {
     if x.is_null() {
         return Err(error(format!("attribute `{name}` is missing")));
     }
     match levels {
-        Some(l) => Ok(AttrColumn::Codes(l.encode(name, x)?)),
+        Some(l) => Ok(AttributeColumn::Codes(l.encode(name, x)?)),
         None => numbers(x)
-            .map(AttrColumn::Values)
+            .map(AttributeColumn::Values)
             .ok_or_else(|| error(format!("attribute `{name}`: not a numeric vector"))),
     }
 }
@@ -460,7 +470,7 @@ struct Compiled {
 
 impl Compiled {
     /// The column of attribute `name` from raw values: coded if categorical.
-    fn column(&self, name: &str, x: &Robj) -> Result<AttrColumn> {
+    fn column(&self, name: &str, x: &Robj) -> Result<AttributeColumn> {
         if !self.names.iter().any(|n| n == name) {
             return Err(error(format!(
                 "attribute `{name}` is not read by the model"
@@ -597,8 +607,8 @@ fn rs_compiled_sync(
             .iter()
             .map(|(name, col)| {
                 let tail = match col {
-                    AttrColumn::Codes(v) => AttrColumn::Codes(v[n_kept..].to_vec()),
-                    AttrColumn::Values(v) => AttrColumn::Values(v[n_kept..].to_vec()),
+                    AttributeColumn::Codes(v) => AttributeColumn::Codes(v[n_kept..].to_vec()),
+                    AttributeColumn::Values(v) => AttributeColumn::Values(v[n_kept..].to_vec()),
                 };
                 (name.clone(), tail)
             })
@@ -610,8 +620,8 @@ fn rs_compiled_sync(
         // the crate updates only the nodes whose codes or values changed
         for (name, col) in columns {
             match col {
-                AttrColumn::Codes(v) => c.model.set_codes(&name, v),
-                AttrColumn::Values(v) => c.model.set_values(&name, v),
+                AttributeColumn::Codes(v) => c.model.set_codes(&name, v),
+                AttributeColumn::Values(v) => c.model.set_values(&name, v),
             }
             .map_err(engine_error)?;
         }
@@ -644,15 +654,17 @@ fn rs_compiled_set_attr(
 ) -> Robj {
     to_r((|| -> Result<()> {
         match (c.column(name, &values)?, nodes.as_integer_slice()) {
-            (AttrColumn::Codes(codes), Some(nodes)) => {
+            (AttributeColumn::Codes(codes), Some(nodes)) => {
                 let nodes: Vec<u32> = nodes.iter().map(|&v| (v - 1) as u32).collect();
                 c.model
                     .update_codes(name, &nodes, &codes)
                     .map_err(engine_error)
             }
-            (AttrColumn::Codes(codes), None) => c.model.set_codes(name, codes).map_err(engine_error),
-            (AttrColumn::Values(v), None) => c.model.set_values(name, v).map_err(engine_error),
-            (AttrColumn::Values(_), Some(_)) => Err(error(format!(
+            (AttributeColumn::Codes(codes), None) => {
+                c.model.set_codes(name, codes).map_err(engine_error)
+            }
+            (AttributeColumn::Values(v), None) => c.model.set_values(name, v).map_err(engine_error),
+            (AttributeColumn::Values(_), Some(_)) => Err(error(format!(
                 "attribute `{name}`: a numeric attribute takes every node's values"
             ))),
         }
@@ -712,26 +724,26 @@ fn rs_compiled_step(mut c: ExternalPtr<Compiled>, n_steps: i32, seed: &[f64]) ->
 fn rs_compiled_set_control(mut c: ExternalPtr<Compiled>, control_v: &[f64]) -> Robj {
     to_r((|| -> Result<()> {
         let control = control(control_v)?;
-        let mode = c.model.control().mode;
-        if control.mode != mode {
+        let sampler = c.model.control().sampler;
+        if control.sampler != sampler {
             return Err(error(format!(
                 "the sampler is fixed when the model is compiled: this model is {}, the control asks for {}; compile it again to change it",
-                mode_name(mode),
-                mode_name(control.mode)
+                sampler_name(sampler),
+                sampler_name(control.sampler)
             )));
         }
         c.model.set_control(control).map_err(engine_error)
     })())
 }
 
-/// A mode in words, as `compiled_info()` gives it.
-fn mode_name(mode: Mode) -> &'static str {
-    match mode {
-        Mode::Chain => "chain",
-        Mode::Separable => "separable",
-        Mode::Exact(Draw::Thinning) => "exact: thinning",
-        Mode::Exact(Draw::Types) => "exact: types",
-        // a mode added to ergmkit after this binding
+/// A sampler in words, as `compiled_info()` gives it.
+fn sampler_name(sampler: Sampler) -> &'static str {
+    match sampler {
+        Sampler::Chain => "chain",
+        Sampler::Separable => "separable",
+        Sampler::Exact(Draw::Thinning) => "exact: thinning",
+        Sampler::Exact(Draw::Types) => "exact: types",
+        // a sampler added to ergmkit after this binding
         _ => "unknown",
     }
 }
@@ -739,7 +751,8 @@ fn mode_name(mode: Mode) -> &'static str {
 /// Calibrates the number of proposals per node of a compiled STERGM's steps:
 /// `list(flows, per_node, passes, mean, lower, upper, equivalent, threshold,
 /// recommended)`, `flows` a list of the flows' `name`, `mean`, `sd`, `tested`
-/// and `needed` (NA if none), the rungs' values flow by flow within each rung.
+/// and `needed` (NA if none), the candidates' values flow by flow within each
+/// candidate.
 #[extendr]
 #[allow(clippy::too_many_arguments)]
 fn rs_compiled_calibrate(
@@ -778,17 +791,18 @@ fn rs_compiled_calibrate(
                 .map(|f| f.needed.map_or(Rfloat::na(), |n| Rfloat::from(n as f64)))
                 .collect::<Vec<_>>()
         );
-        let rungs = &report.rungs;
-        let flat = |f: &dyn Fn(&Rung) -> Vec<f64>| rungs.iter().flat_map(f).collect::<Vec<_>>();
+        let candidates = &report.candidates;
+        let flat =
+            |f: &dyn Fn(&Candidate) -> Vec<f64>| candidates.iter().flat_map(f).collect::<Vec<_>>();
         let na = |x: Option<f64>| x.map_or(Rfloat::na(), Rfloat::from);
         Ok(list!(
             flows = flows,
-            per_node = rungs.iter().map(|r| r.per_node).collect::<Vec<_>>(),
-            passes = rungs.iter().map(|r| r.passes).collect::<Vec<_>>(),
+            per_node = candidates.iter().map(|r| r.per_node).collect::<Vec<_>>(),
+            passes = candidates.iter().map(|r| r.passes).collect::<Vec<_>>(),
             mean = flat(&|r| r.mean.clone()),
             lower = flat(&|r| r.lower.clone()),
             upper = flat(&|r| r.upper.clone()),
-            equivalent = rungs
+            equivalent = candidates
                 .iter()
                 .flat_map(|r| r.equivalent.clone())
                 .collect::<Vec<_>>(),
@@ -816,7 +830,7 @@ fn rs_compiled_info(c: ExternalPtr<Compiled>) -> List {
         n_edges = c.model.network().n_edges() as i32,
         types_formation = f as i32,
         types_persistence = p as i32,
-        mode = mode_name(control.mode),
+        mode = sampler_name(control.sampler),
         stop = stop,
         per_node = Rfloat::from(per_node),
         discordance_fraction = control.discordance_fraction
