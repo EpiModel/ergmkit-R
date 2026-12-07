@@ -23,7 +23,7 @@ test_that("the example JSON spec is the spec of its formula", {
   expect_length(spec$names, 21)
 })
 
-test_that("the README's simulation from the example spec runs", {
+test_that("a simulation from the example spec runs", {
   spec <- read_spec(
     system.file("extdata", "spec-example.json", package = "ergmkit")
   )
