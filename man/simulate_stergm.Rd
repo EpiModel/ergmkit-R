@@ -31,8 +31,8 @@ and persistence models, one per statistic of their specs
 (\code{\link[=spec_coefs]{spec_coefs()}}); -Inf for structural zeros. \code{coef_persistence} is \code{NULL}
 without a persistence model.}
 
-\item{node_attributes}{The nodes' attributes, raw values: a named list
-with those of every spec.}
+\item{node_attributes}{The nodes' attributes, numbers (as for
+\code{\link[=ergm_spec]{ergm_spec()}}): a named list with those of every spec.}
 
 \item{control}{\code{\link[=stergm_control]{stergm_control()}}.}
 

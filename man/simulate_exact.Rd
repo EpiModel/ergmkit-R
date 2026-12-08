@@ -20,8 +20,8 @@ simulate_exact(
 
 \item{coef}{Its coefficients, one per statistic (\code{\link[=spec_coefs]{spec_coefs()}}).}
 
-\item{node_attributes}{The nodes' attributes, raw values: a named list
-with those of every spec.}
+\item{node_attributes}{The nodes' attributes, numbers (as for
+\code{\link[=ergm_spec]{ergm_spec()}}): a named list with those of every spec.}
 
 \item{method}{\code{"thinning"} (by Poisson thinning, any attributes) or
 \code{"types"} (by node types, categorical attributes only).}
@@ -37,5 +37,5 @@ Every dyad is an edge independently, with its probability under the model.
 }
 \seealso{
 The two draws, and which is faster when:
-\href{https://github.com/EpiModel/ergmkit/blob/2676c637643f34d3409e8a6bc30edb6e092e30e3/docs/wiki/6-Exact-draws.md}{Exact draws}, in ergmkit's wiki.
+\href{https://github.com/EpiModel/ergmkit/blob/aabcf4c437d03b67dd7f69167da0876eaf85ac2e/docs/wiki/6-Exact-draws.md}{Exact draws}, in ergmkit's wiki.
 }

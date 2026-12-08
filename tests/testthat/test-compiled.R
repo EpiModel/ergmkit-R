@@ -1,5 +1,5 @@
 ## A compiled STERGM kept from step to step and synced with compiled_sync():
-## ids, raw attributes (strings, integers, numbers) and the network,
+## ids, attributes (integers and doubles) and the network,
 ## departures anywhere and arrivals last. It runs the chains of
 ## simulate_stergm() (a model compiled for one call) with the same inputs and
 ## seeds.
@@ -7,7 +7,7 @@ test_that("a synced model steps as one-call simulations do", {
   set.seed(2)
   n_nodes <- 300
   node_attributes <- list(
-    race = sample(c("B", "H", "W"), n_nodes, TRUE),
+    race = sample(1:3, n_nodes, TRUE),
     deg = sample(0:3, n_nodes, TRUE),
     age = runif(n_nodes, 18, 65)
   )
@@ -39,7 +39,7 @@ test_that("a synced model steps as one-call simulations do", {
         shift(edgelist[kept_edges, 1]), shift(edgelist[kept_edges, 2])
       )
       arrivals <- list(
-        race = sample(c("B", "H", "W"), 3, TRUE),
+        race = sample(1:3, 3, TRUE),
         deg = sample(0:3, 3, TRUE),
         age = runif(3, 18, 65)
       )
@@ -86,16 +86,23 @@ test_that("a synced model steps as one-call simulations do", {
     "no attribute `age`|no attribute `deg`",
     class = "ergmkit_error"
   )
-  node_attributes$race[3] <- "Q"
+  as_strings <- node_attributes
+  as_strings$race <- as.character(as_strings$race)
+  expect_error(
+    compiled_sync(model, ids, as_strings, edgelist),
+    "attribute `race`: not numbers",
+    class = "ergmkit_error"
+  )
+  node_attributes$race[3] <- 9L
   expect_error(
     compiled_sync(model, ids, node_attributes, edgelist),
-    'node 3 has the value "Q", not one of the levels',
+    "node 3 has the value 9, not one of the levels",
     class = "ergmkit_error"
   )
 })
 
 test_that("compiled models refuse what they fix", {
-  node_attributes <- list(race = rep(c("B", "W"), 25))
+  node_attributes <- list(race = rep(1:2, 25))
   formation <- ergm_spec(~ edges + nodematch("race"), node_attributes)
   model <- compile_stergm(
     NULL, 50, formation, NULL, c(-3, -Inf), NULL,
@@ -109,10 +116,10 @@ test_that("compiled models refuse what they fix", {
     compiled_set_coefs(model, c(-3, -Inf), 2), "persistence coefficients",
     class = "ergmkit_error"
   )
-  node_attributes$race[1] <- "Q"
+  node_attributes$race[1] <- 9L
   expect_error(
     compiled_sync(model, 1:50, node_attributes, NULL),
-    'the value "Q", not one of the levels',
+    "the value 9, not one of the levels",
     class = "ergmkit_error"
   )
   # a persistence model is its spec and coefficients, both or neither
@@ -124,7 +131,7 @@ test_that("compiled models refuse what they fix", {
 })
 
 test_that("the sampler is fixed at compilation, and shown", {
-  node_attributes <- list(race = rep(c("B", "W"), 25))
+  node_attributes <- list(race = rep(1:2, 25))
   formation <- ergm_spec(~ edges + nodematch("race"), node_attributes)
   persistence <- ergm_spec(~edges, node_attributes)
   model <- compile_stergm(

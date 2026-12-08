@@ -17,8 +17,8 @@
 #'   and persistence models, one per statistic of their specs
 #'   ([spec_coefs()]); -Inf for structural zeros. `coef_persistence` is `NULL`
 #'   without a persistence model.
-#' @param node_attributes The nodes' attributes, raw values: a named list
-#'   with those of every spec.
+#' @param node_attributes The nodes' attributes, numbers (as for
+#'   [ergm_spec()]): a named list with those of every spec.
 #' @param control [stergm_control()].
 #' @param n_steps The number of time steps.
 #' @param seed `NULL` to seed the engine from R's generator, or a whole number

@@ -1,7 +1,7 @@
 example_attributes <- list(
   age.grp = 1:5,
-  race = c("B", "H", "W", "B", "H"),
-  role.class = c("I", "R", "V", "I", "R"),
+  race = c(1L, 2L, 3L, 1L, 2L),
+  role.class = c(0L, 1L, 2L, 0L, 1L),
   age = c(18, 25, 33, 47, 64)
 )
 
@@ -11,7 +11,7 @@ test_that("the example JSON spec is the spec of its formula", {
   spec <- read_spec(path)
   from_formula <- ergm_spec(
     ~ edges + nodematch("age.grp", diff = TRUE) + nodefactor("race") +
-      nodematch("race", levels = c("B", "H")) + nodemix("role.class") +
+      nodematch("race", levels = c(1, 2)) + nodemix("role.class") +
       nodecov("age") + absdiff("age", pow = 0.5) + concurrent +
       degrange(from = 3) + isolates,
     example_attributes,
@@ -31,8 +31,8 @@ test_that("a simulation from the example spec runs", {
   n_nodes <- 500
   node_attributes <- list(
     age.grp = sample(1:5, n_nodes, TRUE),
-    race = sample(c("B", "H", "W"), n_nodes, TRUE),
-    role.class = sample(c("I", "R", "V"), n_nodes, TRUE),
+    race = sample(1:3, n_nodes, TRUE),
+    role.class = sample(0:2, n_nodes, TRUE),
     age = runif(n_nodes, 18, 65)
   )
   coef_formation <- spec_coefs(spec, c(
@@ -50,9 +50,9 @@ test_that("a simulation from the example spec runs", {
   expect_gt(nrow(edgelist), 0)
   degree <- tabulate(c(edgelist), n_nodes)
   expect_lte(max(degree), 2)
-  # no edge within the blocked role pairs (I-I, R-R)
+  # no edge within the blocked role pairs (0-0, 1-1)
   roles <- matrix(node_attributes$role.class[edgelist], ncol = 2)
-  expect_false(any(roles[, 1] == roles[, 2] & roles[, 1] %in% c("I", "R")))
+  expect_false(any(roles[, 1] == roles[, 2] & roles[, 1] %in% 0:1))
 })
 
 test_that("the installed example is a copy of the crate's reference example", {

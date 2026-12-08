@@ -6,7 +6,7 @@ test_that("exact draws are on target, by thinning and by types", {
   coef <- c(-5, 0, 0.4, 0.8, 1)
   # the expected number of edges, summed over dyads
   pairs <- t(combn(x$n_nodes, 2))
-  code <- match(x$node_attributes$race, c("B", "H", "W"))
+  code <- x$node_attributes$race
   race_effect <- c(0, 0.4, 0.8)
   grp <- x$node_attributes$grp
   same_grp <- grp[pairs[, 1]] == grp[pairs[, 2]]
@@ -129,9 +129,9 @@ test_that("inputs are checked by the engine", {
     class = "ergmkit_error"
   )
   bad <- x$node_attributes
-  bad$race[3] <- "Q"
+  bad$race[3] <- 9L
   expect_error(
-    simulate(NULL, c(-3, 0, 0, 0), bad), 'value "Q", not one of the levels',
+    simulate(NULL, c(-3, 0, 0, 0), bad), "value 9, not one of the levels",
     class = "ergmkit_error"
   )
 })
@@ -270,22 +270,23 @@ test_that("seeds are u32 only, and errors come back as R conditions", {
   expect_error(compiled_set_coefs(model, c(-3, 1)), "coefficients")
 })
 
-## Raw attributes are coded on the Rust side as match() would: the same chain
-## whatever the vectors' type, and an error naming the node for a value
-## outside the levels.
+## Attributes are coded by value on the Rust side: the same chain whatever
+## the vectors' type, and an error naming the node outside the levels.
 test_that("attributes are coded the same whatever their type", {
   set.seed(5)
   n_nodes <- 300
   node_attributes <- list(
-    race = sample(c("B", "H", "W"), n_nodes, TRUE),
+    race = sample(1:3, n_nodes, TRUE),
     deg = sample(0:3, n_nodes, TRUE),
     hiv = sample(c(TRUE, FALSE), n_nodes, TRUE)
   )
   formation <- ergm_spec(
-    ~ edges + nodematch("race") + nodefactor("deg") + nodefactor("hiv"),
+    ~ edges + nodematch("race", diff = TRUE) + nodefactor("deg") +
+      nodefactor("hiv"),
     node_attributes
   )
-  coef <- c(-5, rep(0.2, length(formation$names) - 1))
+  # distinct coefficients, so that codes swapped between levels change the chain
+  coef <- c(-5, seq(-0.6, 0.6, length.out = length(formation$names) - 1))
   run <- function(coded) {
     simulate_stergm(NULL, n_nodes, formation, NULL, coef, NULL, coded,
       stergm_control(discordance_fraction = 0),
@@ -296,8 +297,7 @@ test_that("attributes are coded the same whatever their type", {
   expect_gt(nrow(reference), 10)
   recoded <- function(...) modifyList(node_attributes, list(...))
   expect_identical(
-    run(recoded(race = factor(node_attributes$race, c("W", "H", "B")))),
-    reference
+    run(recoded(race = as.numeric(node_attributes$race))), reference
   )
   expect_identical(
     run(recoded(deg = as.numeric(node_attributes$deg))), reference
@@ -313,10 +313,18 @@ test_that("attributes are coded the same whatever their type", {
   expect_error(
     run(node_attributes[c("race", "hiv")]), "attribute `deg` is missing"
   )
+  for (refused in list(
+    as.character(node_attributes$race), factor(node_attributes$race)
+  )) {
+    expect_error(
+      run(recoded(race = refused)), "attribute `race`: not numbers",
+      class = "ergmkit_error"
+    )
+  }
 })
 
-## Integer levels: the table lookup (integers, doubles), a factor and levels
-## coded by value give the same chain, and the same error outside the levels.
+## Integer levels: the table lookup (integers, doubles) and levels coded by
+## value give the same chain, and the same error outside the levels.
 test_that("integer levels: the same codes and errors on every path", {
   set.seed(7)
   n_nodes <- 300
@@ -342,7 +350,6 @@ test_that("integer levels: the same codes and errors on every path", {
   halves <- list(grp = grp / 2)
   reference <- run(halves, spec_of(halves))
   expect_gt(nrow(reference), 10)
-  expect_identical(run(list(grp = factor(grp, c(3, -2, 0)))), reference)
   expect_identical(run(node_attributes), reference)
   expect_identical(run(list(grp = as.numeric(grp))), reference)
   # -0 is 0, as in match()
@@ -383,7 +390,7 @@ test_that("integer levels: the same codes and errors on every path", {
 test_that("per-node proposals and the separable step", {
   set.seed(6)
   n_nodes <- 400
-  node_attributes <- list(race = sample(c("B", "H", "W"), n_nodes, TRUE))
+  node_attributes <- list(race = sample(1:3, n_nodes, TRUE))
   formation <- ergm_spec(
     ~ edges + nodematch("race") + concurrent, node_attributes
   )

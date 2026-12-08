@@ -68,10 +68,10 @@ test_that("a formula keeps its terms' order and the attributes' levels", {
   )
   expect_s3_class(spec, "ergmkit_spec")
   expect_identical(spec$names, c(
-    "edges", paste0("nodefactor.race.", c("B", "H", "W")),
+    "edges", paste0("nodefactor.race.", 1:3),
     paste0("nodematch.grp.", 1:4), "absdiff.age"
   ))
-  expect_identical(spec$levels$race, c("B", "H", "W"))
+  expect_identical(spec$levels$race, 1:3)
   expect_identical(spec$levels$grp, 1:4)
   expect_output(print(spec), "4 terms, 9 statistics")
 })
@@ -83,7 +83,7 @@ test_that("coefficients map by name, dropped levels at 0", {
     x$node_attributes
   )
   coef <- c(
-    edges = -4, nodefactor.race.H = 0.2, nodefactor.race.W = 0.3,
+    edges = -4, nodefactor.race.2 = 0.2, nodefactor.race.3 = 0.3,
     `offset(nodematch.grp.2)` = -Inf
   )
   full <- spec_coefs(spec, coef)
@@ -94,7 +94,7 @@ test_that("coefficients map by name, dropped levels at 0", {
     as.numeric(seq_along(spec$names))
   )
   expect_error(
-    spec_coefs(spec, c(nodefactor.race.Q = 1)), "matches no statistic",
+    spec_coefs(spec, c(nodefactor.race.9 = 1)), "matches no statistic",
     class = "ergmkit_error"
   )
   expect_error(spec_coefs(spec, 1:3), "unnamed", class = "ergmkit_error")
@@ -108,7 +108,7 @@ test_that("ergm fits map onto specs", {
   expect_identical(
     unname(mapped$coef[names(stats::coef(fit))]), unname(stats::coef(fit))
   )
-  expect_identical(unname(mapped$coef["nodefactor.race.B"]), 0)
+  expect_identical(unname(mapped$coef["nodefactor.race.1"]), 0)
 })
 
 test_that("unsupported terms, arguments and constraints are refused, by name", {
@@ -130,6 +130,44 @@ test_that("unsupported terms, arguments and constraints are refused, by name", {
   refused(~edges, "unsupported constraint", ~ bd(maxout = 1))
 })
 
+## Attributes are numbers, as in the crate: integers, doubles, or logicals as
+## 0 and 1; strings and factors are refused, and so is a spec whose levels
+## are not numbers.
+test_that("attributes are numbers", {
+  x <- test_network()
+  not_numbers <- "attribute `race`: not numbers"
+  as_strings <- list(race = c("B", "H", "W")[x$node_attributes$race])
+  expect_error(
+    ergm_spec(~ nodefactor("race"), as_strings), not_numbers,
+    class = "ergmkit_error"
+  )
+  expect_error(
+    ergm_spec(~ nodefactor("race"), lapply(as_strings, factor)), not_numbers,
+    class = "ergmkit_error"
+  )
+  expect_error(
+    ergm_spec(~ nodecov("race"), as_strings), not_numbers,
+    class = "ergmkit_error"
+  )
+  logical_spec <- ergm_spec(
+    ~ nodefactor("hiv", levels = TRUE), list(hiv = c(TRUE, FALSE, TRUE))
+  )
+  expect_identical(
+    logical_spec$names, c("nodefactor.hiv.0", "nodefactor.hiv.1")
+  )
+  expect_identical(logical_spec$levels$hiv, 0:1)
+  text_levels <- sub(
+    '"levels":["1","2","3"]', '"levels":["B","H","W"]',
+    ergm_spec(~ nodefactor("race"), x$node_attributes)$json,
+    fixed = TRUE
+  )
+  expect_error(
+    parse_spec(text_levels),
+    'attribute `race`: levels "B", "H", "W" are not numbers',
+    class = "ergmkit_error"
+  )
+})
+
 test_that("blocks() become structural zeros, not statistics", {
   x <- test_network()
   spec <- ergm_spec(~ edges + nodefactor("race"), x$node_attributes,
@@ -137,7 +175,7 @@ test_that("blocks() become structural zeros, not statistics", {
   )
   expect_length(spec$names, 4)
   expect_identical(
-    spec$definition$blocks[[1]]$pairs, list(list("B", "B"), list("H", "H"))
+    spec$definition$blocks[[1]]$pairs, list(list("1", "1"), list("2", "2"))
   )
 })
 
@@ -152,7 +190,7 @@ test_that("specs survive JSON", {
   path <- tempfile(fileext = ".json")
   spec_json(spec, path)
   expect_identical(read_spec(path)$names, spec$names)
-  # coded by labels: the same draws
+  # levels read back from their labels as numbers: the same draws
   coef <- c(-4, 0.5, -0.001)
   expect_identical(
     simulate_exact(x$n_nodes, back, coef, x$node_attributes, seed = 3),

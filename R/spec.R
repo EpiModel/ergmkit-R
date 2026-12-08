@@ -26,11 +26,15 @@
 #'
 #' @param formula An ergm formula; its left-hand side, if any, is ignored.
 #' @param node_attributes The nodes' attributes: a named list, a data frame,
-#'   or a `network` or `networkLite` object. They give the levels of each
-#'   categorical attribute: its sorted unique values, as ergm takes them. Give
-#'   the fit's network ([from_ergm()] does): the levels are then the fit's,
-#'   and a compiled model refuses a value outside them, with an error naming
-#'   it, rather than simulating a level that has no coefficient.
+#'   or a `network` or `networkLite` object. Each is numbers: an integer,
+#'   double or logical vector (`FALSE` and `TRUE` as 0 and 1); strings and
+#'   factors are refused, to be recoded as integers. They give the levels of
+#'   each categorical attribute: its sorted unique values, as ergm takes
+#'   them. Give the fit's network ([from_ergm()] does): the levels are then
+#'   the fit's, and a compiled model refuses a value outside them, with an
+#'   error naming it, rather than simulating a level that has no coefficient.
+#'   ergm names a logical attribute's levels `FALSE` and `TRUE`, ergmkit 0
+#'   and 1: recode it as integers before fitting to map coefficients by name.
 #' @param constraints `NULL` or `~.` for none, or a formula of `blocks()`
 #'   terms.
 #' @return An `ergmkit_spec`: `definition` (the spec, as a list), `json` (the
@@ -41,7 +45,7 @@
 #'   ergmkit's README.
 #' @examples
 #' node_attributes <- list(
-#'   race = rep(c("B", "H", "W"), 20), age = 20 + 1:60 %% 30
+#'   race = rep(1:3, 20), age = 20 + 1:60 %% 30
 #' )
 #' spec <- ergm_spec(
 #'   ~ edges + nodefactor("race") + absdiff("age"), node_attributes
@@ -60,10 +64,11 @@ ergm_spec <- function(formula, node_attributes, constraints = NULL) {
           "attribute `", name, "` is not among the nodes' attributes"
         ))
       }
+      if (!is_numbers(values)) stop(not_numbers_error(name))
       if (anyNA(values)) {
         stop(ergmkit_error("attribute `", name, "` has missing values"))
       }
-      attribute_levels[[name]] <<- sort(unique(values))
+      attribute_levels[[name]] <<- sort(unique(as_numbers(values)))
     }
     attribute_levels[[name]]
   }
@@ -85,9 +90,7 @@ ergm_spec <- function(formula, node_attributes, constraints = NULL) {
   }
   attribute_specs <- lapply(names(kinds), function(name) {
     if (kinds[[name]] == "numeric") {
-      if (!is.numeric(node_attributes[[name]])) {
-        stop(ergmkit_error("attribute `", name, "` is not numeric"))
-      }
+      if (!is_numbers(node_attributes[[name]])) stop(not_numbers_error(name))
       list(name = name, numeric = TRUE)
     } else {
       list(name = name, levels = as.list(as.character(levels_of(name))))
@@ -103,6 +106,28 @@ ergm_spec <- function(formula, node_attributes, constraints = NULL) {
   }
   categorical <- names(kinds)[unlist(kinds) == "categorical"]
   new_spec(definition, attribute_levels[categorical])
+}
+
+#' Whether an attribute's values are numbers: integers, doubles, or logicals
+#' (0 and 1); not strings or factors
+#' @noRd
+is_numbers <- function(values) {
+  is.numeric(values) || is.logical(values)
+}
+
+#' An attribute's values as numbers: logicals as the integers 0 and 1
+#' @noRd
+as_numbers <- function(values) {
+  if (is.logical(values)) as.integer(values) else values
+}
+
+#' The error of an attribute given as something other than numbers
+#' @noRd
+not_numbers_error <- function(name) {
+  ergmkit_error(
+    "attribute `", name, "`: not numbers; attributes are integer, double or ",
+    "logical vectors (recode strings and factors as integers)"
+  )
 }
 
 #' An `ergmkit_spec`, with ergm's names of its statistics (from the engine)
@@ -199,7 +224,16 @@ parse_spec <- function(text) {
   attribute_levels <- list()
   for (attribute in definition$attributes) {
     if (!isTRUE(attribute$numeric)) {
-      attribute_levels[[attribute$name]] <- unlist(attribute$levels)
+      labels <- unlist(attribute$levels)
+      levels <- suppressWarnings(as.numeric(labels))
+      if (anyNA(levels)) {
+        stop(ergmkit_error(
+          "attribute `", attribute$name, "`: levels ",
+          paste0("\"", labels[is.na(levels)], "\"", collapse = ", "),
+          " are not numbers; ergmkit codes nodes by number"
+        ))
+      }
+      attribute_levels[[attribute$name]] <- levels
     }
   }
   new_spec(definition, attribute_levels, text)
@@ -281,8 +315,8 @@ change_stats <- function(spec, node_attributes, edgelist, n_nodes, dyads) {
   )
 }
 
-#' The attributes a spec reads, in its order: `values`, their raw vectors in
-#' `node_attributes` (coded on the Rust side, as `match()` would), and
+#' The attributes a spec reads, in its order: `values`, their vectors in
+#' `node_attributes` (coded on the Rust side, by value), and
 #' `levels`, each categorical one's levels (`NULL` for a numeric one). Empty
 #' lists for no spec.
 #' @noRd

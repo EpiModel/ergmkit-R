@@ -3,7 +3,7 @@
 test_network <- function(n_nodes = 60, n_edges = 70, seed = 1) {
   set.seed(seed)
   node_attributes <- list(
-    race = sample(c("B", "H", "W"), n_nodes, TRUE),
+    race = sample(1:3, n_nodes, TRUE),
     grp = sample(1:4, n_nodes, TRUE),
     age = round(runif(n_nodes, 15, 65), 1)
   )

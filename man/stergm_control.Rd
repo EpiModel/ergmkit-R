@@ -81,7 +81,7 @@ stergm_control(exact = "types")
 }
 \seealso{
 Which sampler and stopping rule for which model, and why:
-\href{https://github.com/EpiModel/ergmkit/blob/2676c637643f34d3409e8a6bc30edb6e092e30e3/docs/wiki/13-Choosing-a-sampler.md}{Choosing a sampler} and
-\href{https://github.com/EpiModel/ergmkit/blob/2676c637643f34d3409e8a6bc30edb6e092e30e3/docs/wiki/12-Stopping-rules.md}{Stopping rules}, in ergmkit's
+\href{https://github.com/EpiModel/ergmkit/blob/aabcf4c437d03b67dd7f69167da0876eaf85ac2e/docs/wiki/13-Choosing-a-sampler.md}{Choosing a sampler} and
+\href{https://github.com/EpiModel/ergmkit/blob/aabcf4c437d03b67dd7f69167da0876eaf85ac2e/docs/wiki/12-Stopping-rules.md}{Stopping rules}, in ergmkit's
 wiki. \code{\link[=ergm_spec]{ergm_spec()}} says which terms are dyad-independent.
 }

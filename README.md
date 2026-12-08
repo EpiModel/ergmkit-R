@@ -29,15 +29,15 @@ cargo's jobs (1 by default).
 ```r
 library(ergmkit)
 n_nodes <- 1000
-node_attributes <- list(race = sample(c("B", "H", "W"), n_nodes, TRUE), age = runif(n_nodes, 18, 65))
+node_attributes <- list(race = sample(1:3, n_nodes, TRUE), age = runif(n_nodes, 18, 65))
 
 formation <- ergm_spec(~ edges + nodematch("race") + nodefactor("race") + absdiff("age") + concurrent,
                        node_attributes)
 persistence <- ergm_spec(~ edges, node_attributes)
 formation$names
-#> "edges" "nodematch.race" "nodefactor.race.B" "nodefactor.race.H" "nodefactor.race.W" "absdiff.age" "concurrent"
+#> "edges" "nodematch.race" "nodefactor.race.1" "nodefactor.race.2" "nodefactor.race.3" "absdiff.age" "concurrent"
 
-coef_formation <- spec_coefs(formation, c(edges = -10, nodematch.race = 0.5, nodefactor.race.H = 0.2,
+coef_formation <- spec_coefs(formation, c(edges = -10, nodematch.race = 0.5, nodefactor.race.2 = 0.2,
                                           absdiff.age = -0.05, concurrent = -0.5))
 edgelist <- NULL
 for (week in 1:52) {
@@ -52,14 +52,14 @@ nrow(edgelist)
 - **The R interface:** the help pages, from `?ergmkit`. `?ergm_spec` says which terms, attributes and constraints
   are supported; `?stergm_control` which arguments pick which sampler.
 - **The engine's method**, in ergmkit's wiki at the commit this package vendors:
-  [Choosing a sampler](https://github.com/EpiModel/ergmkit/blob/2676c637643f34d3409e8a6bc30edb6e092e30e3/docs/wiki/13-Choosing-a-sampler.md)
+  [Choosing a sampler](https://github.com/EpiModel/ergmkit/blob/aabcf4c437d03b67dd7f69167da0876eaf85ac2e/docs/wiki/13-Choosing-a-sampler.md)
   (which sampler for which model, and why),
-  [Stopping rules](https://github.com/EpiModel/ergmkit/blob/2676c637643f34d3409e8a6bc30edb6e092e30e3/docs/wiki/12-Stopping-rules.md)
+  [Stopping rules](https://github.com/EpiModel/ergmkit/blob/aabcf4c437d03b67dd7f69167da0876eaf85ac2e/docs/wiki/12-Stopping-rules.md)
   (how many proposals, and how the calibration measures them),
-  [Exact draws](https://github.com/EpiModel/ergmkit/blob/2676c637643f34d3409e8a6bc30edb6e092e30e3/docs/wiki/6-Exact-draws.md),
-  and the [wiki's home](https://github.com/EpiModel/ergmkit/blob/2676c637643f34d3409e8a6bc30edb6e092e30e3/docs/wiki/Home.md)
+  [Exact draws](https://github.com/EpiModel/ergmkit/blob/aabcf4c437d03b67dd7f69167da0876eaf85ac2e/docs/wiki/6-Exact-draws.md),
+  and the [wiki's home](https://github.com/EpiModel/ergmkit/blob/aabcf4c437d03b67dd7f69167da0876eaf85ac2e/docs/wiki/Home.md)
   for the rest. The format of the JSON model spec is in
-  [ergmkit's README](https://github.com/EpiModel/ergmkit/blob/2676c637643f34d3409e8a6bc30edb6e092e30e3/README.md#the-model-spec-json).
+  [ergmkit's README](https://github.com/EpiModel/ergmkit/blob/aabcf4c437d03b67dd7f69167da0876eaf85ac2e/README.md#the-model-spec-json).
 - **EpiModel:** the layer that steps EpiModel's networks with this package lives outside it, in epimodel-libergm's
   `R/epimodel/ergmkit.R`. [docs/epimodelhiv-project.md](docs/epimodelhiv-project.md) says how to set up an
   EpiModelHIV-p project with it; [docs/benchmark-epimodelhiv.md](docs/benchmark-epimodelhiv.md) compares its run

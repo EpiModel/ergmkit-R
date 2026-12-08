@@ -10,11 +10,15 @@ ergm_spec(formula, node_attributes, constraints = NULL)
 \item{formula}{An ergm formula; its left-hand side, if any, is ignored.}
 
 \item{node_attributes}{The nodes' attributes: a named list, a data frame,
-or a \code{network} or \code{networkLite} object. They give the levels of each
-categorical attribute: its sorted unique values, as ergm takes them. Give
-the fit's network (\code{\link[=from_ergm]{from_ergm()}} does): the levels are then the fit's,
-and a compiled model refuses a value outside them, with an error naming
-it, rather than simulating a level that has no coefficient.}
+or a \code{network} or \code{networkLite} object. Each is numbers: an integer,
+double or logical vector (\code{FALSE} and \code{TRUE} as 0 and 1); strings and
+factors are refused, to be recoded as integers. They give the levels of
+each categorical attribute: its sorted unique values, as ergm takes
+them. Give the fit's network (\code{\link[=from_ergm]{from_ergm()}} does): the levels are then
+the fit's, and a compiled model refuses a value outside them, with an
+error naming it, rather than simulating a level that has no coefficient.
+ergm names a logical attribute's levels \code{FALSE} and \code{TRUE}, ergmkit 0
+and 1: recode it as integers before fitting to map coefficients by name.}
 
 \item{constraints}{\code{NULL} or \code{~.} for none, or a formula of \code{blocks()}
 terms.}
@@ -55,7 +59,7 @@ Any other term, argument or constraint is an error that names it.
 
 \examples{
 node_attributes <- list(
-  race = rep(c("B", "H", "W"), 20), age = 20 + 1:60 \%\% 30
+  race = rep(1:3, 20), age = 20 + 1:60 \%\% 30
 )
 spec <- ergm_spec(
   ~ edges + nodefactor("race") + absdiff("age"), node_attributes
@@ -64,6 +68,6 @@ spec$names
 }
 \seealso{
 The spec's format, its terms and their statistics:
-\href{https://github.com/EpiModel/ergmkit/blob/2676c637643f34d3409e8a6bc30edb6e092e30e3/README.md#the-model-spec-json}{The model spec}, in
+\href{https://github.com/EpiModel/ergmkit/blob/aabcf4c437d03b67dd7f69167da0876eaf85ac2e/README.md#the-model-spec-json}{The model spec}, in
 ergmkit's README.
 }

@@ -9,8 +9,8 @@ change_stats(spec, node_attributes, edgelist, n_nodes, dyads)
 \arguments{
 \item{spec}{An \code{ergmkit_spec} (\code{\link[=ergm_spec]{ergm_spec()}}).}
 
-\item{node_attributes}{The nodes' attributes, raw values: a named list
-with those of every spec.}
+\item{node_attributes}{The nodes' attributes, numbers (as for
+\code{\link[=ergm_spec]{ergm_spec()}}): a named list with those of every spec.}
 
 \item{edgelist}{The current edges: a two-column matrix of 1-based node
 positions (row k of \code{node_attributes}), or \code{NULL} for none.}

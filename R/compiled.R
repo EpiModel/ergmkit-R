@@ -52,7 +52,7 @@ compile_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
 #' @inheritParams compiled_step
 #' @param ids The nodes' ids now: numbers, one per node.
 #' @param node_attributes The nodes' attributes now: a named list with every
-#'   attribute of the specs, raw values (as for [ergm_spec()]).
+#'   attribute of the specs, numbers (as for [ergm_spec()]).
 #' @param edgelist The network now: a two-column matrix of 1-based positions
 #'   in `ids` (row k of `node_attributes`), not of the ids themselves, as in
 #'   tergmLite's edgelists; or `NULL`.

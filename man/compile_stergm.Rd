@@ -30,8 +30,8 @@ and persistence models, one per statistic of their specs
 (\code{\link[=spec_coefs]{spec_coefs()}}); -Inf for structural zeros. \code{coef_persistence} is \code{NULL}
 without a persistence model.}
 
-\item{node_attributes}{The nodes' attributes, raw values: a named list
-with those of every spec.}
+\item{node_attributes}{The nodes' attributes, numbers (as for
+\code{\link[=ergm_spec]{ergm_spec()}}): a named list with those of every spec.}
 
 \item{control}{\code{\link[=stergm_control]{stergm_control()}}.}
 
@@ -53,5 +53,5 @@ seeds.
 }
 \seealso{
 How a compiled model steps and what it keeps:
-\href{https://github.com/EpiModel/ergmkit/blob/2676c637643f34d3409e8a6bc30edb6e092e30e3/docs/wiki/5-Time-step.md}{The time step}, in ergmkit's wiki.
+\href{https://github.com/EpiModel/ergmkit/blob/aabcf4c437d03b67dd7f69167da0876eaf85ac2e/docs/wiki/5-Time-step.md}{The time step}, in ergmkit's wiki.
 }

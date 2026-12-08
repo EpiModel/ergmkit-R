@@ -12,7 +12,7 @@ compiled_sync(model, ids, node_attributes, edgelist)
 \item{ids}{The nodes' ids now: numbers, one per node.}
 
 \item{node_attributes}{The nodes' attributes now: a named list with every
-attribute of the specs, raw values (as for \code{\link[=ergm_spec]{ergm_spec()}}).}
+attribute of the specs, numbers (as for \code{\link[=ergm_spec]{ergm_spec()}}).}
 
 \item{edgelist}{The network now: a two-column matrix of 1-based positions
 in \code{ids} (row k of \code{node_attributes}), not of the ids themselves, as in

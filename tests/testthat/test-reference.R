@@ -15,10 +15,10 @@ reference_nodes <- function() {
   list(
     n_nodes = n_nodes,
     node_attributes = list(
-      race = sample(c("B", "H", "W"), n_nodes, TRUE),
+      race = sample(1:3, n_nodes, TRUE),
       deg = sample(0:3, n_nodes, TRUE),
       age = round(runif(n_nodes, 18, 65), 2),
-      risk = factor(sample(c("lo", "hi"), n_nodes, TRUE))
+      risk = sample(c(2L, 1L), n_nodes, TRUE)
     )
   )
 }
@@ -38,7 +38,7 @@ reference_models <- function(node_attributes) {
     coef_formation = spec_coefs(formation, c(
       edges = -6.5, nodematch.race = 0.6, nodefactor.deg.1 = 0.1,
       nodefactor.deg.2 = 0.2, absdiff.age = -0.03, concurrent = -0.5,
-      mix.risk.hi.lo = 0.3
+      mix.risk.1.2 = 0.3
     )),
     coef_persistence = c(3, 0.4)
   )
@@ -176,18 +176,15 @@ test_that("a compiled model synced over steps draws the recorded steps", {
       shift <- function(v) v - findInterval(v, departed)
       edgelist <- cbind(shift(edgelist[kept, 1]), shift(edgelist[kept, 2]))
       arrivals <- list(
-        race = sample(c("B", "H", "W"), 3, TRUE),
+        race = sample(1:3, 3, TRUE),
         deg = sample(0:3, 3, TRUE),
         age = round(runif(3, 18, 65), 2),
-        risk = factor(sample(c("lo", "hi"), 3, TRUE))
+        risk = sample(c(2L, 1L), 3, TRUE)
       )
-      node_attributes <- Map(function(x, y) {
-        if (is.factor(x)) {
-          factor(c(as.character(x[-departed]), as.character(y)), levels(x))
-        } else {
-          c(x[-departed], y)
-        }
-      }, node_attributes, arrivals[names(node_attributes)])
+      node_attributes <- Map(
+        function(x, y) c(x[-departed], y),
+        node_attributes, arrivals[names(node_attributes)]
+      )
       ids <- c(ids[-departed], last_id + 1:3)
       last_id <- last_id + 3
     }
