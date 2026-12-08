@@ -176,6 +176,14 @@ test_that("attributes are numbers", {
     'attribute `race`: levels "1.0", "03" are not numbers as R writes them',
     class = "ergmkit_error"
   )
+  # integer levels that R writes shorter as doubles still read back
+  large <- ergm_spec(~ nodefactor("g"), list(g = c(1L, 100000L)))
+  expect_identical(parse_spec(spec_json(large))$names, large$names)
+  expect_error(
+    parse_spec(sub('"100000"', '"1e+05","100000"', large$json, fixed = TRUE)),
+    'levels "1e+05", "100000" are the same number',
+    fixed = TRUE, class = "ergmkit_error"
+  )
   expect_error(
     ergm_spec(~ nodecov("nope"), x$node_attributes),
     "attribute `nope` is not among the nodes' attributes",

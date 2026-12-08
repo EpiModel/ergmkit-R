@@ -230,13 +230,26 @@ parse_spec <- function(text) {
     if (!isTRUE(attribute$numeric)) {
       labels <- unlist(attribute$levels)
       level_values <- suppressWarnings(as.numeric(labels))
-      # each label R's text for its number, as ergm_spec() writes it
-      is_refused <- is.na(level_values) | labels != as.character(level_values)
+      integer_text <- suppressWarnings(as.character(as.integer(level_values)))
+      # R's text for each number, as a double or an integer: ergm_spec()
+      # writes 100000L as "100000" and 1e5 as "1e+05"
+      is_written_by_r <- labels == as.character(level_values) |
+        (!is.na(integer_text) & labels == integer_text)
+      is_refused <- is.na(level_values) | !is_written_by_r
       if (any(is_refused)) {
         stop(ergmkit_error(
           "attribute `", attribute$name, "`: levels ",
           paste0("\"", labels[is_refused], "\"", collapse = ", "),
           " are not numbers as R writes them; ergmkit codes nodes by number"
+        ))
+      }
+      # "100000" and "1e+05" are both R's text for one number
+      repeated <- level_values %in% level_values[duplicated(level_values)]
+      if (any(repeated)) {
+        stop(ergmkit_error(
+          "attribute `", attribute$name, "`: levels ",
+          paste0("\"", labels[repeated], "\"", collapse = ", "),
+          " are the same number"
         ))
       }
       attribute_levels[[attribute$name]] <- level_values
