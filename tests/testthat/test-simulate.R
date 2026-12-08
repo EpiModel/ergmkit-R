@@ -315,6 +315,69 @@ test_that("attributes are coded the same whatever their type", {
   )
 })
 
+## Integer levels: the table lookup (integers, doubles), a factor and levels
+## coded by value give the same chain, and the same error outside the levels.
+test_that("integer levels: the same codes and errors on every path", {
+  set.seed(7)
+  n_nodes <- 300
+  # a negative minimum and gaps in the range of the levels
+  grp <- sample(c(-2L, 0L, 3L), n_nodes, TRUE)
+  node_attributes <- list(grp = grp)
+  spec_of <- function(node_attributes) {
+    ergm_spec(
+      ~ edges + nodematch("grp", diff = TRUE) + nodefactor("grp"),
+      node_attributes
+    )
+  }
+  formation <- spec_of(node_attributes)
+  # distinct coefficients, so that codes swapped between levels change the chain
+  coef <- c(-5, seq(-0.6, 0.6, length.out = length(formation$names) - 1))
+  run <- function(coded, spec = formation) {
+    simulate_stergm(NULL, n_nodes, spec, NULL, coef, NULL, coded,
+      stergm_control(discordance_fraction = 0),
+      n_steps = 3, seed = 4
+    )
+  }
+  # levels that are not integers are coded by value, without the table
+  halves <- list(grp = grp / 2)
+  reference <- run(halves, spec_of(halves))
+  expect_gt(nrow(reference), 10)
+  expect_identical(run(list(grp = factor(grp, c(3, -2, 0)))), reference)
+  expect_identical(run(node_attributes), reference)
+  expect_identical(run(list(grp = as.numeric(grp))), reference)
+  # -0 is 0, as in match()
+  expect_identical(run(list(grp = ifelse(grp == 0L, -0, grp))), reference)
+
+  outside <- function(value, node = 5) {
+    coded <- as.numeric(grp)
+    coded[node] <- value
+    coded
+  }
+  error_of <- function(node, value) {
+    sprintf(
+      "attribute `grp`: node %d has the value %s, not one of the levels",
+      node, value
+    )
+  }
+  expect_error(run(list(grp = outside(1))), error_of(5, 1), fixed = TRUE)
+  expect_error(run(list(grp = outside(2.5))), error_of(5, 2.5), fixed = TRUE)
+  expect_error(run(list(grp = outside(NA))), error_of(5, "NA"), fixed = TRUE)
+  expect_error(run(list(grp = outside(Inf))), error_of(5, "inf"), fixed = TRUE)
+  expect_error(run(list(grp = outside(4))), error_of(5, 4), fixed = TRUE)
+  expect_error(
+    run(list(grp = outside(1e19))), error_of(5, "10000000000000000000"),
+    fixed = TRUE
+  )
+  expect_error(
+    run(list(grp = as.integer(outside(-3, node = 9)))), error_of(9, -3),
+    fixed = TRUE
+  )
+  expect_error(
+    run(list(grp = as.integer(outside(NA, node = 1)))), error_of(1, "NA"),
+    fixed = TRUE
+  )
+})
+
 ## Proposals per node, and the separable step: its persistence model must be
 ## dyad-independent; a kept model steps it as the one-call simulation does.
 test_that("per-node proposals and the separable step", {

@@ -8,24 +8,31 @@ use extendr_api::Result;
 use extendr_api::prelude::*;
 use std::collections::HashMap;
 
+/// An R integer as a number: NA as NaN.
+fn integer_number(v: i32) -> f64 {
+    if v == i32::MIN {
+        f64::NAN
+    } else {
+        f64::from(v)
+    }
+}
+
+/// A number as an error message shows it: NA for NaN.
+fn number_text(v: f64) -> String {
+    if v.is_nan() {
+        "NA".to_owned()
+    } else {
+        v.to_string()
+    }
+}
+
 /// The numbers of an R vector: doubles, integers or logicals (NA as NaN).
 pub(crate) fn numbers(x: &Robj) -> Option<Vec<f64>> {
     if let Some(values) = x.as_real_slice() {
         return Some(values.to_vec());
     }
     if let Some(values) = x.as_integer_slice() {
-        return Some(
-            values
-                .iter()
-                .map(|&v| {
-                    if v == i32::MIN {
-                        f64::NAN
-                    } else {
-                        f64::from(v)
-                    }
-                })
-                .collect(),
-        );
+        return Some(values.iter().map(|&v| integer_number(v)).collect());
     }
     x.as_logical_slice().map(|values| {
         values
@@ -59,6 +66,45 @@ pub(crate) enum Levels {
 /// A number as a key: its bits, with -0 as 0.
 fn number_key(v: f64) -> u64 {
     if v == 0.0 { 0 } else { v.to_bits() }
+}
+
+/// The code of the integer `v` in dense levels (`Levels::Dense`), `u32::MAX`
+/// for no level.
+fn dense_code(min: i64, table: &[u32], v: i64) -> u32 {
+    match v
+        .checked_sub(min)
+        .and_then(|offset| usize::try_from(offset).ok())
+    {
+        Some(offset) if offset < table.len() => table[offset],
+        _ => u32::MAX,
+    }
+}
+
+/// The code of the number `v` in dense levels (`Levels::Dense`), `u32::MAX`
+/// for no level.
+fn dense_code_of_number(min: i64, table: &[u32], v: f64) -> u32 {
+    if v.fract() == 0.0 {
+        dense_code(min, table, v as i64)
+    } else {
+        u32::MAX
+    }
+}
+
+/// The codes of `values` by `code_of` (`u32::MAX` for no level), or the first
+/// node whose value is not a level: one allocation, one pass.
+fn dense_codes<T: Copy>(
+    values: &[T],
+    code_of: impl Fn(T) -> u32,
+) -> std::result::Result<Vec<u32>, usize> {
+    let mut codes = Vec::with_capacity(values.len());
+    for (node, &value) in values.iter().enumerate() {
+        let code = code_of(value);
+        if code == u32::MAX {
+            return Err(node);
+        }
+        codes.push(code);
+    }
+    Ok(codes)
 }
 
 impl Levels {
@@ -105,13 +151,8 @@ impl Levels {
     /// The code of a number, if it is a level.
     fn code_of_number(&self, v: f64) -> Option<u32> {
         match self {
-            Levels::Dense { min, table } if v.fract() == 0.0 => {
-                let offset = (v as i64).checked_sub(*min)?;
-                usize::try_from(offset)
-                    .ok()
-                    .and_then(|k| table.get(k))
-                    .copied()
-                    .filter(|&code| code != u32::MAX)
+            Levels::Dense { min, table } => {
+                Some(dense_code_of_number(*min, table, v)).filter(|&code| code != u32::MAX)
             }
             Levels::Numbers(codes) => codes.get(&number_key(v)).copied(),
             // as R's match(), a number against strings is its text
@@ -161,6 +202,24 @@ impl Levels {
                 })
                 .collect();
         }
+        // integers and doubles against integer levels: a table lookup per
+        // value, without the general path's conversions
+        if let Levels::Dense { min, table } = self {
+            if let Some(values) = x.as_integer_slice() {
+                return dense_codes(values, |v| {
+                    if v == i32::MIN {
+                        u32::MAX
+                    } else {
+                        dense_code(*min, table, i64::from(v))
+                    }
+                })
+                .map_err(|node| outside(node, &number_text(integer_number(values[node]))));
+            }
+            if let Some(values) = x.as_real_slice() {
+                return dense_codes(values, |v| dense_code_of_number(*min, table, v))
+                    .map_err(|node| outside(node, &number_text(values[node])));
+            }
+        }
         if let Some(strings) = x.as_str_iter() {
             return strings
                 .enumerate()
@@ -179,14 +238,8 @@ impl Levels {
             .iter()
             .enumerate()
             .map(|(node, &v)| {
-                self.code_of_number(v).ok_or_else(|| {
-                    let value = if v.is_nan() {
-                        "NA".to_owned()
-                    } else {
-                        v.to_string()
-                    };
-                    outside(node, &value)
-                })
+                self.code_of_number(v)
+                    .ok_or_else(|| outside(node, &number_text(v)))
             })
             .collect()
     }
