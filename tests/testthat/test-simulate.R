@@ -315,6 +315,58 @@ test_that("attributes are coded the same whatever their type", {
   )
 })
 
+## Integer levels are coded by a table lookup for integer and double vectors;
+## a factor takes the general path. Both give the same chain, and a value
+## outside the levels the same error, whichever the path.
+test_that("integer levels: the same codes and errors on every path", {
+  set.seed(7)
+  n_nodes <- 300
+  # a negative minimum and gaps in the range of the levels
+  grp <- sample(c(-2L, 0L, 3L), n_nodes, TRUE)
+  node_attributes <- list(grp = grp)
+  formation <- ergm_spec(
+    ~ edges + nodematch("grp", diff = TRUE) + nodefactor("grp"),
+    node_attributes
+  )
+  coef <- c(-5, rep(0.3, length(formation$names) - 1))
+  run <- function(coded) {
+    simulate_stergm(NULL, n_nodes, formation, NULL, coef, NULL, coded,
+      stergm_control(discordance_fraction = 0),
+      n_steps = 3, seed = 4
+    )
+  }
+  reference <- run(list(grp = factor(grp, c(3, -2, 0))))
+  expect_gt(nrow(reference), 10)
+  expect_identical(run(node_attributes), reference)
+  expect_identical(run(list(grp = as.numeric(grp))), reference)
+  # -0 is 0, as in match()
+  expect_identical(run(list(grp = ifelse(grp == 0L, -0, grp))), reference)
+
+  outside <- function(value, node = 5) {
+    coded <- as.numeric(grp)
+    coded[node] <- value
+    coded
+  }
+  error_of <- function(node, value) {
+    sprintf(
+      "attribute `grp`: node %d has the value %s, not one of the levels",
+      node, value
+    )
+  }
+  expect_error(run(list(grp = outside(1))), error_of(5, 1), fixed = TRUE)
+  expect_error(run(list(grp = outside(2.5))), error_of(5, 2.5), fixed = TRUE)
+  expect_error(run(list(grp = outside(NA))), error_of(5, "NA"), fixed = TRUE)
+  expect_error(run(list(grp = outside(Inf))), error_of(5, "inf"), fixed = TRUE)
+  expect_error(
+    run(list(grp = as.integer(outside(-3, node = 9)))), error_of(9, -3),
+    fixed = TRUE
+  )
+  expect_error(
+    run(list(grp = as.integer(outside(NA, node = 1)))), error_of(1, "NA"),
+    fixed = TRUE
+  )
+})
+
 ## Proposals per node, and the separable step: its persistence model must be
 ## dyad-independent; a kept model steps it as the one-call simulation does.
 test_that("per-node proposals and the separable step", {
