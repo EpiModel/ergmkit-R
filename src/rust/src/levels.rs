@@ -80,6 +80,16 @@ fn dense_code(min: i64, table: &[u32], v: i64) -> u32 {
     }
 }
 
+/// The code of the number `v` in dense levels (`Levels::Dense`), `u32::MAX`
+/// for no level.
+fn dense_code_of_number(min: i64, table: &[u32], v: f64) -> u32 {
+    if v.fract() == 0.0 {
+        dense_code(min, table, v as i64)
+    } else {
+        u32::MAX
+    }
+}
+
 /// The codes of `values` by `code_of` (`u32::MAX` for no level), or the first
 /// node whose value is not a level: one allocation, one pass.
 fn dense_codes<T: Copy>(
@@ -141,8 +151,8 @@ impl Levels {
     /// The code of a number, if it is a level.
     fn code_of_number(&self, v: f64) -> Option<u32> {
         match self {
-            Levels::Dense { min, table } if v.fract() == 0.0 => {
-                Some(dense_code(*min, table, v as i64)).filter(|&code| code != u32::MAX)
+            Levels::Dense { min, table } => {
+                Some(dense_code_of_number(*min, table, v)).filter(|&code| code != u32::MAX)
             }
             Levels::Numbers(codes) => codes.get(&number_key(v)).copied(),
             // as R's match(), a number against strings is its text
@@ -206,14 +216,8 @@ impl Levels {
                 .map_err(|node| outside(node, &number_text(integer_number(values[node]))));
             }
             if let Some(values) = x.as_real_slice() {
-                return dense_codes(values, |v| {
-                    if v.fract() == 0.0 {
-                        dense_code(*min, table, v as i64)
-                    } else {
-                        u32::MAX
-                    }
-                })
-                .map_err(|node| outside(node, &number_text(values[node])));
+                return dense_codes(values, |v| dense_code_of_number(*min, table, v))
+                    .map_err(|node| outside(node, &number_text(values[node])));
             }
         }
         if let Some(strings) = x.as_str_iter() {
