@@ -1,6 +1,7 @@
-//! The coding of attributes: raw R values to the codes of a categorical
-//! attribute's levels, as R's `match()` would, or to the values of a numeric
-//! one.
+//! The coding of attributes: R numbers (integers, doubles, or logicals as 0
+//! and 1) to the codes of a categorical attribute's levels, by value, or to
+//! the values of a numeric one. Strings and factors are refused, as in the
+//! crate, which takes numbers only.
 
 use crate::error;
 use ergmkit::{AttributeColumn, Columns, ModelSpec};
@@ -26,8 +27,12 @@ fn number_text(v: f64) -> String {
     }
 }
 
-/// The numbers of an R vector: doubles, integers or logicals (NA as NaN).
+/// The numbers of an R vector: doubles, integers or logicals (NA as NaN); not
+/// a factor, whose integers are codes of its labels.
 pub(crate) fn numbers(x: &Robj) -> Option<Vec<f64>> {
+    if x.inherits("factor") {
+        return None;
+    }
     if let Some(values) = x.as_real_slice() {
         return Some(values.to_vec());
     }
@@ -50,17 +55,21 @@ pub(crate) fn numbers(x: &Robj) -> Option<Vec<f64>> {
     })
 }
 
-/// The levels of a categorical attribute as R values, to code raw values as
-/// R's `match()` would.
+/// The error of an attribute given as something other than numbers.
+fn not_numbers(name: &str) -> extendr_api::Error {
+    error(format!(
+        "attribute `{name}`: not numbers; attributes are integer, double or logical vectors (recode strings and factors as integers)"
+    ))
+}
+
+/// The levels of a categorical attribute, to code numbers by value.
 #[derive(Debug)]
 pub(crate) enum Levels {
     /// Integer levels in `min..min + table.len()`: the code of `v` is
     /// `table[v - min]` (`u32::MAX` for no level).
     Dense { min: i64, table: Vec<u32> },
-    /// Other numeric levels, by value.
+    /// Other levels, by value.
     Numbers(HashMap<u64, u32>),
-    /// String levels.
-    Strings(HashMap<String, u32>),
 }
 
 /// A number as a key: its bits, with -0 as 0.
@@ -108,21 +117,9 @@ fn dense_codes<T: Copy>(
 }
 
 impl Levels {
-    /// The levels of a vector of R values (numbers or strings), in code order.
+    /// The levels of a vector of R numbers, in code order.
     pub(crate) fn new(name: &str, levels: &Robj) -> Result<Levels> {
-        if let Some(strings) = levels.as_str_iter() {
-            return Ok(Levels::Strings(
-                strings
-                    .enumerate()
-                    .map(|(code, s)| (s.to_owned(), code as u32))
-                    .collect(),
-            ));
-        }
-        let values = numbers(levels).ok_or_else(|| {
-            error(format!(
-                "attribute `{name}`: levels neither numbers nor strings"
-            ))
-        })?;
+        let values = numbers(levels).ok_or_else(|| not_numbers(name))?;
         let is_integral = values.iter().all(|x| x.is_finite() && x.fract() == 0.0);
         let (min, max) = values
             .iter()
@@ -155,24 +152,10 @@ impl Levels {
                 Some(dense_code_of_number(*min, table, v)).filter(|&code| code != u32::MAX)
             }
             Levels::Numbers(codes) => codes.get(&number_key(v)).copied(),
-            // as R's match(), a number against strings is its text
-            Levels::Strings(codes) if v.fract() == 0.0 => {
-                codes.get(&format!("{}", v as i64)).copied()
-            }
-            _ => None,
         }
     }
 
-    /// The code of a string, if it is a level.
-    fn code_of_string(&self, s: &str) -> Option<u32> {
-        match self {
-            Levels::Strings(codes) => codes.get(s).copied(),
-            _ => s.parse::<f64>().ok().and_then(|v| self.code_of_number(v)),
-        }
-    }
-
-    /// The codes of an R vector of values (numbers, strings, logicals or a
-    /// factor).
+    /// The codes of an R vector of numbers.
     fn encode(&self, name: &str, x: &Robj) -> Result<Vec<u32>> {
         let outside = |node: usize, value: &str| {
             error(format!(
@@ -180,27 +163,9 @@ impl Levels {
                 node + 1
             ))
         };
+        // a factor's integers are codes of its labels, not the values
         if x.inherits("factor") {
-            let label_codes: Vec<Option<u32>> = x
-                .get_attrib("levels")
-                .and_then(|labels| {
-                    labels
-                        .as_str_iter()
-                        .map(|labels| labels.map(|s| self.code_of_string(s)).collect())
-                })
-                .ok_or_else(|| error(format!("attribute `{name}`: a factor without levels")))?;
-            return x
-                .as_integer_slice()
-                .unwrap_or(&[])
-                .iter()
-                .enumerate()
-                .map(|(node, &f)| {
-                    usize::try_from(f - 1)
-                        .ok()
-                        .and_then(|f| label_codes.get(f).copied().flatten())
-                        .ok_or_else(|| outside(node, &factor_label(x, f)))
-                })
-                .collect();
+            return Err(not_numbers(name));
         }
         // integers and doubles against integer levels: a table lookup per
         // value, without the general path's conversions
@@ -220,20 +185,7 @@ impl Levels {
                     .map_err(|node| outside(node, &number_text(values[node])));
             }
         }
-        if let Some(strings) = x.as_str_iter() {
-            return strings
-                .enumerate()
-                .map(|(node, s)| {
-                    self.code_of_string(s)
-                        .ok_or_else(|| outside(node, &format!("\"{s}\"")))
-                })
-                .collect();
-        }
-        let values = numbers(x).ok_or_else(|| {
-            error(format!(
-                "attribute `{name}`: neither numbers, strings, logicals nor a factor"
-            ))
-        })?;
+        let values = numbers(x).ok_or_else(|| not_numbers(name))?;
         values
             .iter()
             .enumerate()
@@ -245,18 +197,7 @@ impl Levels {
     }
 }
 
-/// The label of a factor's code `f` (1-based), as R prints it: `NA` for none.
-fn factor_label(x: &Robj, f: i32) -> String {
-    x.get_attrib("levels")
-        .and_then(|labels| {
-            labels
-                .as_str_iter()
-                .and_then(|mut labels| labels.nth(usize::try_from(f - 1).ok()?))
-        })
-        .map_or_else(|| "NA".to_owned(), |s| format!("\"{s}\""))
-}
-
-/// A column of R values: coded with `levels` if categorical, as numbers if
+/// A column of R numbers: coded with `levels` if categorical, as values if
 /// numeric.
 pub(crate) fn column(name: &str, levels: Option<&Levels>, x: &Robj) -> Result<AttributeColumn> {
     if x.is_null() {
@@ -266,7 +207,7 @@ pub(crate) fn column(name: &str, levels: Option<&Levels>, x: &Robj) -> Result<At
         Some(levels) => Ok(AttributeColumn::Codes(levels.encode(name, x)?)),
         None => numbers(x)
             .map(AttributeColumn::Values)
-            .ok_or_else(|| error(format!("attribute `{name}`: not a numeric vector"))),
+            .ok_or_else(|| not_numbers(name)),
     }
 }
 
