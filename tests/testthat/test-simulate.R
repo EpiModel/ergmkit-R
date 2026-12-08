@@ -315,19 +315,18 @@ test_that("attributes are coded the same whatever their type", {
   )
 })
 
-## Integer levels are coded by a table lookup for integer and double vectors;
-## a factor takes the general path, and levels that are not integers are coded
-## by value. All give the same chain, and a value outside the levels the same
-## error, whichever the path.
+## Integer levels: the table lookup (integers, doubles), a factor and levels
+## coded by value give the same chain, and the same error outside the levels.
 test_that("integer levels: the same codes and errors on every path", {
   set.seed(7)
   n_nodes <- 300
   # a negative minimum and gaps in the range of the levels
   grp <- sample(c(-2L, 0L, 3L), n_nodes, TRUE)
   node_attributes <- list(grp = grp)
-  spec_of <- function(attributes) {
+  spec_of <- function(node_attributes) {
     ergm_spec(
-      ~ edges + nodematch("grp", diff = TRUE) + nodefactor("grp"), attributes
+      ~ edges + nodematch("grp", diff = TRUE) + nodefactor("grp"),
+      node_attributes
     )
   }
   formation <- spec_of(node_attributes)
