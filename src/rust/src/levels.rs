@@ -119,7 +119,11 @@ fn dense_codes<T: Copy>(
 impl Levels {
     /// The levels of a vector of R numbers, in code order.
     pub(crate) fn new(name: &str, levels: &Robj) -> Result<Levels> {
-        let values = numbers(levels).ok_or_else(|| not_numbers(name))?;
+        let values = numbers(levels).ok_or_else(|| {
+            error(format!(
+                "attribute `{name}`: the spec's levels are not numbers"
+            ))
+        })?;
         let is_integral = values.iter().all(|x| x.is_finite() && x.fract() == 0.0);
         let (min, max) = values
             .iter()
@@ -241,7 +245,7 @@ pub(crate) fn spec_levels(spec: &ModelSpec, levels: &List) -> Result<Vec<Option<
         .collect()
 }
 
-/// A spec's attribute columns by name, from R's raw vectors and levels, both
+/// A spec's attribute columns by name, from R's number vectors and levels, both
 /// in the spec's order.
 pub(crate) fn spec_columns(spec: &ModelSpec, values: &List, levels: &List) -> Result<Columns> {
     if values.len() != spec.attributes.len() {

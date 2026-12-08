@@ -30,7 +30,7 @@ fn rs_coef_index(spec_json: &str, names: Vec<String>) -> Robj {
 /// statistics for the `dyads` of the network of `edgelist` (both two-column
 /// matrices of 1-based nodes): one row of n_stats values per dyad, rows one
 /// after the other. `values` and `levels` are the spec's attributes, in its
-/// order: raw values, and each categorical one's levels.
+/// order: their numbers, and each categorical one's levels.
 #[extendr]
 fn rs_change_stats(
     n_nodes: i32,

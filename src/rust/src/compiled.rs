@@ -13,7 +13,7 @@ use std::collections::HashMap;
 
 /// A compiled STERGM kept from step to step: its nodes' ids, and the
 /// attributes its specs read by name, with each categorical one's levels (to
-/// code raw values).
+/// code their numbers).
 #[derive(Debug)]
 struct Compiled {
     model: CompiledStergm,
@@ -23,7 +23,7 @@ struct Compiled {
 }
 
 impl Compiled {
-    /// Every attribute of the model from a named list of raw vectors of
+    /// Every attribute of the model from a named list of number vectors of
     /// `n_nodes` values.
     fn columns(&self, node_attributes: &List, n_nodes: usize) -> Result<Columns> {
         let given: HashMap<&str, Robj> = node_attributes.iter().collect();
@@ -66,7 +66,7 @@ fn sorted_edgelist(network: &Network) -> (Vec<i32>, Vec<i32>) {
 
 /// Compiles a STERGM on the network of an edgelist (a two-column matrix of
 /// 1-based nodes), for the nodes of `node_ids`. Each model comes as its spec
-/// (JSON), its coefficients, and the raw values and levels of its attributes
+/// (JSON), its coefficients, and the numbers and levels of its attributes
 /// in the spec's order; the persistence model's spec and coefficients are
 /// `NULL` for none. The control is the crate's, as JSON.
 #[extendr]
@@ -151,7 +151,7 @@ fn rs_compile(
 
 /// The population and network of a compiled STERGM now: the nodes' ids (the
 /// kept ones matched in order to the last ones: the others departed, the new
-/// ones after the last match arrived), every attribute's raw values (a named
+/// ones after the last match arrived), every attribute's numbers (a named
 /// list), and the network of an edgelist on these nodes. One rebuild, then the
 /// kept nodes whose codes or values changed.
 #[extendr]
