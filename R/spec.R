@@ -56,15 +56,19 @@ ergm_spec <- function(formula, node_attributes, constraints = NULL) {
   node_attributes <- node_attribute_list(node_attributes)
   env <- environment(formula) %||% parent.frame()
   attribute_levels <- list()
+  attribute_values <- function(name) {
+    values <- node_attributes[[name]]
+    if (is.null(values)) {
+      stop(ergmkit_error(
+        "attribute `", name, "` is not among the nodes' attributes"
+      ))
+    }
+    if (!is_numbers(values)) stop(not_numbers_error(name))
+    values
+  }
   levels_of <- function(name) {
     if (is.null(attribute_levels[[name]])) {
-      values <- node_attributes[[name]]
-      if (is.null(values)) {
-        stop(ergmkit_error(
-          "attribute `", name, "` is not among the nodes' attributes"
-        ))
-      }
-      if (!is_numbers(values)) stop(not_numbers_error(name))
+      values <- attribute_values(name)
       if (anyNA(values)) {
         stop(ergmkit_error("attribute `", name, "` has missing values"))
       }
@@ -90,7 +94,7 @@ ergm_spec <- function(formula, node_attributes, constraints = NULL) {
   }
   attribute_specs <- lapply(names(kinds), function(name) {
     if (kinds[[name]] == "numeric") {
-      if (!is_numbers(node_attributes[[name]])) stop(not_numbers_error(name))
+      attribute_values(name)
       list(name = name, numeric = TRUE)
     } else {
       list(name = name, levels = as.list(as.character(levels_of(name))))
@@ -225,15 +229,17 @@ parse_spec <- function(text) {
   for (attribute in definition$attributes) {
     if (!isTRUE(attribute$numeric)) {
       labels <- unlist(attribute$levels)
-      levels <- suppressWarnings(as.numeric(labels))
-      if (anyNA(levels)) {
+      level_values <- suppressWarnings(as.numeric(labels))
+      # each label R's text for its number, as ergm_spec() writes it
+      is_refused <- is.na(level_values) | labels != as.character(level_values)
+      if (any(is_refused)) {
         stop(ergmkit_error(
           "attribute `", attribute$name, "`: levels ",
-          paste0("\"", labels[is.na(levels)], "\"", collapse = ", "),
-          " are not numbers; ergmkit codes nodes by number"
+          paste0("\"", labels[is_refused], "\"", collapse = ", "),
+          " are not numbers as R writes them; ergmkit codes nodes by number"
         ))
       }
-      attribute_levels[[attribute$name]] <- levels
+      attribute_levels[[attribute$name]] <- level_values
     }
   }
   new_spec(definition, attribute_levels, text)

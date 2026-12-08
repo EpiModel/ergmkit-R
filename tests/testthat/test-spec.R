@@ -130,9 +130,8 @@ test_that("unsupported terms, arguments and constraints are refused, by name", {
   refused(~edges, "unsupported constraint", ~ bd(maxout = 1))
 })
 
-## Attributes are numbers, as in the crate: integers, doubles, or logicals as
-## 0 and 1; strings and factors are refused, and so is a spec whose levels
-## are not numbers.
+## Attributes are numbers, as in the crate: integers, doubles, logicals as 0
+## and 1; strings, factors and a spec whose levels are not numbers are refused.
 test_that("attributes are numbers", {
   x <- test_network()
   not_numbers <- "attribute `race`: not numbers"
@@ -164,6 +163,22 @@ test_that("attributes are numbers", {
   expect_error(
     parse_spec(text_levels),
     'attribute `race`: levels "B", "H", "W" are not numbers',
+    class = "ergmkit_error"
+  )
+  # labels that read as numbers must be R's text for them: "1.0" would be 1,
+  # the same number as "1"
+  other_text <- sub(
+    '"levels":["B","H","W"]', '"levels":["1","1.0","03"]', text_levels,
+    fixed = TRUE
+  )
+  expect_error(
+    parse_spec(other_text),
+    'attribute `race`: levels "1.0", "03" are not numbers as R writes them',
+    class = "ergmkit_error"
+  )
+  expect_error(
+    ergm_spec(~ nodecov("nope"), x$node_attributes),
+    "attribute `nope` is not among the nodes' attributes",
     class = "ergmkit_error"
   )
 })

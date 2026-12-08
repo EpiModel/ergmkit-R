@@ -93,6 +93,19 @@ test_that("a synced model steps as one-call simulations do", {
     "attribute `race`: not numbers",
     class = "ergmkit_error"
   )
+  # a numeric attribute as a factor: its integers are codes, not values
+  as_factor <- node_attributes
+  as_factor$age <- factor(round(as_factor$age))
+  expect_error(
+    compiled_sync(model, ids, as_factor, edgelist),
+    "attribute `age`: not numbers",
+    class = "ergmkit_error"
+  )
+  expect_error(
+    compiled_sync(model, factor(ids), node_attributes, edgelist),
+    "ids: not a numeric vector",
+    class = "ergmkit_error"
+  )
   node_attributes$race[3] <- 9L
   expect_error(
     compiled_sync(model, ids, node_attributes, edgelist),
