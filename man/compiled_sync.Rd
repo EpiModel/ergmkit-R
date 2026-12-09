@@ -19,12 +19,12 @@ attribute of the specs, raw values (as for \code{\link[=ergm_spec]{ergm_spec()}}
 }
 \value{
 \code{model}, invisibly (it is updated in place). An \code{ergmkit_error}
-if \code{n_nodes} is not one whole number; an attribute is missing or does not
-have \code{n_nodes} values; a value of a categorical attribute is outside the
-levels the model was compiled with (the error names the attribute, the
-node and the value: it has no coefficient in the model); or an edge is
-outside the nodes or given twice. A refused sync leaves the model as it
-was.
+if \code{n_nodes} is not one whole number, or is under 2; an attribute is
+missing or does not have \code{n_nodes} values; a value of a categorical
+attribute is outside the levels the model was compiled with (the error
+names the attribute, the node and the value: it has no coefficient in the
+model); or an edge is outside the nodes or given twice. A refused sync
+leaves the model as it was.
 }
 \description{
 One call per time step, with the whole population: the model takes its

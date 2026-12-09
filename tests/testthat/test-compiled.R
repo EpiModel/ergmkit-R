@@ -81,10 +81,10 @@ test_that("a synced model steps as one-call simulations do", {
     class = "ergmkit_error"
   )
   # an old call's ids where the number of nodes goes, NA, a fraction
-  for (n_nodes_given in list(seq_len(n_nodes), NA, n_nodes + 0.5, -1)) {
+  for (n_nodes_given in list(seq_len(n_nodes), NA, n_nodes + 0.5, -1, TRUE)) {
     expect_error(
       compiled_sync(model, n_nodes_given, node_attributes, edgelist),
-      "n_nodes: .*, not one whole number",
+      "n_nodes: one whole number from 0 to 2147483647 expected, got",
       class = "ergmkit_error"
     )
   }

@@ -50,12 +50,12 @@ compile_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
 #' @param edgelist The network now: a two-column matrix of 1-based positions
 #'   (row k of `node_attributes`), as in tergmLite's edgelists; or `NULL`.
 #' @return `model`, invisibly (it is updated in place). An `ergmkit_error`
-#'   if `n_nodes` is not one whole number; an attribute is missing or does not
-#'   have `n_nodes` values; a value of a categorical attribute is outside the
-#'   levels the model was compiled with (the error names the attribute, the
-#'   node and the value: it has no coefficient in the model); or an edge is
-#'   outside the nodes or given twice. A refused sync leaves the model as it
-#'   was.
+#'   if `n_nodes` is not one whole number, or is under 2; an attribute is
+#'   missing or does not have `n_nodes` values; a value of a categorical
+#'   attribute is outside the levels the model was compiled with (the error
+#'   names the attribute, the node and the value: it has no coefficient in the
+#'   model); or an edge is outside the nodes or given twice. A refused sync
+#'   leaves the model as it was.
 #' @export
 compiled_sync <- function(model, n_nodes, node_attributes, edgelist) {
   engine_value(.Call(
