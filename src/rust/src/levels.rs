@@ -27,7 +27,7 @@ fn number_text(v: f64) -> String {
 }
 
 /// The numbers of an R vector: doubles, integers or logicals (NA as NaN).
-pub(crate) fn numbers(x: &Robj) -> Option<Vec<f64>> {
+fn numbers(x: &Robj) -> Option<Vec<f64>> {
     if let Some(values) = x.as_real_slice() {
         return Some(values.to_vec());
     }

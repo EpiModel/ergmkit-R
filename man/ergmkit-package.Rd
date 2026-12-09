@@ -26,9 +26,9 @@ and the checks are the crate's, shared by every binding.
 \section{Simulation}{
 
 A simulation compiles its model once (\code{\link[=compile_stergm]{compile_stergm()}}). Between steps it
-passes the population and network now (\code{\link[=compiled_sync]{compiled_sync()}}: the model finds
-what changed) and new coefficients (\code{\link[=compiled_set_coefs]{compiled_set_coefs()}}). Attribute
-values go to Rust raw, coded there with the levels kept at compilation.
+passes the whole population and network now (\code{\link[=compiled_sync]{compiled_sync()}}) and new
+coefficients (\code{\link[=compiled_set_coefs]{compiled_set_coefs()}}). Attribute values go to Rust raw,
+coded there with the levels kept at compilation.
 The one-call simulations (\code{\link[=simulate_stergm]{simulate_stergm()}}, \code{\link[=simulate_exact]{simulate_exact()}}) compile
 a model, step it and drop it; a kept model runs their chains for the same
 inputs and seeds. Random numbers come from the engine's own generator,
@@ -57,7 +57,7 @@ probability, which tergm's discordTNT proposal builds on.
 
 \seealso{
 The engine's method, from its concepts to its samplers:
-\href{https://github.com/EpiModel/ergmkit/blob/2676c637643f34d3409e8a6bc30edb6e092e30e3/docs/wiki/Home.md}{ergmkit's wiki}, at the commit this package
+\href{https://github.com/EpiModel/ergmkit/blob/d3fb58ea843a83fe9232e4265acf6de9c5753375/docs/wiki/Home.md}{ergmkit's wiki}, at the commit this package
 vendors.
 }
 \author{
