@@ -57,7 +57,7 @@ probability, which tergm's discordTNT proposal builds on.
 
 \seealso{
 The engine's method, from its concepts to its samplers:
-\href{https://github.com/EpiModel/ergmkit/blob/8f14a84037504490116a97ed2dfcb6c1ffda3fda/docs/wiki/Home.md}{ergmkit's wiki}, at the commit this package
+\href{https://github.com/EpiModel/ergmkit/blob/a9c6661bdef7e107f32f3a172a09439507814219/docs/wiki/Home.md}{ergmkit's wiki}, at the commit this package
 vendors.
 }
 \author{
