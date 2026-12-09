@@ -12,8 +12,7 @@ compile_stergm(
   coef_formation,
   coef_persistence = NULL,
   node_attributes,
-  control = stergm_control(),
-  ids = seq_len(n_nodes)
+  control = stergm_control()
 )
 }
 \arguments{
@@ -34,8 +33,6 @@ without a persistence model.}
 with those of every spec.}
 
 \item{control}{\code{\link[=stergm_control]{stergm_control()}}.}
-
-\item{ids}{The nodes' ids, for \code{\link[=compiled_sync]{compiled_sync()}}: numbers, one per node.}
 }
 \value{
 An \code{ergmkit_compiled}: an external pointer to the compiled model
@@ -53,5 +50,5 @@ seeds.
 }
 \seealso{
 How a compiled model steps and what it keeps:
-\href{https://github.com/EpiModel/ergmkit/blob/2676c637643f34d3409e8a6bc30edb6e092e30e3/docs/wiki/5-Time-step.md}{The time step}, in ergmkit's wiki.
+\href{https://github.com/EpiModel/ergmkit/blob/9d71253a9e1eb09385a93a806ff16948b44b7c40/docs/wiki/5-Time-step.md}{The time step}, in ergmkit's wiki.
 }

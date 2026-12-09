@@ -96,7 +96,3 @@ NOT_CRAN=true Rscript -e 'testthat::test_file("tests/testthat/test-simulate.R", 
 
 Run each test file that way, and the README's example when the API changes. `lintr::lint()` sees the package's
 internal functions only when the new build is installed in the library path.
-
-Outside this repository, epimodel-libergm's `R/experiments/ergmkit-r-parity.R` checks that EpiModelHIV-p's three
-fits, compiled from their formulas by this package, give the same chains draw for draw as libergmrs's
-hand-written models.

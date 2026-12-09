@@ -1,8 +1,5 @@
-## A compiled STERGM kept from step to step and synced with compiled_sync():
-## ids, raw attributes (strings, integers, numbers) and the network,
-## departures anywhere and arrivals last. It runs the chains of
-## simulate_stergm() (a model compiled for one call) with the same inputs and
-## seeds.
+## A compiled model synced with compiled_sync() through churn, then shuffled,
+## runs the chains of simulate_stergm() with the same inputs and seeds.
 test_that("a synced model steps as one-call simulations do", {
   set.seed(2)
   n_nodes <- 300
@@ -19,15 +16,13 @@ test_that("a synced model steps as one-call simulations do", {
   persistence <- ergm_spec(~ edges + nodematch("deg"), node_attributes)
   coef_formation <- c(-6.5, 0.6, 0, 0.1, 0.2, 0.3, -0.03, -0.5)
   coef_persistence <- c(3, 0.4)
-  ids <- seq_len(n_nodes)
-  last_id <- n_nodes
   edgelist <- simulate_exact(
     n_nodes, ergm_spec(~edges, node_attributes), -5, node_attributes,
     seed = 2
   )
-  model <- compile_stergm(edgelist, n_nodes, formation, persistence,
-    coef_formation, coef_persistence, node_attributes,
-    ids = ids
+  model <- compile_stergm(
+    edgelist, n_nodes, formation, persistence,
+    coef_formation, coef_persistence, node_attributes
   )
   expect_output(print(model), "300 nodes")
   for (step in 1:10) {
@@ -47,16 +42,14 @@ test_that("a synced model steps as one-call simulations do", {
         function(x, y) c(x[-departed], y),
         node_attributes, arrivals[names(node_attributes)]
       )
-      ids <- c(ids[-departed], last_id + 1:3)
-      last_id <- last_id + 3
       n_nodes <- n_nodes - 4 + 3
     }
     changed <- sample(n_nodes, 15)
     node_attributes$deg[changed] <- sample(0:3, 15, TRUE)
     if (step == 5) node_attributes$age <- node_attributes$age + 0.1
     compiled_sync(
-      model, if (step %% 3 == 0) as.numeric(ids) else ids, node_attributes,
-      edgelist
+      model, if (step %% 3 == 0) as.integer(n_nodes) else n_nodes,
+      node_attributes, edgelist
     )
     compiled_set_coefs(model, coef_formation, coef_persistence)
     one_call <- simulate_stergm(edgelist, n_nodes, formation, persistence,
@@ -68,29 +61,62 @@ test_that("a synced model steps as one-call simulations do", {
     edgelist <- one_call
   }
   expect_gt(nrow(edgelist), 20)
-  # any order is right: the nodes reversed, the network with them
-  reversed_edgelist <- cbind(
-    n_nodes + 1L - edgelist[, 2], n_nodes + 1L - edgelist[, 1]
+  # any order is right: the nodes shuffled, the network with them
+  shuffled <- sample(n_nodes)
+  position <- order(shuffled)
+  shuffled_edgelist <- cbind(
+    position[edgelist[, 1]], position[edgelist[, 2]]
   )
-  reversed_attributes <- lapply(node_attributes, rev)
-  compiled_sync(model, rev(ids), reversed_attributes, reversed_edgelist)
-  expect_identical(
-    compiled_step(model, seed = 9),
-    simulate_stergm(reversed_edgelist, n_nodes, formation, persistence,
-      coef_formation, coef_persistence, reversed_attributes,
-      seed = 9
-    )
-  )
+  shuffled_attributes <- lapply(node_attributes, function(x) x[shuffled])
+  compiled_sync(model, n_nodes, shuffled_attributes, shuffled_edgelist)
+  # refused syncs, which leave the model as it was
   expect_error(
-    compiled_sync(model, ids, list(race = node_attributes$race), edgelist),
+    compiled_sync(model, n_nodes, list(race = node_attributes$race), edgelist),
     "no attribute `age`|no attribute `deg`",
     class = "ergmkit_error"
   )
+  expect_error(
+    compiled_sync(model, n_nodes + 1, node_attributes, edgelist),
+    sprintf("values for %d nodes", n_nodes + 1),
+    class = "ergmkit_error"
+  )
+  # n_nodes as a vector of ids, NA, a fraction, negative, a logical
+  for (n_nodes_given in list(seq_len(n_nodes), NA, n_nodes + 0.5, -1, TRUE)) {
+    expect_error(
+      compiled_sync(model, n_nodes_given, node_attributes, edgelist),
+      "n_nodes: one whole number from 0 to 2147483647 expected, got",
+      class = "ergmkit_error"
+    )
+  }
+  expect_identical(
+    compiled_step(model, seed = 9),
+    simulate_stergm(shuffled_edgelist, n_nodes, formation, persistence,
+      coef_formation, coef_persistence, shuffled_attributes,
+      seed = 9
+    )
+  )
   node_attributes$race[3] <- "Q"
   expect_error(
-    compiled_sync(model, ids, node_attributes, edgelist),
+    compiled_sync(model, n_nodes, node_attributes, edgelist),
     'node 3 has the value "Q", not one of the levels',
     class = "ergmkit_error"
+  )
+})
+
+test_that("a model that reads no attribute syncs to a new number of nodes", {
+  formation <- ergm_spec(~edges, list())
+  model <- compile_stergm(
+    NULL, 50, formation, NULL, -3, NULL, list(),
+    stergm_control(discordance_fraction = 0)
+  )
+  edgelist <- cbind(c(1, 60), c(2, 70))
+  compiled_sync(model, 70, list(), edgelist)
+  expect_identical(summary(model)$n_nodes, 70L)
+  expect_identical(
+    compiled_step(model, seed = 3),
+    simulate_stergm(edgelist, 70, formation, NULL, -3, NULL, list(),
+      control = stergm_control(discordance_fraction = 0), seed = 3
+    )
   )
 })
 
@@ -111,7 +137,7 @@ test_that("compiled models refuse what they fix", {
   )
   node_attributes$race[1] <- "Q"
   expect_error(
-    compiled_sync(model, 1:50, node_attributes, NULL),
+    compiled_sync(model, 50, node_attributes, NULL),
     'the value "Q", not one of the levels',
     class = "ergmkit_error"
   )

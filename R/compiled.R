@@ -9,7 +9,6 @@
 #' seeds.
 #'
 #' @inheritParams simulate_stergm
-#' @param ids The nodes' ids, for [compiled_sync()]: numbers, one per node.
 #' @return An `ergmkit_compiled`: an external pointer to the compiled model
 #'   (`pointer`, invalid in a new R session) and its specs (`formation`,
 #'   `persistence`).
@@ -18,8 +17,7 @@
 #' @export
 compile_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
                            coef_formation, coef_persistence = NULL,
-                           node_attributes, control = stergm_control(),
-                           ids = seq_len(n_nodes)) {
+                           node_attributes, control = stergm_control()) {
   formation_columns <- spec_columns(formation, node_attributes)
   persistence_columns <- spec_columns(persistence, node_attributes)
   pointer <- engine_value(.Call(
@@ -29,7 +27,7 @@ compile_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
     persistence$json,
     if (!is.null(coef_persistence)) as.numeric(coef_persistence),
     persistence_columns$values, persistence_columns$levels,
-    engine_json(engine_control(control)), ids
+    engine_json(engine_control(control))
   ))
   structure(
     list(pointer = pointer, formation = formation, persistence = persistence),
@@ -39,31 +37,28 @@ compile_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
 
 #' Bring a compiled STERGM to the population and network now
 #'
-#' One call per time step, with the whole state, from which the model finds
-#' what changed: `ids` are matched, in order, to those of the last call (or
-#' of [compile_stergm()]); the ids not matched departed, those after the last
-#' match arrived. The attributes are compared to the model's, the nodes whose
-#' values changed updated, and the network is rebuilt from `edgelist`. Nothing
-#' here is O(n) in R: the work is in Rust, on R's vectors as they are. Kept
-#' nodes are reused when they keep their order, arrivals after them (as
-#' EpiModel orders its nodes); in any other order the result is the same, but
-#' nodes are rebuilt as arrivals.
+#' One call per time step, with the whole population: the model takes its
+#' nodes, their attributes and the network as they are now, in any order, and
+#' keeps its coefficients and control. Nothing here is O(n) in R: the work is
+#' in Rust, on R's vectors as they are.
 #'
 #' @inheritParams compiled_step
-#' @param ids The nodes' ids now: numbers, one per node.
+#' @param n_nodes The number of nodes now.
 #' @param node_attributes The nodes' attributes now: a named list with every
-#'   attribute of the specs, raw values (as for [ergm_spec()]).
+#'   attribute of the specs, raw values (as for [ergm_spec()]), one per node.
 #' @param edgelist The network now: a two-column matrix of 1-based positions
-#'   in `ids` (row k of `node_attributes`), not of the ids themselves, as in
-#'   tergmLite's edgelists; or `NULL`.
-#' @return `model`, invisibly (it is updated in place). A value of a
-#'   categorical attribute outside the levels the model was compiled with is
-#'   an error naming the attribute, the node and the value: it has no
-#'   coefficient in the model.
+#'   (row k of `node_attributes`), as in tergmLite's edgelists; or `NULL`.
+#' @return `model`, invisibly (it is updated in place). An `ergmkit_error`
+#'   if `n_nodes` is not one whole number, or is under 2; an attribute is
+#'   missing or does not have `n_nodes` values; a value of a categorical
+#'   attribute is outside the levels the model was compiled with (the error
+#'   names the attribute, the node and the value: it has no coefficient in the
+#'   model); or an edge is outside the nodes or given twice. A refused sync
+#'   leaves the model as it was.
 #' @export
-compiled_sync <- function(model, ids, node_attributes, edgelist) {
+compiled_sync <- function(model, n_nodes, node_attributes, edgelist) {
   engine_value(.Call(
-    wrap__rs_compiled_sync, model$pointer, ids, node_attributes,
+    wrap__rs_compiled_sync, model$pointer, n_nodes, node_attributes,
     node_pairs(edgelist)
   ))
   invisible(model)

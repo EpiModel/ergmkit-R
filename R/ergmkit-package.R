@@ -17,9 +17,9 @@
 #'
 #' @section Simulation:
 #' A simulation compiles its model once ([compile_stergm()]). Between steps it
-#' passes the population and network now ([compiled_sync()]: the model finds
-#' what changed) and new coefficients ([compiled_set_coefs()]). Attribute
-#' values go to Rust raw, coded there with the levels kept at compilation.
+#' passes the whole population and network now ([compiled_sync()]) and new
+#' coefficients ([compiled_set_coefs()]). Attribute values go to Rust raw,
+#' coded there with the levels kept at compilation.
 #' The one-call simulations ([simulate_stergm()], [simulate_exact()]) compile
 #' a model, step it and drop it; a kept model runs their chains for the same
 #' inputs and seeds. Random numbers come from the engine's own generator,
@@ -49,7 +49,7 @@
 #' The commit of ergmkit vendored in `src/rust/ergmkit`, to which the help
 #' pages link the crate's docs; updated with each subtree pull
 #' @noRd
-ergmkit_commit <- "2676c637643f34d3409e8a6bc30edb6e092e30e3"
+ergmkit_commit <- "9d71253a9e1eb09385a93a806ff16948b44b7c40"
 
 #' A markdown link to a file of ergmkit's repository at `ergmkit_commit`, for
 #' the help pages (inline R code in roxygen)

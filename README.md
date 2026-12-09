@@ -52,17 +52,17 @@ nrow(edgelist)
 - **The R interface:** the help pages, from `?ergmkit`. `?ergm_spec` says which terms, attributes and constraints
   are supported; `?stergm_control` which arguments pick which sampler.
 - **The engine's method**, in ergmkit's wiki at the commit this package vendors:
-  [Choosing a sampler](https://github.com/EpiModel/ergmkit/blob/2676c637643f34d3409e8a6bc30edb6e092e30e3/docs/wiki/13-Choosing-a-sampler.md)
+  [Choosing a sampler](https://github.com/EpiModel/ergmkit/blob/9d71253a9e1eb09385a93a806ff16948b44b7c40/docs/wiki/13-Choosing-a-sampler.md)
   (which sampler for which model, and why),
-  [Stopping rules](https://github.com/EpiModel/ergmkit/blob/2676c637643f34d3409e8a6bc30edb6e092e30e3/docs/wiki/12-Stopping-rules.md)
+  [Stopping rules](https://github.com/EpiModel/ergmkit/blob/9d71253a9e1eb09385a93a806ff16948b44b7c40/docs/wiki/12-Stopping-rules.md)
   (how many proposals, and how the calibration measures them),
-  [Exact draws](https://github.com/EpiModel/ergmkit/blob/2676c637643f34d3409e8a6bc30edb6e092e30e3/docs/wiki/6-Exact-draws.md),
-  and the [wiki's home](https://github.com/EpiModel/ergmkit/blob/2676c637643f34d3409e8a6bc30edb6e092e30e3/docs/wiki/Home.md)
+  [Exact draws](https://github.com/EpiModel/ergmkit/blob/9d71253a9e1eb09385a93a806ff16948b44b7c40/docs/wiki/6-Exact-draws.md),
+  and the [wiki's home](https://github.com/EpiModel/ergmkit/blob/9d71253a9e1eb09385a93a806ff16948b44b7c40/docs/wiki/Home.md)
   for the rest. The format of the JSON model spec is in
-  [ergmkit's README](https://github.com/EpiModel/ergmkit/blob/2676c637643f34d3409e8a6bc30edb6e092e30e3/README.md#the-model-spec-json).
-- **EpiModel:** the layer that steps EpiModel's networks with this package lives outside it, in epimodel-libergm's
-  `R/epimodel/ergmkit.R`. [docs/epimodelhiv-project.md](docs/epimodelhiv-project.md) says how to set up an
-  EpiModelHIV-p project with it; [docs/benchmark-epimodelhiv.md](docs/benchmark-epimodelhiv.md) compares its run
-  time with tergm's.
+  [ergmkit's README](https://github.com/EpiModel/ergmkit/blob/9d71253a9e1eb09385a93a806ff16948b44b7c40/README.md#the-model-spec-json).
+- **EpiModel:** the modules that step EpiModel's networks with this package are in EpiModelHIV-p (branch
+  `4.0.x-ergmkit`, `R/mod.ergmkit.R`). [docs/epimodelhiv-project.md](docs/epimodelhiv-project.md) says how to set
+  up an EpiModelHIV-p project with them; [docs/benchmark-epimodelhiv.md](docs/benchmark-epimodelhiv.md) compares
+  their run time with tergm's.
 - **Working on the package:** [AGENTS.md](AGENTS.md) gives its layout, the subtree of the crate, its rules and its
   checks.

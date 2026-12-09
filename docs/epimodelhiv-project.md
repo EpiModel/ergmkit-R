@@ -19,15 +19,13 @@ initialization. Everything else stays EpiModel's:
 | Piece | Where | What it is |
 |---|---|---|
 | The R package ergmkit | this repository, github.com/EpiModel/ergmkit-R | Model specs from the fits' formulas, and compiled models stepped on edgelists. It carries the Rust crate, so it is all you install |
-| The EpiModel layer | epimodel-libergm, [`R/epimodel/ergmkit.R`](https://github.com/AdrienLeGuillou/epimodel-libergm/blob/main/R/epimodel/ergmkit.R): one file, sourced | The modules: `resim_nets_ergmkit()`, `initialize_msm_ergmkit()`, `initialize_net_ergmkit()`, and `calibrate_netest()` |
-| The layer's tests | epimodel-libergm, `R/epimodel/test-ergmkit.R` | SI models through the layer: the errors, the controls (the exact one-off draw included), restarts, EpiModel's t0 kept |
-| The Rust crate ergmkit | github.com/EpiModel/ergmkit; here in `src/rust/ergmkit` | The engine. Its [wiki](https://github.com/EpiModel/ergmkit/blob/2676c637643f34d3409e8a6bc30edb6e092e30e3/docs/wiki/Home.md) explains the method |
-| A project that uses them | EMTemplate_libergm (the EpiModelHIV template with pixi) | `pixi.toml` (task `install-ergmkit`) and `R/hpc_configs.R`: the install, locally and on the HPC |
+| The EpiModel modules | EpiModelHIV-p, branch `4.0.x-ergmkit`, `R/mod.ergmkit.R` | `initialize_msm_ergmkit()`, `resim_nets_ergmkit()`, `simulate_dat_ergmkit()`, `ergmkit_specs()` and `calibrate_netest()` |
+| Their tests | EpiModelHIV-p, `tests/testthat/test-ergmkit.R` | The specs of the fits, a simulation through the modules, and its restart |
+| The Rust crate ergmkit | github.com/EpiModel/ergmkit; here in `src/rust/ergmkit` | The engine. Its [wiki](https://github.com/EpiModel/ergmkit/blob/9d71253a9e1eb09385a93a806ff16948b44b7c40/docs/wiki/Home.md) explains the method |
 
-The four repositories are private: you need a `GITHUB_PAT` that can read them.
+The three repositories are private: you need a `GITHUB_PAT` that can read them.
 
-The layer is not in this package because this package stops at statnet. The layer knows EpiModel's `dat` object
-and is meant to move into EpiModel, with `initialize_msm_ergmkit()` going to EpiModelHIV-p.
+The modules are not in this package because this package stops at statnet: they know EpiModel's `dat` object.
 
 ## Requirements
 
@@ -35,7 +33,7 @@ and is meant to move into EpiModel, with `initialize_msm_ergmkit()` going to Epi
   `rust` in a pixi environment, or rustup in your home directory.
 - **crates.io:** at the first build, cargo downloads extendr-api, serde_json, rand_xoshiro and the crate's own
   dependencies.
-- **Versions tested:** EpiModel 2.7.0, EpiModelHIV-p 3.3.2, ergm 4.12.0 and tergm 4.2.2.
+- **Versions tested:** EpiModel 2.7.0, EpiModelHIV-p `4.0.x-ergmkit`, ergm 4.12.0 and tergm 4.2.2.
 
 ## 1. Install the R package
 
@@ -51,37 +49,19 @@ takes about a minute and a half.
 - **renv (the EpiModelHIV template):** run `renv::install("EpiModel/ergmkit-R@<sha>")`, then
   `renv::snapshot()`. `renv::restore()` on the HPC builds the package from source, so cargo must be on the
   PATH there.
-- **pixi (EMTemplate_libergm's setup):**
-  1. Add `rust = ">=1.85"` to the `[dependencies]` of `pixi.toml`.
-  2. Add the row `ergmkit	EpiModel/ergmkit-R	<sha>` to `github-pkgs.tsv`.
 
-  `pixi run install-r-pkgs` then installs the package, locally and in the HPC workflows' first step.
+## 2. Install EpiModelHIV-p's ergmkit branch
 
-## 2. Add the EpiModel layer
-
-Copy `R/epimodel/ergmkit.R` and `R/epimodel/test-ergmkit.R` from epimodel-libergm into the project, for example
-into `R/ergmkit/`. Note the epimodel-libergm commit you copied them from.
-
-Source the layer into an environment of its own, in every script that builds a control:
+The modules are part of EpiModelHIV-p, on its branch `4.0.x-ergmkit`:
 
 ```r
-ergmkit_layer <- new.env()
-sys.source("R/ergmkit/ergmkit.R", envir = ergmkit_layer)
+renv::install("EpiModel/EpiModelHIV-p@4.0.x-ergmkit")
+renv::snapshot()
 ```
-
-**Why not `source()`.** With `ncores > 1`, EpiModel 2.7.0 runs the simulations in separate R sessions
-(`future`'s multisession). A module from the global environment reaches them without the functions it calls,
-which fails with `could not find function "sim_nets_t1_ergmkit"`. A module from its own environment carries that
-environment with it. A plain `source()` works only with `ncores = 1`.
-
-The tests run from the project root: `testthat::test_file("R/ergmkit/test-ergmkit.R")`.
-
-You can also source the layer from a clone of epimodel-libergm next to the project, as EMTemplate_libergm does.
-That clone must then also exist on the HPC, at the commit you want.
 
 ## 3. Estimate the networks as usual
 
-Nothing changes in the estimation: the layer reads the fits at the first step. It reads:
+Nothing changes in the estimation: the modules read the fits at the first step. It reads:
 - the formation formula and `coef.form`, after the edges correction;
 - the dissolution model and `coef.diss$coef.adj`;
 - the constraints, and tergm's controls.
@@ -110,33 +90,25 @@ first: an unsupported term is an error the same way.
 ```r
 control <- control_msm(
   nsteps = ...,
-  initialize.FUN = ergmkit_layer$initialize_msm_ergmkit,
-  resim_nets.FUN = ergmkit_layer$resim_nets_ergmkit
+  initialize.FUN = initialize_msm_ergmkit,
+  resim_nets.FUN = resim_nets_ergmkit
 )
 ```
 
 - **`resim_nets_ergmkit()`** runs every step from step 2 on. It replaces EpiModel's
   `resim_nets()`:
   - The edges correction, the `dat.updates` hooks and the cumulative edgelist stay EpiModel's.
-  - Each network's model is compiled at its first step and kept, in `dat$run$ergmkit_compiled`.
-  - At each step, the model takes in the departures, arrivals, attribute changes and new coefficients.
+  - Each network's model is compiled at its first step and kept, in `dat$run$ergmkit_models`.
+  - At each step, the model takes in the whole population (its nodes, their attributes and the network) and
+    the new coefficients.
 - **tergmLite** must stay on (`control_msm()`'s default). With `tergmLite = FALSE`, the first step is an error.
 - **`initialize_msm_ergmkit()`** runs step 1 with ergmkit. t0 is the one EpiModel draws: with the same seed,
   t0 is identical to the t0 of `initialize_msm()`. Initialization is faster, 1.3 s
   against 2.2 s at 10k. Without this argument, step 1 is tergm's and ergmkit starts at step 2, which is also
   fine.
-- **Restarts** (`initialize.FUN = reinit_msm`) need no change. A saved model cannot be restored, so
-  `resim_nets_ergmkit()` compiles the models again at the first step after the restart. Restart points made
-  with tergm work with ergmkit.
-- **Parallel runs** (`ncores > 1`) work when the layer is sourced into its own environment (section 2). They
-  were checked with `initialize_net_ergmkit()` and `resim_nets_ergmkit()` on two workers.
-
-**If your EpiModelHIV-p branch changes `initialize_msm()`:** `initialize_msm_ergmkit()` is a copy of
-EpiModelHIV 3.3.2's `initialize_msm()` with `sim_nets_t1()` replaced by `sim_nets_t1_ergmkit()`. If your
-branch's initializer differs, copy yours and make that same one-line change.
-
-The v3.3.x branch (3.3.4), for example, sets the time unit with `set_time_unit()`. With ARTnet's epistats it
-sets the same value.
+- **Restarts** (`control_msm(start = )` with a `netsim` object) go through `initialize_msm_ergmkit()` too: it
+  calls `reinit_msm()`, and the models are compiled again at the first step after the restart, since a saved
+  model cannot be restored.
 
 ## 5. The sampler
 
@@ -150,13 +122,14 @@ holds any of:
 | `separable = TRUE` | the separable step | with persistence (duration > 1) |
 | `exact = "thinning"` (the default) or `"types"`; `FALSE` for tergm's chain | an exact draw from the formation model at every step, no MCMC | duration 1, dyad-independent formation |
 
-Any other name, a list of lists of the wrong length, or `exact` on a network with persistence or with
-`per_node` or `separable` is an error. A dyad-dependent formation model (`concurrent`, `degrange`, `isolates`)
-cannot be drawn exactly: also an error, at the first step.
+`exact` with `per_node` is an error: an exact draw makes no proposals. `exact` on a network with persistence is
+ignored. A dyad-dependent formation model (`concurrent`, `degrange`, `isolates`) cannot be drawn exactly: an
+error at the first step.
 
 **The default** (no `ergmkit.control`, or an empty list for a network):
 - a duration-1 network is drawn exactly at every step, by thinning. Its formation model must be
-  dyad-independent: otherwise the first step is an error, and `exact = FALSE` asks for tergm's chain instead;
+  dyad-independent: otherwise the first step is an error, and `exact = FALSE` asks for tergm's chain instead.
+  With `per_node` and no `exact`, it runs tergm's chain;
 - a network with persistence runs tergm's chain and its adaptive number of proposals, with the project's
   `set.control.tergm`. Its steps match tergm's statistically, tergm's shortfalls at large sizes included.
 
@@ -169,8 +142,8 @@ thinning. Its attributes are categorical, so the draw by types is faster:
 ```r
 control <- control_msm(
   ...,
-  initialize.FUN = ergmkit_layer$initialize_msm_ergmkit,
-  resim_nets.FUN = ergmkit_layer$resim_nets_ergmkit,
+  initialize.FUN = initialize_msm_ergmkit,
+  resim_nets.FUN = resim_nets_ergmkit,
   ergmkit.control = list(list(), list(), list(exact = "types"))   # main, casual, one-off
 )
 ```
@@ -181,9 +154,8 @@ control <- control_msm(
 - **`"types"` or `"thinning"`.** Both give the same distribution. `"types"` needs categorical attributes, which
   the template's are, and is faster when they make few node types: 2.25 ms against 4.19 ms per step at 100k.
   Use `"thinning"` if you add a numeric attribute (`nodecov`, `absdiff`).
-- **No proposals:** the draw makes none, so `ergmkit_n_mh` is 0 for that network and `per_node` does not apply.
-- **Changing attributes:** the model takes in `deg.tot`'s changes, arrivals and departures at each step, as in
-  the chain.
+- **No proposals:** the draw makes none, so `per_node` does not apply.
+- **Changing attributes:** the model is given each step's population, `deg.tot` included, as in the chain.
 - **It changes the model.** Over 70 years in EpiModelHIV-p, against tergm's chain: one-off formations +18% at
   10k and +119% at 100k; HIV +1.2% and +6.8%; syphilis +69% and +548%. Calibrate the epidemic
   parameters with the exact draw on.
@@ -206,8 +178,8 @@ control:
 
 ```r
 # tergm's chain; then the separable step, for networks with persistence
-ergmkit_layer$calibrate_netest(est$fit_main, replicates = 4000, reference = 16)
-ergmkit_layer$calibrate_netest(est$fit_main, separable = TRUE, replicates = 4000, reference = 16)
+calibrate_netest(est$fit_main, replicates = 4000, reference = 16)
+calibrate_netest(est$fit_main, separable = TRUE, replicates = 4000, reference = 16)
 control <- control_msm(..., ergmkit.control = list(list(per_node = 2, separable = TRUE),
                                                    list(per_node = 0.5, separable = TRUE),
                                                    list(exact = "types")))   # main, casual, one-off
@@ -219,30 +191,30 @@ control <- control_msm(..., ergmkit.control = list(list(per_node = 2, separable 
   recommended 1 in tergm's chain and 0.5 in the separable step.
 - **Results change:** a change from tergm's rule changes the simulation, so calibrate the epidemic parameters
   with the setting you will use.
-- **Further reading:** the crate's wiki pages [Choosing a sampler](https://github.com/EpiModel/ergmkit/blob/2676c637643f34d3409e8a6bc30edb6e092e30e3/docs/wiki/13-Choosing-a-sampler.md),
-  [Exact draws](https://github.com/EpiModel/ergmkit/blob/2676c637643f34d3409e8a6bc30edb6e092e30e3/docs/wiki/6-Exact-draws.md) and [Stopping rules](https://github.com/EpiModel/ergmkit/blob/2676c637643f34d3409e8a6bc30edb6e092e30e3/docs/wiki/12-Stopping-rules.md).
+- **Further reading:** the crate's wiki pages [Choosing a sampler](https://github.com/EpiModel/ergmkit/blob/9d71253a9e1eb09385a93a806ff16948b44b7c40/docs/wiki/13-Choosing-a-sampler.md),
+  [Exact draws](https://github.com/EpiModel/ergmkit/blob/9d71253a9e1eb09385a93a806ff16948b44b7c40/docs/wiki/6-Exact-draws.md) and [Stopping rules](https://github.com/EpiModel/ergmkit/blob/9d71253a9e1eb09385a93a806ff16948b44b7c40/docs/wiki/12-Stopping-rules.md).
 
 ## 6. Check that it ran
 
 - **It ran at all:** a simulation that finishes ran every network with ergmkit; anything unsupported would have
   stopped it.
 - **The configurations:** with `save.run = TRUE` (`control_msm()`'s default), each simulation keeps the
-  configuration of each network in `sim$run[[s]]$ergmkit[[network]]`. Its `control` is an
-  `ergmkit::stergm_control()`, by name (`per_node`, `separable`, `exact`...), and printing it says the sampler
-  in words. With the one-off settings above, `sim$run[[s]]$ergmkit[[3]]$control$exact` is `"types"`.
-- **The proposals:** `sim$run[[s]]$ergmkit_n_mh` is the number of proposals in each network's last step (0 for
-  an exact draw).
+  configuration of each network in `sim$run[[s]]$ergmkit_configs[[network]]`. Its `control` is an
+  `ergmkit::stergm_control()`, and printing it says the sampler in words. With the one-off settings above,
+  `sim$run[[s]]$ergmkit_configs[[3]]$exact` is `"types"`.
+- **The proposals:** `sim$run[[s]]$ergmkit_proposals` is the number of proposals in each network's last step
+  (0 for an exact draw).
 - **The networks:** with `save.nwstats = TRUE`, compare the network statistics with their targets, as for a
   tergm run.
 
 ## Updating
 
 - **The package:** reinstall it at a new commit.
-- **The layer:** copy both files again, and redo your change to `initialize_msm_ergmkit()` if you made one.
-- **New EpiModel versions:** the layer copies EpiModel 2.7.0's `resim_nets()` and `sim_nets_t1()`, so they must
+- **The modules:** reinstall EpiModelHIV-p's `4.0.x-ergmkit` branch.
+- **New EpiModel versions:** the modules copy EpiModel 2.7.0's `resim_nets()` and `sim_nets_t1()`, so they must
   follow EpiModel's changes. EpiModel's main branch has the same `resim_nets()`. Its `sim_nets_t1()` adds one
   branch, for observed dynamic networks, which netest fits never take.
-- **Later:** ergmkit issue #15 will move the population-size correction into the model. Until then, the layer passes
+- **Later:** ergmkit issue #15 will move the population-size correction into the model. Until then, the modules pass
   `edges_correct()`'s coefficients at each step.
 
 ## Why t0 stays EpiModel's
@@ -250,6 +222,6 @@ control <- control_msm(..., ergmkit.control = list(list(per_node = 2, separable 
 EpiModelHIV-p's `dat.updates` gives each network, at t0, degree attributes from the other fits' networks. Each
 fit's own network is then off target, so a simulation cannot simply start from it. EpiModel's t0 draws each
 network again from its fit, under those attributes. The crate's wiki page
-[Extending](https://github.com/EpiModel/ergmkit/blob/2676c637643f34d3409e8a6bc30edb6e092e30e3/docs/wiki/9-Extending.md#a-starting-network-a-reset) describes:
+[Extending](https://github.com/EpiModel/ergmkit/blob/9d71253a9e1eb09385a93a806ff16948b44b7c40/docs/wiki/9-Extending.md#a-starting-network-a-reset) describes:
 - what EpiModel does at t0;
 - the alternative, a reset drawn by ergmkit, and its cost.

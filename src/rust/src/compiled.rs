@@ -3,21 +3,21 @@
 //! of each step (`rs_compiled_sync`), given new coefficients or controls, and
 //! stepped.
 
-use crate::input::{edges, parse_calibration, parse_control, parse_spec, seeded_generator};
-use crate::levels::{Levels, column, numbers, spec_columns, spec_levels};
+use crate::input::{
+    edges, node_count, parse_calibration, parse_control, parse_spec, seeded_generator,
+};
+use crate::levels::{Levels, column, spec_columns, spec_levels};
 use crate::{error, to_r};
-use ergmkit::{AttributeColumn, Columns, CompiledStergm, ModelInput, Network};
+use ergmkit::{Columns, CompiledStergm, ModelInput, Network};
 use extendr_api::Result;
 use extendr_api::prelude::*;
 use std::collections::HashMap;
 
-/// A compiled STERGM kept from step to step: its nodes' ids, and the
-/// attributes its specs read by name, with each categorical one's levels (to
-/// code raw values).
+/// A compiled STERGM kept from step to step, and the attributes its specs
+/// read by name, with each categorical one's levels (to code raw values).
 #[derive(Debug)]
 struct Compiled {
     model: CompiledStergm,
-    node_ids: Vec<f64>,
     attribute_names: Vec<String>,
     attribute_levels: HashMap<String, Levels>,
 }
@@ -65,7 +65,7 @@ fn sorted_edgelist(network: &Network) -> (Vec<i32>, Vec<i32>) {
 }
 
 /// Compiles a STERGM on the network of an edgelist (a two-column matrix of
-/// 1-based nodes), for the nodes of `node_ids`. Each model comes as its spec
+/// 1-based nodes) on `n_nodes` nodes. Each model comes as its spec
 /// (JSON), its coefficients, and the raw values and levels of its attributes
 /// in the spec's order; the persistence model's spec and coefficients are
 /// `NULL` for none. The control is the crate's, as JSON.
@@ -86,14 +86,9 @@ fn rs_compile(
     persistence_values: List,
     persistence_levels: List,
     control_json: &str,
-    node_ids: Robj,
 ) -> Robj {
     to_r((|| -> Result<ExternalPtr<Compiled>> {
         let control = parse_control(control_json)?;
-        let node_ids = numbers(&node_ids).ok_or_else(|| error("ids: not a numeric vector"))?;
-        if node_ids.len() != n_nodes as usize {
-            return Err(error(format!("{} ids for {n_nodes} nodes", node_ids.len())));
-        }
         let formation = parse_spec(formation_json)?;
         let persistence = match (persistence_json, persistence_coefs) {
             (Nullable::NotNull(json), Nullable::NotNull(coefs)) => Some((parse_spec(json)?, coefs)),
@@ -142,70 +137,27 @@ fn rs_compile(
         .map_err(error)?;
         Ok(ExternalPtr::new(Compiled {
             model,
-            node_ids,
             attribute_names,
             attribute_levels,
         }))
     })())
 }
 
-/// The population and network of a compiled STERGM now: the nodes' ids (the
-/// kept ones matched in order to the last ones: the others departed, the new
-/// ones after the last match arrived), every attribute's raw values (a named
-/// list), and the network of an edgelist on these nodes. One rebuild, then the
-/// kept nodes whose codes or values changed.
+/// The population and network of a compiled STERGM now: `n_nodes` nodes,
+/// every attribute's raw values (a named list), and the network of an
+/// edgelist on these nodes, given to the crate's `replace_population`.
 #[extendr]
-fn rs_compiled_sync(pointer: Robj, ids: Robj, node_attributes: List, edgelist: &[i32]) -> Robj {
+fn rs_compiled_sync(pointer: Robj, n_nodes: Robj, node_attributes: List, edgelist: &[i32]) -> Robj {
     to_r((|| -> Result<()> {
         let mut compiled = compiled_model(&pointer)?;
         let compiled = &mut *compiled;
-        let new_ids = numbers(&ids).ok_or_else(|| error("ids: not a numeric vector"))?;
-        let old_ids = &compiled.node_ids;
-        // each id matched to the next equal old one; the old ones skipped departed
-        let (mut departures, mut old_position, mut n_kept) = (Vec::new(), 0, new_ids.len());
-        for (position, &id) in new_ids.iter().enumerate() {
-            while old_position < old_ids.len() && old_ids[old_position] != id {
-                departures.push(old_position as u32);
-                old_position += 1;
-            }
-            if old_position == old_ids.len() {
-                n_kept = position;
-                break;
-            }
-            old_position += 1;
-        }
-        departures.extend(old_position as u32..old_ids.len() as u32);
-        let columns = compiled.columns(&node_attributes, new_ids.len())?;
-        let arrivals = columns
-            .iter()
-            .map(|(name, column)| {
-                let arrived = match column {
-                    AttributeColumn::Codes(codes) => {
-                        AttributeColumn::Codes(codes[n_kept..].to_vec())
-                    }
-                    AttributeColumn::Values(values) => {
-                        AttributeColumn::Values(values[n_kept..].to_vec())
-                    }
-                };
-                (name.clone(), arrived)
-            })
-            .collect();
-        let edges = edges(new_ids.len() as i32, edgelist)?;
-        let n_arrivals = (new_ids.len() - n_kept) as u32;
+        let n_nodes = node_count(&n_nodes)?;
+        let edges = edges(n_nodes, edgelist)?;
+        let columns = compiled.columns(&node_attributes, n_nodes as usize)?;
         compiled
             .model
-            .rebuild(&departures, n_arrivals, arrivals, edges)
-            .map_err(error)?;
-        // the crate updates only the nodes whose codes or values changed
-        for (name, column) in columns {
-            match column {
-                AttributeColumn::Codes(codes) => compiled.model.set_codes(&name, codes),
-                AttributeColumn::Values(values) => compiled.model.set_values(&name, values),
-            }
-            .map_err(error)?;
-        }
-        compiled.node_ids = new_ids;
-        Ok(())
+            .replace_population(n_nodes as u32, columns, edges)
+            .map_err(error)
     })())
 }
 

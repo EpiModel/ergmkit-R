@@ -166,12 +166,11 @@ test_that("a compiled model synced over steps draws the recorded steps", {
     models$persistence, coef_formation, models$coef_persistence,
     node_attributes, stergm_control()
   )
-  ids <- seq_len(nodes$n_nodes)
-  last_id <- nodes$n_nodes
+  n_nodes <- nodes$n_nodes
   n_proposals <- integer()
   for (step in 1:8) {
     if (step %% 2 == 0) {
-      departed <- sort(sample(length(ids), 4))
+      departed <- sort(sample(n_nodes, 4))
       kept <- !(edgelist[, 1] %in% departed | edgelist[, 2] %in% departed)
       shift <- function(v) v - findInterval(v, departed)
       edgelist <- cbind(shift(edgelist[kept, 1]), shift(edgelist[kept, 2]))
@@ -188,12 +187,11 @@ test_that("a compiled model synced over steps draws the recorded steps", {
           c(x[-departed], y)
         }
       }, node_attributes, arrivals[names(node_attributes)])
-      ids <- c(ids[-departed], last_id + 1:3)
-      last_id <- last_id + 3
+      n_nodes <- n_nodes - 4 + 3
     }
-    changed <- sample(length(ids), 10)
+    changed <- sample(n_nodes, 10)
     node_attributes$deg[changed] <- sample(0:3, 10, TRUE)
-    compiled_sync(model, ids, node_attributes, edgelist)
+    compiled_sync(model, n_nodes, node_attributes, edgelist)
     coef_formation[1] <- coef_formation[1] + 0.01 * (step %% 3 - 1)
     compiled_set_coefs(model, coef_formation, models$coef_persistence)
     if (step == 5) compiled_set_control(model, stergm_control(per_node = 2))
