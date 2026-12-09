@@ -80,7 +80,7 @@ test_that("a synced model steps as one-call simulations do", {
     sprintf("values for %d nodes", n_nodes + 1),
     class = "ergmkit_error"
   )
-  # an old call's ids where the number of nodes goes, NA, a fraction
+  # n_nodes as a vector of ids, NA, a fraction, negative, a logical
   for (n_nodes_given in list(seq_len(n_nodes), NA, n_nodes + 0.5, -1, TRUE)) {
     expect_error(
       compiled_sync(model, n_nodes_given, node_attributes, edgelist),

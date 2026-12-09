@@ -49,7 +49,7 @@
 #' The commit of ergmkit vendored in `src/rust/ergmkit`, to which the help
 #' pages link the crate's docs; updated with each subtree pull
 #' @noRd
-ergmkit_commit <- "d3fb58ea843a83fe9232e4265acf6de9c5753375"
+ergmkit_commit <- "8f14a84037504490116a97ed2dfcb6c1ffda3fda"
 
 #' A markdown link to a file of ergmkit's repository at `ergmkit_commit`, for
 #' the help pages (inline R code in roxygen)

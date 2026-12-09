@@ -29,7 +29,6 @@ leaves the model as it was.
 \description{
 One call per time step, with the whole population: the model takes its
 nodes, their attributes and the network as they are now, in any order, and
-keeps its coefficients and control. Nodes are not matched to those of the
-last call. Nothing here is O(n) in R: the work is in Rust, on R's vectors
-as they are.
+keeps its coefficients and control. Nothing here is O(n) in R: the work is
+in Rust, on R's vectors as they are.
 }

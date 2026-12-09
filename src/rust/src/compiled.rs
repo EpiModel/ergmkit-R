@@ -145,8 +145,7 @@ fn rs_compile(
 
 /// The population and network of a compiled STERGM now: `n_nodes` nodes,
 /// every attribute's raw values (a named list), and the network of an
-/// edgelist on these nodes. The crate takes the whole population and
-/// computes each node's parts afresh: no node is matched to an old one.
+/// edgelist on these nodes, given to the crate's `replace_population`.
 #[extendr]
 fn rs_compiled_sync(pointer: Robj, n_nodes: Robj, node_attributes: List, edgelist: &[i32]) -> Robj {
     to_r((|| -> Result<()> {

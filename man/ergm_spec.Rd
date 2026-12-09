@@ -64,6 +64,6 @@ spec$names
 }
 \seealso{
 The spec's format, its terms and their statistics:
-\href{https://github.com/EpiModel/ergmkit/blob/d3fb58ea843a83fe9232e4265acf6de9c5753375/README.md#the-model-spec-json}{The model spec}, in
+\href{https://github.com/EpiModel/ergmkit/blob/8f14a84037504490116a97ed2dfcb6c1ffda3fda/README.md#the-model-spec-json}{The model spec}, in
 ergmkit's README.
 }

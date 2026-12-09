@@ -39,9 +39,8 @@ compile_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
 #'
 #' One call per time step, with the whole population: the model takes its
 #' nodes, their attributes and the network as they are now, in any order, and
-#' keeps its coefficients and control. Nodes are not matched to those of the
-#' last call. Nothing here is O(n) in R: the work is in Rust, on R's vectors
-#' as they are.
+#' keeps its coefficients and control. Nothing here is O(n) in R: the work is
+#' in Rust, on R's vectors as they are.
 #'
 #' @inheritParams compiled_step
 #' @param n_nodes The number of nodes now.
