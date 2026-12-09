@@ -60,9 +60,9 @@ nrow(edgelist)
   and the [wiki's home](https://github.com/EpiModel/ergmkit/blob/8f14a84037504490116a97ed2dfcb6c1ffda3fda/docs/wiki/Home.md)
   for the rest. The format of the JSON model spec is in
   [ergmkit's README](https://github.com/EpiModel/ergmkit/blob/8f14a84037504490116a97ed2dfcb6c1ffda3fda/README.md#the-model-spec-json).
-- **EpiModel:** the layer that steps EpiModel's networks with this package lives outside it, in epimodel-libergm's
-  `R/epimodel/ergmkit.R`. [docs/epimodelhiv-project.md](docs/epimodelhiv-project.md) says how to set up an
-  EpiModelHIV-p project with it; [docs/benchmark-epimodelhiv.md](docs/benchmark-epimodelhiv.md) compares its run
-  time with tergm's.
+- **EpiModel:** the modules that step EpiModel's networks with this package are in EpiModelHIV-p (branch
+  `4.0.x-ergmkit`, `R/mod.ergmkit.R`). [docs/epimodelhiv-project.md](docs/epimodelhiv-project.md) says how to set
+  up an EpiModelHIV-p project with them; [docs/benchmark-epimodelhiv.md](docs/benchmark-epimodelhiv.md) compares
+  their run time with tergm's.
 - **Working on the package:** [AGENTS.md](AGENTS.md) gives its layout, the subtree of the crate, its rules and its
   checks.
