@@ -183,8 +183,7 @@ control <- control_msm(
   the template's are, and is faster when they make few node types: 2.25 ms against 4.19 ms per step at 100k.
   Use `"thinning"` if you add a numeric attribute (`nodecov`, `absdiff`).
 - **No proposals:** the draw makes none, so `ergmkit_n_mh` is 0 for that network and `per_node` does not apply.
-- **Changing attributes:** the model takes in `deg.tot`'s changes, arrivals and departures at each step, as in
-  the chain.
+- **Changing attributes:** the model is given each step's population, `deg.tot` included, as in the chain.
 - **It changes the model.** Over 70 years in EpiModelHIV-p, against tergm's chain: one-off formations +18% at
   10k and +119% at 100k; HIV +1.2% and +6.8%; syphilis +69% and +548%. Calibrate the epidemic
   parameters with the exact draw on.
