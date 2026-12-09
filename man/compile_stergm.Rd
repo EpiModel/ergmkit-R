@@ -50,5 +50,5 @@ seeds.
 }
 \seealso{
 How a compiled model steps and what it keeps:
-\href{https://github.com/EpiModel/ergmkit/blob/a9c6661bdef7e107f32f3a172a09439507814219/docs/wiki/5-Time-step.md}{The time step}, in ergmkit's wiki.
+\href{https://github.com/EpiModel/ergmkit/blob/9d71253a9e1eb09385a93a806ff16948b44b7c40/docs/wiki/5-Time-step.md}{The time step}, in ergmkit's wiki.
 }
