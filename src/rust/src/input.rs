@@ -2,9 +2,10 @@
 //! settings as JSON, seeds, and edgelists of 1-based nodes.
 
 use crate::error;
+use crate::levels::numbers;
 use ergmkit::rand::SeedableRng;
 use ergmkit::{Calibration, Control, Dyad, ModelSpec};
-use extendr_api::Result;
+use extendr_api::{Length, Result, Robj};
 use rand_xoshiro::Xoshiro256StarStar;
 use std::collections::HashSet;
 
@@ -38,6 +39,23 @@ pub(crate) fn seeded_generator(seed: &[f64]) -> Result<Xoshiro256StarStar> {
             "seed: {seed:?}, not one whole number from 0 to 4294967295 (a u32)"
         ))),
     }
+}
+
+/// A number of nodes from R: one whole number from 0 to 2147483647 (R's
+/// integers, which number the edgelists' nodes), not cast into range.
+pub(crate) fn node_count(value: &Robj) -> Result<i32> {
+    let given = match numbers(value).as_deref() {
+        Some(&[n]) if n.fract() == 0.0 && (0.0..=f64::from(i32::MAX)).contains(&n) => {
+            return Ok(n as i32);
+        }
+        Some(&[n]) if n.is_nan() => "NA".to_owned(),
+        Some(&[n]) => n.to_string(),
+        _ => format!("{} values", value.len()),
+    };
+    Err(error(format!(
+        "n_nodes: {given}, not one whole number from 0 to {}",
+        i32::MAX
+    )))
 }
 
 /// The dyads of a two-column matrix of 1-based nodes, its columns one after

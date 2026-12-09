@@ -3,7 +3,9 @@
 //! of each step (`rs_compiled_sync`), given new coefficients or controls, and
 //! stepped.
 
-use crate::input::{edges, parse_calibration, parse_control, parse_spec, seeded_generator};
+use crate::input::{
+    edges, node_count, parse_calibration, parse_control, parse_spec, seeded_generator,
+};
 use crate::levels::{Levels, column, spec_columns, spec_levels};
 use crate::{error, to_r};
 use ergmkit::{Columns, CompiledStergm, ModelInput, Network};
@@ -146,17 +148,16 @@ fn rs_compile(
 /// edgelist on these nodes. The crate takes the whole population and
 /// computes each node's parts afresh: no node is matched to an old one.
 #[extendr]
-fn rs_compiled_sync(pointer: Robj, n_nodes: i32, node_attributes: List, edgelist: &[i32]) -> Robj {
+fn rs_compiled_sync(pointer: Robj, n_nodes: Robj, node_attributes: List, edgelist: &[i32]) -> Robj {
     to_r((|| -> Result<()> {
         let mut compiled = compiled_model(&pointer)?;
         let compiled = &mut *compiled;
+        let n_nodes = node_count(&n_nodes)?;
         let edges = edges(n_nodes, edgelist)?;
-        let n_nodes = u32::try_from(n_nodes)
-            .map_err(|_| error(format!("n_nodes: {n_nodes}, not a number of nodes")))?;
         let columns = compiled.columns(&node_attributes, n_nodes as usize)?;
         compiled
             .model
-            .replace_population(n_nodes, columns, edges)
+            .replace_population(n_nodes as u32, columns, edges)
             .map_err(error)
     })())
 }

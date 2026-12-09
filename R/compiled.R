@@ -40,8 +40,8 @@ compile_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
 #' One call per time step, with the whole population: the model takes its
 #' nodes, their attributes and the network as they are now, in any order, and
 #' keeps its coefficients and control. Nodes are not matched to those of the
-#' last call, so they need no ids. Nothing here is O(n) in R: the work is in
-#' Rust, on R's vectors as they are.
+#' last call. Nothing here is O(n) in R: the work is in Rust, on R's vectors
+#' as they are.
 #'
 #' @inheritParams compiled_step
 #' @param n_nodes The number of nodes now.
@@ -49,15 +49,18 @@ compile_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
 #'   attribute of the specs, raw values (as for [ergm_spec()]), one per node.
 #' @param edgelist The network now: a two-column matrix of 1-based positions
 #'   (row k of `node_attributes`), as in tergmLite's edgelists; or `NULL`.
-#' @return `model`, invisibly (it is updated in place). A value of a
-#'   categorical attribute outside the levels the model was compiled with is
-#'   an error naming the attribute, the node and the value: it has no
-#'   coefficient in the model.
+#' @return `model`, invisibly (it is updated in place). An `ergmkit_error`
+#'   if `n_nodes` is not one whole number; an attribute is missing or does not
+#'   have `n_nodes` values; a value of a categorical attribute is outside the
+#'   levels the model was compiled with (the error names the attribute, the
+#'   node and the value: it has no coefficient in the model); or an edge is
+#'   outside the nodes or given twice. A refused sync leaves the model as it
+#'   was.
 #' @export
 compiled_sync <- function(model, n_nodes, node_attributes, edgelist) {
   engine_value(.Call(
-    wrap__rs_compiled_sync, model$pointer, as.integer(n_nodes),
-    node_attributes, node_pairs(edgelist)
+    wrap__rs_compiled_sync, model$pointer, n_nodes, node_attributes,
+    node_pairs(edgelist)
   ))
   invisible(model)
 }
