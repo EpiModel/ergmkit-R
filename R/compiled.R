@@ -21,7 +21,7 @@ compile_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
   formation_columns <- spec_columns(formation, node_attributes)
   persistence_columns <- spec_columns(persistence, node_attributes)
   pointer <- engine_value(.Call(
-    wrap__rs_compile, as.integer(n_nodes), node_pairs(edgelist),
+    wrap__rs_compile, n_nodes, node_pairs(edgelist),
     formation$json, as.numeric(coef_formation),
     formation_columns$values, formation_columns$levels,
     persistence$json,
@@ -43,7 +43,7 @@ compile_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
 #' in Rust, on R's vectors as they are.
 #'
 #' @inheritParams compiled_step
-#' @param n_nodes The number of nodes now.
+#' @param n_nodes The number of nodes now: one whole number, 2 or more.
 #' @param node_attributes The nodes' attributes now: a named list with every
 #'   attribute of the specs, raw values (as for [ergm_spec()]), one per node.
 #' @param edgelist The network now: a two-column matrix of 1-based positions
@@ -94,7 +94,7 @@ compiled_set_coefs <- function(model, coef_formation, coef_persistence = NULL) {
 #' @export
 compiled_step <- function(model, n_steps = 1L, seed = NULL) {
   stepped <- engine_value(.Call(
-    wrap__rs_compiled_step, model$pointer, as.integer(n_steps),
+    wrap__rs_compiled_step, model$pointer, n_steps,
     engine_seed(seed)
   ))
   structure(

@@ -19,7 +19,7 @@ compile_stergm(
 \item{edgelist}{The current edges: a two-column matrix of 1-based node
 positions (row k of \code{node_attributes}), or \code{NULL} for none.}
 
-\item{n_nodes}{The number of nodes.}
+\item{n_nodes}{The number of nodes: one whole number, 2 or more.}
 
 \item{formation, persistence}{\code{ergmkit_spec}s (\code{\link[=ergm_spec]{ergm_spec()}});
 \code{persistence} \code{NULL} for none.}

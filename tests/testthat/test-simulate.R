@@ -136,6 +136,70 @@ test_that("inputs are checked by the engine", {
   )
 })
 
+test_that("n_nodes and n_steps are one whole number", {
+  x <- test_network(n_nodes = 50, n_edges = 0)
+  formation <- ergm_spec(~ edges + nodefactor("race"), x$node_attributes)
+  coef <- c(-3, 0, 0, 0)
+  # a vector, NA, a fraction, Inf, a logical, a string, a factor, a date
+  not_counts <- list(
+    c(50, 51), NA, 50.5, Inf, TRUE, "50", factor("50"),
+    structure(50, class = "Date")
+  )
+  with_nodes <- list(
+    compile_stergm = function(n_nodes) {
+      compile_stergm(
+        NULL, n_nodes, formation, NULL, coef, NULL, x$node_attributes
+      )
+    },
+    simulate_stergm = function(n_nodes) {
+      simulate_stergm(
+        NULL, n_nodes, formation, NULL, coef, NULL, x$node_attributes,
+        seed = 1
+      )
+    },
+    simulate_exact = function(n_nodes) {
+      simulate_exact(n_nodes, formation, coef, x$node_attributes, seed = 1)
+    },
+    change_stats = function(n_nodes) {
+      change_stats(formation, x$node_attributes, NULL, n_nodes, cbind(1, 2))
+    }
+  )
+  for (entry in names(with_nodes)) {
+    for (n_nodes in c(not_counts, list(-1))) {
+      expect_error(
+        with_nodes[[entry]](n_nodes),
+        "n_nodes: one whole number from 0 to 2147483647 expected, got",
+        class = "ergmkit_error", info = paste(entry, deparse(n_nodes))
+      )
+    }
+    expect_no_error(with_nodes[[entry]](50))
+    expect_no_error(with_nodes[[entry]](50L))
+  }
+  # fewer than 2 nodes is the engine's refusal
+  expect_error(
+    with_nodes$compile_stergm(1), "at least 2",
+    class = "ergmkit_error"
+  )
+
+  model <- with_nodes$compile_stergm(50)
+  for (n_steps in c(not_counts, list(0, -1))) {
+    expect_error(
+      compiled_step(model, n_steps, seed = 1),
+      "n_steps: one whole number from 1 to 2147483647 expected, got",
+      class = "ergmkit_error", info = deparse(n_steps)
+    )
+  }
+  expect_error(
+    simulate_stergm(
+      NULL, 50, formation, NULL, coef, NULL, x$node_attributes,
+      n_steps = 0
+    ),
+    "n_steps", class = "ergmkit_error"
+  )
+  expect_length(attr(compiled_step(model, 2, seed = 1), "n_proposals"), 2)
+  expect_length(attr(compiled_step(model, 2L, seed = 1), "n_proposals"), 2)
+})
+
 test_that("tergm controls convert", {
   tergm_control <- list(
     MCMC.burnin.min = 2000, MCMC.burnin.max = 5e4, MCMC.burnin.pval = 0.2,
