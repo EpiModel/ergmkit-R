@@ -21,7 +21,7 @@ simulate_stergm(
 \item{edgelist}{The current edges: a two-column matrix of 1-based node
 positions (row k of \code{node_attributes}), or \code{NULL} for none.}
 
-\item{n_nodes}{The number of nodes: one whole number, 2 or more.}
+\item{n_nodes}{The number of nodes: one whole number from 2 to 2147483647.}
 
 \item{formation, persistence}{\code{ergmkit_spec}s (\code{\link[=ergm_spec]{ergm_spec()}});
 \code{persistence} \code{NULL} for none.}
@@ -36,7 +36,8 @@ with those of every spec.}
 
 \item{control}{\code{\link[=stergm_control]{stergm_control()}}.}
 
-\item{n_steps}{The number of time steps: one whole number, 1 or more.}
+\item{n_steps}{The number of time steps: one whole number from 1 to
+2147483647.}
 
 \item{seed}{\code{NULL} to seed the engine from R's generator, or a whole number
 from 0 to 2^32 - 1; anything else is an error.}

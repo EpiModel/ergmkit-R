@@ -15,7 +15,7 @@ with those of every spec.}
 \item{edgelist}{The current edges: a two-column matrix of 1-based node
 positions (row k of \code{node_attributes}), or \code{NULL} for none.}
 
-\item{n_nodes}{The number of nodes: one whole number, 0 or more.}
+\item{n_nodes}{The number of nodes: one whole number from 0 to 2147483647.}
 
 \item{dyads}{A two-column matrix of node pairs.}
 }

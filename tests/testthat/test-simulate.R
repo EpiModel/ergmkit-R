@@ -140,9 +140,10 @@ test_that("n_nodes and n_steps are one whole number", {
   x <- test_network(n_nodes = 50, n_edges = 0)
   formation <- ergm_spec(~ edges + nodefactor("race"), x$node_attributes)
   coef <- c(-3, 0, 0, 0)
-  # a vector, NA, a fraction, Inf, a logical, a string, a factor, a date
+  # a vector, NA, a fraction, Inf, past R's integers, a logical, a string, a
+  # factor, a date
   not_counts <- list(
-    c(50, 51), NA, 50.5, Inf, TRUE, "50", factor("50"),
+    c(50, 51), NA, 50.5, Inf, 2^31, TRUE, "50", factor("50"),
     structure(50, class = "Date")
   )
   with_nodes <- list(
@@ -178,6 +179,15 @@ test_that("n_nodes and n_steps are one whole number", {
   # fewer than 2 nodes is the engine's refusal
   expect_error(
     with_nodes$compile_stergm(1), "at least 2",
+    class = "ergmkit_error"
+  )
+  # numbers in messages as R prints them
+  expect_error(
+    with_nodes$compile_stergm(Inf), "got Inf$",
+    class = "ergmkit_error"
+  )
+  expect_error(
+    with_nodes$compile_stergm(-1e300), "got -1e\\+300$",
     class = "ergmkit_error"
   )
 
@@ -426,10 +436,10 @@ test_that("integer levels: the same codes and errors on every path", {
   expect_error(run(list(grp = outside(1))), error_of(5, 1), fixed = TRUE)
   expect_error(run(list(grp = outside(2.5))), error_of(5, 2.5), fixed = TRUE)
   expect_error(run(list(grp = outside(NA))), error_of(5, "NA"), fixed = TRUE)
-  expect_error(run(list(grp = outside(Inf))), error_of(5, "inf"), fixed = TRUE)
+  expect_error(run(list(grp = outside(Inf))), error_of(5, "Inf"), fixed = TRUE)
   expect_error(run(list(grp = outside(4))), error_of(5, 4), fixed = TRUE)
   expect_error(
-    run(list(grp = outside(1e19))), error_of(5, "10000000000000000000"),
+    run(list(grp = outside(1e19))), error_of(5, "1e+19"),
     fixed = TRUE
   )
   expect_error(

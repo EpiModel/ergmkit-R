@@ -59,6 +59,18 @@ test_that("names and change statistics are ergm's", {
   }
 })
 
+test_that("change statistics of no dyad are an empty matrix", {
+  x <- test_network()
+  spec <- ergm_spec(~ edges + nodefactor("race"), x$node_attributes)
+  no_dyad <- matrix(integer(), ncol = 2)
+  got <- change_stats(spec, x$node_attributes, x$edgelist, x$n_nodes, no_dyad)
+  expect_identical(dim(got), c(0L, length(spec$names)))
+  expect_identical(colnames(got), spec$names)
+  # a population without a dyad
+  alone <- change_stats(ergm_spec(~edges, list()), list(), NULL, 1, no_dyad)
+  expect_identical(dim(alone), c(0L, 1L))
+})
+
 test_that("a formula keeps its terms' order and the attributes' levels", {
   x <- test_network()
   spec <- ergm_spec(

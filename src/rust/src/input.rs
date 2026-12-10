@@ -2,7 +2,7 @@
 //! settings as JSON, seeds, and edgelists of 1-based nodes.
 
 use crate::error;
-use crate::levels::numbers;
+use crate::levels::{number_text, numbers};
 use ergmkit::rand::SeedableRng;
 use ergmkit::{Calibration, Control, Dyad, ModelSpec};
 use extendr_api::Result;
@@ -50,8 +50,7 @@ pub(crate) fn count(value: &Robj, name: &str, min: i32) -> Result<i32> {
     let range = f64::from(min)..=f64::from(i32::MAX);
     let given = match numbers(value).as_deref() {
         Some(&[n]) if is_number && n.fract() == 0.0 && range.contains(&n) => return Ok(n as i32),
-        Some(&[n]) if is_number && n.is_nan() => "NA".to_owned(),
-        Some(&[n]) if is_number => n.to_string(),
+        Some(&[n]) if is_number => number_text(n),
         _ if value.len() == 1 => "a value that is not a number".to_owned(),
         _ => format!("{} values", value.len()),
     };

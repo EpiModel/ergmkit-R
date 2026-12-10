@@ -10,7 +10,7 @@
 #'
 #' @param edgelist The current edges: a two-column matrix of 1-based node
 #'   positions (row k of `node_attributes`), or `NULL` for none.
-#' @param n_nodes The number of nodes: one whole number, 2 or more.
+#' @param n_nodes The number of nodes: one whole number from 2 to 2147483647.
 #' @param formation,persistence `ergmkit_spec`s ([ergm_spec()]);
 #'   `persistence` `NULL` for none.
 #' @param coef_formation,coef_persistence The coefficients of the formation
@@ -20,7 +20,8 @@
 #' @param node_attributes The nodes' attributes, raw values: a named list
 #'   with those of every spec.
 #' @param control [stergm_control()].
-#' @param n_steps The number of time steps: one whole number, 1 or more.
+#' @param n_steps The number of time steps: one whole number from 1 to
+#'   2147483647.
 #' @param seed `NULL` to seed the engine from R's generator, or a whole number
 #'   from 0 to 2^32 - 1; anything else is an error.
 #' @return The edges after the steps, a sorted two-column matrix, with the

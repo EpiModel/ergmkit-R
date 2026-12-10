@@ -43,7 +43,8 @@ compile_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
 #' in Rust, on R's vectors as they are.
 #'
 #' @inheritParams compiled_step
-#' @param n_nodes The number of nodes now: one whole number, 2 or more.
+#' @param n_nodes The number of nodes now: one whole number from 2 to
+#'   2147483647.
 #' @param node_attributes The nodes' attributes now: a named list with every
 #'   attribute of the specs, raw values (as for [ergm_spec()]), one per node.
 #' @param edgelist The network now: a two-column matrix of 1-based positions

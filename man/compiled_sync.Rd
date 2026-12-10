@@ -9,7 +9,8 @@ compiled_sync(model, n_nodes, node_attributes, edgelist)
 \arguments{
 \item{model}{An \code{ergmkit_compiled} (\code{\link[=compile_stergm]{compile_stergm()}}).}
 
-\item{n_nodes}{The number of nodes now: one whole number, 2 or more.}
+\item{n_nodes}{The number of nodes now: one whole number from 2 to
+2147483647.}
 
 \item{node_attributes}{The nodes' attributes now: a named list with every
 attribute of the specs, raw values (as for \code{\link[=ergm_spec]{ergm_spec()}}), one per node.}
