@@ -92,9 +92,9 @@ fn rs_compile(
         let n_nodes = count(&n_nodes, "n_nodes", 0)?;
         let control = parse_control(control_json)?;
         let formation = parse_spec(formation_json)?;
-        let formation_coefs = coefficients(&formation_coefs, "coef_formation")?;
+        let formation_coefs = coefficients(&formation_coefs, "the formation model's coefficients")?;
         let persistence_coefs = (!persistence_coefs.is_null())
-            .then(|| coefficients(&persistence_coefs, "coef_persistence"))
+            .then(|| coefficients(&persistence_coefs, "the persistence model's coefficients"))
             .transpose()?;
         let persistence = match (persistence_json, persistence_coefs) {
             (Nullable::NotNull(json), Some(coefs)) => Some((parse_spec(json)?, coefs)),
@@ -173,9 +173,9 @@ fn rs_compiled_sync(pointer: Robj, n_nodes: Robj, node_attributes: List, edgelis
 fn rs_compiled_set_coefs(pointer: Robj, formation_coefs: Robj, persistence_coefs: Robj) -> Robj {
     to_r((|| -> Result<()> {
         let mut compiled = compiled_model(&pointer)?;
-        let formation_coefs = coefficients(&formation_coefs, "coef_formation")?;
+        let formation_coefs = coefficients(&formation_coefs, "the formation model's coefficients")?;
         let persistence_coefs = (!persistence_coefs.is_null())
-            .then(|| coefficients(&persistence_coefs, "coef_persistence"))
+            .then(|| coefficients(&persistence_coefs, "the persistence model's coefficients"))
             .transpose()?;
         compiled
             .model

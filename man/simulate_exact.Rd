@@ -18,7 +18,8 @@ simulate_exact(
 
 \item{spec}{An \code{ergmkit_spec} of dyad-independent terms (\code{\link[=ergm_spec]{ergm_spec()}}).}
 
-\item{coef}{Its coefficients, one per statistic (\code{\link[=spec_coefs]{spec_coefs()}}).}
+\item{coef}{Its coefficients, one per statistic (\code{\link[=spec_coefs]{spec_coefs()}}): numbers,
+an integer or double vector without a class.}
 
 \item{node_attributes}{The nodes' attributes, raw values: a named list
 with those of every spec.}

@@ -49,7 +49,7 @@ fn whole_number(value: &Robj, name: &str, min: f64, max: f64) -> Result<f64> {
     )))
 }
 
-/// Coefficients from R, `name` in errors: numbers (an integer or double
+/// Coefficients from R, `name` (the model's) in errors: numbers (an integer or double
 /// vector without a class), NA as NaN; the model checks their values.
 pub(crate) fn coefficients(value: &Robj, name: &str) -> Result<Vec<f64>> {
     numbers(value).filter(|_| is_number(value)).ok_or_else(|| {

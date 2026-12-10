@@ -46,7 +46,8 @@ simulate_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
 #'
 #' @inheritParams simulate_stergm
 #' @param spec An `ergmkit_spec` of dyad-independent terms ([ergm_spec()]).
-#' @param coef Its coefficients, one per statistic ([spec_coefs()]).
+#' @param coef Its coefficients, one per statistic ([spec_coefs()]): numbers,
+#'   an integer or double vector without a class.
 #' @param method `"thinning"` (by Poisson thinning, any attributes) or
 #'   `"types"` (by node types, categorical attributes only).
 #' @return The edges, a sorted two-column matrix.

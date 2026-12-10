@@ -152,13 +152,19 @@ test_that("inputs are checked by the engine", {
   model <- compile_stergm(
     NULL, x$n_nodes, formation, NULL, c(-3, 0, 0, 0), NULL, x$node_attributes
   )
+  not_numbers <- "the formation model's coefficients: numbers expected"
   for (coef in not_coefs) {
     expect_error(
-      simulate(NULL, coef), "coef_formation: numbers expected",
+      simulate_exact(x$n_nodes, formation, coef, x$node_attributes, seed = 1),
+      not_numbers,
       class = "ergmkit_error", info = deparse(coef)
     )
     expect_error(
-      compiled_set_coefs(model, coef), "coef_formation: numbers expected",
+      simulate(NULL, coef), not_numbers,
+      class = "ergmkit_error", info = deparse(coef)
+    )
+    expect_error(
+      compiled_set_coefs(model, coef), not_numbers,
       class = "ergmkit_error", info = deparse(coef)
     )
   }
@@ -168,7 +174,7 @@ test_that("inputs are checked by the engine", {
       NULL, x$n_nodes, formation, persistence, c(-3, 0, 0, 0), "2",
       x$node_attributes
     ),
-    "coef_persistence: numbers expected",
+    "the persistence model's coefficients: numbers expected",
     class = "ergmkit_error"
   )
 })
