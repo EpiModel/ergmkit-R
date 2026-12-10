@@ -133,6 +133,16 @@ test_that("unsupported terms, arguments and constraints are refused, by name", {
   }
   refused(~ edges + gwesp(0.5, fixed = TRUE), "unsupported term: gwesp")
   refused(~ degrange(from = 1, to = 3), "unsupported term: degrange")
+  for (from in list(2.5, "2", NA, -1, TRUE, Inf, 2^31, factor("2"))) {
+    refused(
+      eval(substitute(~ degrange(from = value), list(value = from))),
+      "degrange\\(\\): `from` must be one whole number from 0 to 2147483647"
+    )
+  }
+  expect_identical(
+    ergm_spec(~ degrange(from = 2), x$node_attributes)$json,
+    ergm_spec(~ degrange(from = 2L), x$node_attributes)$json
+  )
   refused(~ concurrent(by = "race"), "unsupported term: concurrent")
   refused(~ nodefactor("race", bogus = 1), "unsupported term")
   refused(~ nodefactor("sex"), "not among the nodes' attributes")

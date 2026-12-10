@@ -9,7 +9,8 @@
 #' steps it and drops it.
 #'
 #' @param edgelist The current edges: a two-column matrix of 1-based node
-#'   positions (row k of `node_attributes`), or `NULL` for none.
+#'   positions (row k of `node_attributes`), whole numbers, or `NULL` for
+#'   none.
 #' @param n_nodes The number of nodes: one whole number from 2 to 2147483647.
 #' @param formation,persistence `ergmkit_spec`s ([ergm_spec()]);
 #'   `persistence` `NULL` for none.

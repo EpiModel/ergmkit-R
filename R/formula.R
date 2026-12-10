@@ -130,6 +130,14 @@ compile_term <- function(term, env, levels_of) {
       if (length(from) != 1 || is_bounded || is_by) {
         unsupported(" (one `from`, to = Inf, no `by`)")
       }
+      is_whole <- is.numeric(from) && !is.na(from) && from == trunc(from) &&
+        from >= 0 && from <= .Machine$integer.max
+      if (!is_whole) {
+        stop(ergmkit_error(
+          "degrange(): `from` must be one whole number from 0 to 2147483647, ",
+          "got ", deparse1(from)
+        ))
+      }
       list(term = list(term = "degrange", from = as.integer(from)))
     },
     isolates = list(term = list(term = "isolates"))

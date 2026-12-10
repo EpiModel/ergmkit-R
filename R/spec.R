@@ -267,7 +267,7 @@ from_ergm <- function(fit, node_attributes = NULL) {
 #' @inheritParams spec_json
 #' @inheritParams simulate_stergm
 #' @param n_nodes The number of nodes: one whole number from 0 to 2147483647.
-#' @param dyads A two-column matrix of node pairs.
+#' @param dyads A two-column matrix of node pairs, whole numbers.
 #' @return A matrix, one row per dyad and one column per statistic.
 #' @export
 change_stats <- function(spec, node_attributes, edgelist, n_nodes, dyads) {
