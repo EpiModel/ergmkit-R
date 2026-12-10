@@ -8,6 +8,14 @@ term_cases <- list(
     ~ nodematch("race", diff = TRUE, levels = TRUE)
   ),
   list(
+    ~ nodematch("race", diff = TRUE, levels = "W"),
+    ~ nodematch("race", diff = TRUE, levels = TRUE)
+  ),
+  list(
+    ~ nodematch("race", levels = I(factor("W"))),
+    ~ nodematch("race", levels = I(factor("W")))
+  ),
+  list(
     ~ nodematch("grp", levels = c(2, 4)),
     ~ nodematch("grp", levels = c(2, 4))
   ),
@@ -110,7 +118,7 @@ test_that("coefficients map by name, dropped levels at 0", {
     class = "ergmkit_error"
   )
   expect_error(spec_coefs(spec, 1:3), "unnamed", class = "ergmkit_error")
-  for (coef in list(factor(c(1, 2)), c(TRUE, FALSE), c("1", "2"))) {
+  for (coef in list(factor(c(1, 2)), c(TRUE, FALSE), c("1", "2"), I(1:2))) {
     expect_error(
       spec_coefs(spec, coef), "`coef` must be numbers",
       class = "ergmkit_error", info = deparse(coef)
@@ -139,6 +147,8 @@ test_that("unsupported terms, arguments and constraints are refused, by name", {
   }
   refused(~ edges + gwesp(0.5, fixed = TRUE), "unsupported term: gwesp")
   refused(~ degrange(from = 1, to = 3), "unsupported term: degrange")
+  refused(~ degrange(from = 1, to = -Inf), "to = Inf")
+  refused(~ degrange(from = 1, to = c(Inf, Inf)), "to = Inf")
   for (from in list(2.5, "2", NA, -1, TRUE, Inf, 2^31, factor("2"))) {
     refused(
       eval(substitute(~ degrange(from = value), list(value = from))),
@@ -156,17 +166,21 @@ test_that("unsupported terms, arguments and constraints are refused, by name", {
     ~ nodefactor("age") + nodecov("age"), "both as categorical and as numeric"
   )
   refused(~edges, "unsupported constraint", ~ bd(maxout = 1))
-  # nothing converted silently: level selections, yes/no arguments, pow
   refused(~ nodematch("race", levels = factor("W")), "levels as a factor")
   refused(~ nodematch("race", levels = NA), "levels with NA")
   refused(~ nodematch("race", levels = "Q"), "not a level: Q")
+  refused(~ nodematch("race", diff = TRUE, levels = "Q"), "not a level: Q")
+  refused(
+    ~ nodematch("race", levels = rep(TRUE, 4)),
+    "logical selection longer than the levels"
+  )
   for (positions in list(2.5, 4, 0, c(1, -2))) {
     refused(
       eval(substitute(~ nodematch("race", levels = p), list(p = positions))),
       "levels: positions from 1 to 3, or their negatives"
     )
   }
-  for (diff in list(1, "TRUE", NA, c(TRUE, FALSE))) {
+  for (diff in list(1, "TRUE", NA, NULL, c(TRUE, FALSE))) {
     refused(
       eval(substitute(~ nodematch("race", diff = d), list(d = diff))),
       "diff: TRUE or FALSE"
@@ -191,6 +205,10 @@ test_that("blocks() become structural zeros, not statistics", {
   expect_identical(
     spec$definition$blocks[[1]]$pairs, list(list("B", "B"), list("H", "H"))
   )
+  reordered <- ergm_spec(~edges, x$node_attributes,
+    constraints = ~ blocks("race", levels = c("W", "B"), levels2 = 1)
+  )
+  expect_identical(reordered$definition$blocks[[1]]$pairs, list(list("W", "W")))
 })
 
 test_that("specs survive JSON", {

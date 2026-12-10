@@ -17,5 +17,6 @@ The coefficient vector, one per statistic, named.
 \description{
 Maps a fit's coefficients onto a spec's statistics: by name (ergm's names,
 \code{offset()} stripped), the statistics the fit dropped getting 0; or in
-order, when \code{coef} has no names and one value per statistic.
+order, when \code{coef} has no names and one value per statistic. Coefficients
+must be integer or double values without an explicit class.
 }

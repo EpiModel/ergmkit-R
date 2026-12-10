@@ -42,7 +42,11 @@ dyad-independent.
 \item \strong{Attributes:} named by a string, or by a one-variable formula
 (\code{~race}).
 \item \strong{Level selections:} \code{levels}, \code{levels2} and \code{base} keep every level in
-the spec; the statistics they drop get coefficient 0.
+terms with a statistic per level or pair of levels; the statistics they
+drop get coefficient 0. For selections applied directly by \code{nodematch()}
+and \code{blocks()}, positions must be whole and in range, logical selections
+cannot be longer than the levels, and labels must match existing levels.
+Use \code{I()} to match numeric values or factor labels directly.
 \item \strong{Constraints:} \code{blocks(attr, levels, levels2)}, as structural zeros. In
 a STERGM step they are -Inf terms, so blocked dyads are proposed and
 rejected where tergm's proposal skips them: the same target, other
@@ -64,6 +68,6 @@ spec$names
 }
 \seealso{
 The spec's format, its terms and their statistics:
-\href{https://github.com/EpiModel/ergmkit/blob/367ec0d87607a0dfc1cbfb232bd9ca570112984f/README.md#the-model-spec-json}{The model spec}, in
+\href{https://github.com/EpiModel/ergmkit/blob/1b98e2eaa46c26955e31cc65e74097f8c08d2add/README.md#the-model-spec-json}{The model spec}, in
 ergmkit's README.
 }

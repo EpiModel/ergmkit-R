@@ -15,7 +15,11 @@
 #' - **Attributes:** named by a string, or by a one-variable formula
 #'   (`~race`).
 #' - **Level selections:** `levels`, `levels2` and `base` keep every level in
-#'   the spec; the statistics they drop get coefficient 0.
+#'   terms with a statistic per level or pair of levels; the statistics they
+#'   drop get coefficient 0. For selections applied directly by `nodematch()`
+#'   and `blocks()`, positions must be whole and in range, logical selections
+#'   cannot be longer than the levels, and labels must match existing levels.
+#'   Use `I()` to match numeric values or factor labels directly.
 #' - **Constraints:** `blocks(attr, levels, levels2)`, as structural zeros. In
 #'   a STERGM step they are -Inf terms, so blocked dyads are proposed and
 #'   rejected where tergm's proposal skips them: the same target, other
@@ -209,14 +213,15 @@ parse_spec <- function(text) {
 #'
 #' Maps a fit's coefficients onto a spec's statistics: by name (ergm's names,
 #' `offset()` stripped), the statistics the fit dropped getting 0; or in
-#' order, when `coef` has no names and one value per statistic.
+#' order, when `coef` has no names and one value per statistic. Coefficients
+#' must be integer or double values without an explicit class.
 #'
 #' @inheritParams spec_json
 #' @param coef The coefficients, e.g. `coef(fit)` or a netest's `coef.form`.
 #' @return The coefficient vector, one per statistic, named.
 #' @export
 spec_coefs <- function(spec, coef) {
-  if (!is.numeric(coef)) {
+  if (is.object(coef) || !is.numeric(coef)) {
     stop(ergmkit_error("`coef` must be numbers, got ", class(coef)[1]))
   }
   coefs <- stats::setNames(numeric(length(spec$names)), spec$names)

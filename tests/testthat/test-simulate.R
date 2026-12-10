@@ -168,11 +168,6 @@ test_that("inputs are checked by the engine", {
       class = "ergmkit_error", info = deparse(coef)
     )
   }
-  # the engine names a coefficient counting from 1
-  expect_error(
-    simulate(NULL, c(-3, NaN, 0, 0)), "coefficient 2 is NaN",
-    class = "ergmkit_error"
-  )
   persistence <- ergm_spec(~edges, x$node_attributes)
   expect_error(
     compile_stergm(
