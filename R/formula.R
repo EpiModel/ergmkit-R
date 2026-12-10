@@ -73,6 +73,17 @@ compile_term <- function(term, env, levels_of) {
   )
   arguments <- lapply(as.list(matched)[-1], eval, envir = env)
   is_given <- function(argument) !is.null(arguments[[argument]])
+  # a yes/no argument: TRUE or FALSE, FALSE when not given
+  is_set <- function(argument) {
+    value <- arguments[[argument]]
+    if (is.null(value)) {
+      return(FALSE)
+    }
+    if (!is.logical(value) || length(value) != 1 || is.na(value)) {
+      unsupported(paste0(" (", argument, ": TRUE or FALSE)"))
+    }
+    value
+  }
   attribute <- if (is_given("attr")) {
     attribute_name(arguments[["attr"]], unsupported)
   }
@@ -84,7 +95,7 @@ compile_term <- function(term, env, levels_of) {
     nodematch = {
       if (is_given("keep")) unsupported(" (keep: use levels)")
       term_spec <- list(term = "nodematch", attr = attribute)
-      if (isTRUE(arguments[["diff"]])) {
+      if (is_set("diff")) {
         term_spec$diff <- TRUE
       } else if (is_given("levels") && !isTRUE(arguments[["levels"]])) {
         selected <- select_levels(
@@ -114,7 +125,9 @@ compile_term <- function(term, env, levels_of) {
     nodecov = reading(list(term = "nodecov", attr = attribute), "numeric"),
     absdiff = {
       pow <- arguments[["pow"]] %||% 1
-      if (!is.numeric(pow) || length(pow) != 1) unsupported(" (pow)")
+      if (!is.numeric(pow) || length(pow) != 1 || !is.finite(pow)) {
+        unsupported(" (pow: one finite number)")
+      }
       term_spec <- list(term = "absdiff", attr = attribute)
       if (pow != 1) term_spec$pow <- pow
       reading(term_spec, "numeric")
@@ -126,7 +139,7 @@ compile_term <- function(term, env, levels_of) {
     degrange = {
       from <- arguments[["from"]]
       is_bounded <- !is.infinite(arguments[["to"]] %||% Inf)
-      is_by <- is_given("by") || isTRUE(arguments[["homophily"]])
+      is_by <- is_given("by") || is_set("homophily")
       if (length(from) != 1 || is_bounded || is_by) {
         unsupported(" (one `from`, to = Inf, no `by`)")
       }
@@ -165,7 +178,9 @@ attribute_name <- function(attribute, unsupported) {
 #'
 #' `NULL` or `TRUE` keep every level, `FALSE` none, a logical vector selects;
 #' positive numbers are positions in the sorted values and negative ones drop
-#' positions, unless in `I()`; other values are matched directly.
+#' positions, unless in `I()`; other values are matched directly, each one a
+#' level. A factor, `NA`, a position outside the levels or not whole, mixed
+#' signs, or a value that is not a level is an error.
 #'
 #' @param selection The selection, as a term's `levels` argument.
 #' @param all_levels The attribute's levels, sorted.
@@ -178,13 +193,31 @@ select_levels <- function(selection, all_levels, unsupported) {
   if (is.function(selection) || is.list(selection)) {
     unsupported(" (levels as a function or a list)")
   }
+  # a factor's codes are neither positions nor its values
+  if (is.factor(selection)) {
+    unsupported(" (levels as a factor: give its values or positions)")
+  }
+  if (anyNA(selection)) unsupported(" (levels with NA)")
   if (is.logical(selection)) {
     return(all_levels[rep_len(selection, length(all_levels))])
   }
   if (is.numeric(selection) && !inherits(selection, "AsIs")) {
+    n_levels <- length(all_levels)
+    is_position <- selection == trunc(selection) & abs(selection) >= 1 &
+      abs(selection) <= n_levels
+    if (!all(is_position) || (any(selection > 0) && any(selection < 0))) {
+      unsupported(paste0(
+        " (levels: positions from 1 to ", n_levels, ", or their negatives)"
+      ))
+    }
     return(all_levels[selection])
   }
-  all_levels[as.character(all_levels) %in% as.character(unclass(selection))]
+  values <- as.character(unclass(selection))
+  unknown <- setdiff(values, as.character(all_levels))
+  if (length(unknown)) {
+    unsupported(paste0(" (levels: not a level: ", toString(unknown), ")"))
+  }
+  all_levels[as.character(all_levels) %in% values]
 }
 
 #' The `blocks()` terms of a constraints formula, compiled as `compile_term()`

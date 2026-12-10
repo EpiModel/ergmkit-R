@@ -216,6 +216,9 @@ parse_spec <- function(text) {
 #' @return The coefficient vector, one per statistic, named.
 #' @export
 spec_coefs <- function(spec, coef) {
+  if (!is.numeric(coef)) {
+    stop(ergmkit_error("`coef` must be numbers, got ", class(coef)[1]))
+  }
   coefs <- stats::setNames(numeric(length(spec$names)), spec$names)
   coefs[spec_coef_index(spec, coef)] <- coef
   coefs

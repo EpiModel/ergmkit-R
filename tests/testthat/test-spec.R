@@ -110,6 +110,12 @@ test_that("coefficients map by name, dropped levels at 0", {
     class = "ergmkit_error"
   )
   expect_error(spec_coefs(spec, 1:3), "unnamed", class = "ergmkit_error")
+  for (coef in list(factor(c(1, 2)), c(TRUE, FALSE), c("1", "2"))) {
+    expect_error(
+      spec_coefs(spec, coef), "`coef` must be numbers",
+      class = "ergmkit_error", info = deparse(coef)
+    )
+  }
 })
 
 test_that("ergm fits map onto specs", {
@@ -150,6 +156,30 @@ test_that("unsupported terms, arguments and constraints are refused, by name", {
     ~ nodefactor("age") + nodecov("age"), "both as categorical and as numeric"
   )
   refused(~edges, "unsupported constraint", ~ bd(maxout = 1))
+  # nothing converted silently: level selections, yes/no arguments, pow
+  refused(~ nodematch("race", levels = factor("W")), "levels as a factor")
+  refused(~ nodematch("race", levels = NA), "levels with NA")
+  refused(~ nodematch("race", levels = "Q"), "not a level: Q")
+  for (positions in list(2.5, 4, 0, c(1, -2))) {
+    refused(
+      eval(substitute(~ nodematch("race", levels = p), list(p = positions))),
+      "levels: positions from 1 to 3, or their negatives"
+    )
+  }
+  for (diff in list(1, "TRUE", NA, c(TRUE, FALSE))) {
+    refused(
+      eval(substitute(~ nodematch("race", diff = d), list(d = diff))),
+      "diff: TRUE or FALSE"
+    )
+  }
+  refused(
+    ~ degrange(from = 2, homophily = 1), "homophily: TRUE or FALSE"
+  )
+  refused(~ absdiff("age", pow = NA), "pow: one finite number")
+  refused(
+    ~edges, "blocks\\(\\): levels \\(levels as a factor",
+    ~ blocks("race", levels = factor("W"))
+  )
 })
 
 test_that("blocks() become structural zeros, not statistics", {
