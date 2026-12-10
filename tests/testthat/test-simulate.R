@@ -134,6 +134,43 @@ test_that("inputs are checked by the engine", {
     simulate(NULL, c(-3, 0, 0, 0), bad), 'value "Q", not one of the levels',
     class = "ergmkit_error"
   )
+  # coefficients are numbers as given: integers too, nothing converted
+  expect_identical(
+    simulate_stergm(NULL, x$n_nodes, formation, NULL, c(-3, 0, 0, 0), NULL,
+      x$node_attributes,
+      seed = 1
+    ),
+    simulate_stergm(NULL, x$n_nodes, formation, NULL, c(-3L, 0L, 0L, 0L), NULL,
+      x$node_attributes,
+      seed = 1
+    )
+  )
+  not_coefs <- list(
+    c("-3", "0", "0", "0"), c(TRUE, FALSE, FALSE, FALSE),
+    factor(c(-3, 0, 0, 0)), structure(c(-3, 0, 0, 0), class = "Date")
+  )
+  model <- compile_stergm(
+    NULL, x$n_nodes, formation, NULL, c(-3, 0, 0, 0), NULL, x$node_attributes
+  )
+  for (coef in not_coefs) {
+    expect_error(
+      simulate(NULL, coef), "coef_formation: numbers expected",
+      class = "ergmkit_error", info = deparse(coef)
+    )
+    expect_error(
+      compiled_set_coefs(model, coef), "coef_formation: numbers expected",
+      class = "ergmkit_error", info = deparse(coef)
+    )
+  }
+  persistence <- ergm_spec(~edges, x$node_attributes)
+  expect_error(
+    compile_stergm(
+      NULL, x$n_nodes, formation, persistence, c(-3, 0, 0, 0), "2",
+      x$node_attributes
+    ),
+    "coef_persistence: numbers expected",
+    class = "ergmkit_error"
+  )
 })
 
 test_that("edge and dyad endpoints are whole numbers, as given", {

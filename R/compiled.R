@@ -22,10 +22,10 @@ compile_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
   persistence_columns <- spec_columns(persistence, node_attributes)
   pointer <- engine_value(.Call(
     wrap__rs_compile, n_nodes, node_pairs(edgelist, "edgelist"),
-    formation$json, as.numeric(coef_formation),
+    formation$json, coef_formation,
     formation_columns$values, formation_columns$levels,
     persistence$json,
-    if (!is.null(coef_persistence)) as.numeric(coef_persistence),
+    coef_persistence,
     persistence_columns$values, persistence_columns$levels,
     engine_json(engine_control(control))
   ))
@@ -78,8 +78,8 @@ compiled_sync <- function(model, n_nodes, node_attributes, edgelist) {
 #' @export
 compiled_set_coefs <- function(model, coef_formation, coef_persistence = NULL) {
   engine_value(.Call(
-    wrap__rs_compiled_set_coefs, model$pointer, as.numeric(coef_formation),
-    if (!is.null(coef_persistence)) as.numeric(coef_persistence)
+    wrap__rs_compiled_set_coefs, model$pointer, coef_formation,
+    coef_persistence
   ))
   invisible(model)
 }

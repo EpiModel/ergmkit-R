@@ -3,7 +3,9 @@
 //! of each step (`rs_compiled_sync`), given new coefficients or controls, and
 //! stepped.
 
-use crate::input::{count, edges, parse_calibration, parse_control, parse_spec, seeded_generator};
+use crate::input::{
+    coefficients, count, edges, parse_calibration, parse_control, parse_spec, seeded_generator,
+};
 use crate::levels::{Levels, column, spec_columns, spec_levels};
 use crate::{error, to_r};
 use ergmkit::{Columns, CompiledStergm, ModelInput, Network};
@@ -76,11 +78,11 @@ fn rs_compile(
     n_nodes: Robj,
     edgelist: Robj,
     formation_json: &str,
-    formation_coefs: &[f64],
+    formation_coefs: Robj,
     formation_values: List,
     formation_levels: List,
     persistence_json: Nullable<&str>,
-    persistence_coefs: Nullable<&[f64]>,
+    persistence_coefs: Robj,
     persistence_values: List,
     persistence_levels: List,
     control_json: &str,
@@ -90,9 +92,13 @@ fn rs_compile(
         let n_nodes = count(&n_nodes, "n_nodes", 0)?;
         let control = parse_control(control_json)?;
         let formation = parse_spec(formation_json)?;
+        let formation_coefs = coefficients(&formation_coefs, "coef_formation")?;
+        let persistence_coefs = (!persistence_coefs.is_null())
+            .then(|| coefficients(&persistence_coefs, "coef_persistence"))
+            .transpose()?;
         let persistence = match (persistence_json, persistence_coefs) {
-            (Nullable::NotNull(json), Nullable::NotNull(coefs)) => Some((parse_spec(json)?, coefs)),
-            (Nullable::Null, Nullable::Null) => None,
+            (Nullable::NotNull(json), Some(coefs)) => Some((parse_spec(json)?, coefs)),
+            (Nullable::Null, None) => None,
             _ => {
                 return Err(error(
                     "a persistence model has a spec and coefficients: both, or neither",
@@ -125,7 +131,7 @@ fn rs_compile(
             }
         }
         let model = CompiledStergm::new(
-            ModelInput::new(&formation, formation_coefs),
+            ModelInput::new(&formation, &formation_coefs),
             persistence
                 .as_ref()
                 .map(|(spec, coefs)| ModelInput::new(spec, coefs)),
@@ -164,20 +170,16 @@ fn rs_compiled_sync(pointer: Robj, n_nodes: Robj, node_attributes: List, edgelis
 /// New coefficients for a compiled STERGM; the persistence ones `NULL` for a
 /// model without persistence.
 #[extendr]
-fn rs_compiled_set_coefs(
-    pointer: Robj,
-    formation_coefs: &[f64],
-    persistence_coefs: Nullable<&[f64]>,
-) -> Robj {
+fn rs_compiled_set_coefs(pointer: Robj, formation_coefs: Robj, persistence_coefs: Robj) -> Robj {
     to_r((|| -> Result<()> {
         let mut compiled = compiled_model(&pointer)?;
-        let persistence_coefs = match persistence_coefs {
-            Nullable::NotNull(coefs) => Some(coefs),
-            Nullable::Null => None,
-        };
+        let formation_coefs = coefficients(&formation_coefs, "coef_formation")?;
+        let persistence_coefs = (!persistence_coefs.is_null())
+            .then(|| coefficients(&persistence_coefs, "coef_persistence"))
+            .transpose()?;
         compiled
             .model
-            .set_coefs(formation_coefs, persistence_coefs)
+            .set_coefs(&formation_coefs, persistence_coefs.as_deref())
             .map_err(error)
     })())
 }

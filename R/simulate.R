@@ -16,8 +16,9 @@
 #'   `persistence` `NULL` for none.
 #' @param coef_formation,coef_persistence The coefficients of the formation
 #'   and persistence models, one per statistic of their specs
-#'   ([spec_coefs()]); -Inf for structural zeros. `coef_persistence` is `NULL`
-#'   without a persistence model.
+#'   ([spec_coefs()]); -Inf for structural zeros. Numbers: an integer or
+#'   double vector without a class. `coef_persistence` is `NULL` without a
+#'   persistence model.
 #' @param node_attributes The nodes' attributes, raw values: a named list
 #'   with those of every spec.
 #' @param control [stergm_control()].

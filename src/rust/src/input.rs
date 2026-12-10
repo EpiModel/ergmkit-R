@@ -49,6 +49,16 @@ fn whole_number(value: &Robj, name: &str, min: f64, max: f64) -> Result<f64> {
     )))
 }
 
+/// Coefficients from R, `name` in errors: numbers (an integer or double
+/// vector without a class), NA as NaN; the model checks their values.
+pub(crate) fn coefficients(value: &Robj, name: &str) -> Result<Vec<f64>> {
+    numbers(value).filter(|_| is_number(value)).ok_or_else(|| {
+        error(format!(
+            "{name}: numbers expected (an integer or double vector without a class)"
+        ))
+    })
+}
+
 /// The generator of a seed: one whole number from 0 to 4294967295 (a u32).
 pub(crate) fn seeded_generator(seed: &Robj) -> Result<Xoshiro256StarStar> {
     let seed = whole_number(seed, "seed", 0.0, f64::from(u32::MAX))?;
