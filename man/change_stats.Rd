@@ -13,11 +13,12 @@ change_stats(spec, node_attributes, edgelist, n_nodes, dyads)
 with those of every spec.}
 
 \item{edgelist}{The current edges: a two-column matrix of 1-based node
-positions (row k of \code{node_attributes}), or \code{NULL} for none.}
+positions (row k of \code{node_attributes}), whole numbers, or \code{NULL} for
+none.}
 
 \item{n_nodes}{The number of nodes: one whole number from 0 to 2147483647.}
 
-\item{dyads}{A two-column matrix of node pairs.}
+\item{dyads}{A two-column matrix of node pairs, whole numbers.}
 }
 \value{
 A matrix, one row per dyad and one column per statistic.

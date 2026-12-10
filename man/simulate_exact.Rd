@@ -18,7 +18,8 @@ simulate_exact(
 
 \item{spec}{An \code{ergmkit_spec} of dyad-independent terms (\code{\link[=ergm_spec]{ergm_spec()}}).}
 
-\item{coef}{Its coefficients, one per statistic (\code{\link[=spec_coefs]{spec_coefs()}}).}
+\item{coef}{Its coefficients, one per statistic (\code{\link[=spec_coefs]{spec_coefs()}}): numbers,
+an integer or double vector without a class.}
 
 \item{node_attributes}{The nodes' attributes, raw values: a named list
 with those of every spec.}
@@ -37,5 +38,5 @@ Every dyad is an edge independently, with its probability under the model.
 }
 \seealso{
 The two draws, and which is faster when:
-\href{https://github.com/EpiModel/ergmkit/blob/b69a37a444deab48f92040aeaddadcfbf1f5dd98/docs/wiki/6-Exact-draws.md}{Exact draws}, in ergmkit's wiki.
+\href{https://github.com/EpiModel/ergmkit/blob/e50dda894dea84ec1203c33a6e68380cc46b1d0c/docs/wiki/06-Exact-draws.md}{Exact draws}, in ergmkit's wiki.
 }

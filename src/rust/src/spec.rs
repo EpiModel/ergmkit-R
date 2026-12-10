@@ -34,18 +34,18 @@ fn rs_coef_index(spec_json: &str, names: Vec<String>) -> Robj {
 #[extendr]
 fn rs_change_stats(
     n_nodes: Robj,
-    edgelist: &[i32],
+    edgelist: Robj,
     spec_json: &str,
     values: List,
     levels: List,
-    dyad_pairs: &[i32],
+    dyad_pairs: Robj,
 ) -> Robj {
     to_r((|| -> Result<Vec<f64>> {
         let n_nodes = count(&n_nodes, "n_nodes", 0)?;
         let spec = parse_spec(spec_json)?;
         let columns = spec_columns(&spec, &values, &levels)?;
-        let edges = edges(n_nodes, edgelist)?;
-        let dyads = dyads(n_nodes, dyad_pairs, "dyad")?;
+        let edges = edges(n_nodes, &edgelist)?;
+        let dyads = dyads(n_nodes, &dyad_pairs, "dyad")?;
         spec.change_stats(n_nodes as u32, columns, &edges, &dyads)
             .map_err(error)
     })())

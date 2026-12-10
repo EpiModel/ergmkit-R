@@ -73,6 +73,17 @@ compile_term <- function(term, env, levels_of) {
   )
   arguments <- lapply(as.list(matched)[-1], eval, envir = env)
   is_given <- function(argument) !is.null(arguments[[argument]])
+  # A missing flag and an invalid flag have different meanings.
+  is_set <- function(argument) {
+    if (!argument %in% names(arguments)) {
+      return(FALSE)
+    }
+    value <- arguments[[argument]]
+    if (!is.logical(value) || length(value) != 1 || is.na(value)) {
+      unsupported(paste0(" (", argument, ": TRUE or FALSE)"))
+    }
+    value
+  }
   attribute <- if (is_given("attr")) {
     attribute_name(arguments[["attr"]], unsupported)
   }
@@ -84,15 +95,15 @@ compile_term <- function(term, env, levels_of) {
     nodematch = {
       if (is_given("keep")) unsupported(" (keep: use levels)")
       term_spec <- list(term = "nodematch", attr = attribute)
-      if (isTRUE(arguments[["diff"]])) {
+      selection <- arguments[["levels"]]
+      all_levels <- levels_of(attribute)
+      selected <- select_levels(selection, all_levels, unsupported)
+      if (is_set("diff")) {
+        # Keep a statistic per level so spec_coefs() can fill dropped ones.
         term_spec$diff <- TRUE
-      } else if (is_given("levels") && !isTRUE(arguments[["levels"]])) {
-        selected <- select_levels(
-          arguments[["levels"]], levels_of(attribute), unsupported
-        )
+      } else if (!identical(selected, all_levels)) {
         term_spec$levels <- as.list(as.character(selected))
       }
-      levels_of(attribute)
       reading(term_spec, "categorical")
     },
     nodefactor = {
@@ -114,7 +125,9 @@ compile_term <- function(term, env, levels_of) {
     nodecov = reading(list(term = "nodecov", attr = attribute), "numeric"),
     absdiff = {
       pow <- arguments[["pow"]] %||% 1
-      if (!is.numeric(pow) || length(pow) != 1) unsupported(" (pow)")
+      if (!is.numeric(pow) || length(pow) != 1 || !is.finite(pow)) {
+        unsupported(" (pow: one finite number)")
+      }
       term_spec <- list(term = "absdiff", attr = attribute)
       if (pow != 1) term_spec$pow <- pow
       reading(term_spec, "numeric")
@@ -125,10 +138,20 @@ compile_term <- function(term, env, levels_of) {
     },
     degrange = {
       from <- arguments[["from"]]
-      is_bounded <- !is.infinite(arguments[["to"]] %||% Inf)
-      is_by <- is_given("by") || isTRUE(arguments[["homophily"]])
-      if (length(from) != 1 || is_bounded || is_by) {
+      to <- arguments[["to"]] %||% Inf
+      is_unbounded <- is.numeric(to) && length(to) == 1 && !is.na(to) &&
+        to == Inf
+      is_by <- is_given("by") || is_set("homophily")
+      if (length(from) != 1 || !is_unbounded || is_by) {
         unsupported(" (one `from`, to = Inf, no `by`)")
+      }
+      is_whole <- is.numeric(from) && !is.na(from) && from == trunc(from) &&
+        from >= 0 && from <= .Machine$integer.max
+      if (!is_whole) {
+        stop(ergmkit_error(
+          "degrange(): `from` must be one whole number from 0 to 2147483647, ",
+          "got ", deparse1(from)
+        ))
       }
       list(term = list(term = "degrange", from = as.integer(from)))
     },
@@ -153,30 +176,55 @@ attribute_name <- function(attribute, unsupported) {
   unsupported(" (attribute: a name, or a formula of one variable)")
 }
 
-#' ergm's level selection (`ergm_attr_levels()`)
+#' Select levels by position or by label
 #'
-#' `NULL` or `TRUE` keep every level, `FALSE` none, a logical vector selects;
-#' positive numbers are positions in the sorted values and negative ones drop
-#' positions, unless in `I()`; other values are matched directly.
+#' `NULL` keeps every level. Logical vectors select by position; positive
+#' numbers keep positions and negative numbers drop them. Strings and values
+#' in `I()` are matched to level labels. Missing or unknown levels, factors
+#' outside `I()`, and invalid positions are errors.
 #'
 #' @param selection The selection, as a term's `levels` argument.
 #' @param all_levels The attribute's levels, sorted.
 #' @param unsupported A function of the reason, raising the term's error.
 #' @noRd
 select_levels <- function(selection, all_levels, unsupported) {
-  if (is.null(selection) || isTRUE(selection)) {
+  if (is.null(selection)) {
     return(all_levels)
   }
-  if (is.function(selection) || is.list(selection)) {
-    unsupported(" (levels as a function or a list)")
+  match_labels <- inherits(selection, "AsIs")
+  if (is.factor(selection) && !match_labels) {
+    unsupported(" (levels as a factor: wrap in I() to match its labels)")
   }
-  if (is.logical(selection)) {
-    return(all_levels[rep_len(selection, length(all_levels))])
+  has_level_values <- is.character(selection) || is.numeric(selection) ||
+    is.logical(selection) || is.factor(selection)
+  if (!has_level_values || !is.null(dim(selection))) {
+    unsupported(" (levels must be a character, numeric or logical vector)")
   }
-  if (is.numeric(selection) && !inherits(selection, "AsIs")) {
+  if (anyNA(selection)) unsupported(" (levels with NA)")
+  if (!match_labels && is.logical(selection)) {
+    if (length(selection) > max(1L, length(all_levels))) {
+      unsupported(" (levels: logical selection longer than the levels)")
+    }
+    return(if (length(all_levels)) all_levels[selection] else all_levels)
+  }
+  if (!match_labels && is.numeric(selection)) {
+    n_levels <- length(all_levels)
+    is_position <- selection == trunc(selection) & abs(selection) >= 1 &
+      abs(selection) <= n_levels
+    if (!all(is_position) || (any(selection > 0) && any(selection < 0))) {
+      unsupported(paste0(
+        " (levels: positions from 1 to ", n_levels, ", or their negatives)"
+      ))
+    }
     return(all_levels[selection])
   }
-  all_levels[as.character(all_levels) %in% as.character(unclass(selection))]
+  values <- as.character(selection)
+  positions <- match(values, as.character(all_levels))
+  if (anyNA(positions)) {
+    unknown <- unique(values[is.na(positions)])
+    unsupported(paste0(" (levels: not a level: ", toString(unknown), ")"))
+  }
+  all_levels[positions]
 }
 
 #' The `blocks()` terms of a constraints formula, compiled as `compile_term()`

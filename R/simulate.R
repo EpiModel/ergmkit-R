@@ -9,14 +9,16 @@
 #' steps it and drops it.
 #'
 #' @param edgelist The current edges: a two-column matrix of 1-based node
-#'   positions (row k of `node_attributes`), or `NULL` for none.
+#'   positions (row k of `node_attributes`), whole numbers, or `NULL` for
+#'   none.
 #' @param n_nodes The number of nodes: one whole number from 2 to 2147483647.
 #' @param formation,persistence `ergmkit_spec`s ([ergm_spec()]);
 #'   `persistence` `NULL` for none.
 #' @param coef_formation,coef_persistence The coefficients of the formation
 #'   and persistence models, one per statistic of their specs
-#'   ([spec_coefs()]); -Inf for structural zeros. `coef_persistence` is `NULL`
-#'   without a persistence model.
+#'   ([spec_coefs()]); -Inf for structural zeros. Numbers: an integer or
+#'   double vector without a class. `coef_persistence` is `NULL` without a
+#'   persistence model.
 #' @param node_attributes The nodes' attributes, raw values: a named list
 #'   with those of every spec.
 #' @param control [stergm_control()].
@@ -44,12 +46,13 @@ simulate_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
 #'
 #' @inheritParams simulate_stergm
 #' @param spec An `ergmkit_spec` of dyad-independent terms ([ergm_spec()]).
-#' @param coef Its coefficients, one per statistic ([spec_coefs()]).
+#' @param coef Its coefficients, one per statistic ([spec_coefs()]): numbers,
+#'   an integer or double vector without a class.
 #' @param method `"thinning"` (by Poisson thinning, any attributes) or
 #'   `"types"` (by node types, categorical attributes only).
 #' @return The edges, a sorted two-column matrix.
 #' @seealso The two draws, and which is faster when:
-#'   `r wiki_link("Exact draws", "6-Exact-draws.md")`, in ergmkit's wiki.
+#'   `r wiki_link("Exact draws", "06-Exact-draws.md")`, in ergmkit's wiki.
 #' @export
 simulate_exact <- function(n_nodes, spec, coef, node_attributes,
                            method = "thinning", seed = NULL) {

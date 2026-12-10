@@ -134,6 +134,94 @@ test_that("inputs are checked by the engine", {
     simulate(NULL, c(-3, 0, 0, 0), bad), 'value "Q", not one of the levels',
     class = "ergmkit_error"
   )
+  # coefficients are numbers as given: integers too, nothing converted
+  expect_identical(
+    simulate_stergm(NULL, x$n_nodes, formation, NULL, c(-3, 0, 0, 0), NULL,
+      x$node_attributes,
+      seed = 1
+    ),
+    simulate_stergm(NULL, x$n_nodes, formation, NULL, c(-3L, 0L, 0L, 0L), NULL,
+      x$node_attributes,
+      seed = 1
+    )
+  )
+  not_coefs <- list(
+    c("-3", "0", "0", "0"), c(TRUE, FALSE, FALSE, FALSE),
+    factor(c(-3, 0, 0, 0)), structure(c(-3, 0, 0, 0), class = "Date")
+  )
+  model <- compile_stergm(
+    NULL, x$n_nodes, formation, NULL, c(-3, 0, 0, 0), NULL, x$node_attributes
+  )
+  not_numbers <- "the formation model's coefficients: numbers expected"
+  for (coef in not_coefs) {
+    expect_error(
+      simulate_exact(x$n_nodes, formation, coef, x$node_attributes, seed = 1),
+      not_numbers,
+      class = "ergmkit_error", info = deparse(coef)
+    )
+    expect_error(
+      simulate(NULL, coef), not_numbers,
+      class = "ergmkit_error", info = deparse(coef)
+    )
+    expect_error(
+      compiled_set_coefs(model, coef), not_numbers,
+      class = "ergmkit_error", info = deparse(coef)
+    )
+  }
+  persistence <- ergm_spec(~edges, x$node_attributes)
+  expect_error(
+    compile_stergm(
+      NULL, x$n_nodes, formation, persistence, c(-3, 0, 0, 0), "2",
+      x$node_attributes
+    ),
+    "the persistence model's coefficients: numbers expected",
+    class = "ergmkit_error"
+  )
+})
+
+test_that("edge and dyad endpoints are whole numbers, as given", {
+  x <- test_network(n_nodes = 50, n_edges = 0)
+  formation <- ergm_spec(~ edges + nodefactor("race"), x$node_attributes)
+  simulate <- function(edgelist) {
+    simulate_stergm(
+      edgelist, x$n_nodes, formation, NULL, c(-3, 0, 0, 0), NULL,
+      x$node_attributes,
+      seed = 1
+    )
+  }
+  expect_identical(
+    simulate(cbind(c(1, 3), c(2, 4))), simulate(cbind(c(1L, 3L), c(2L, 4L)))
+  )
+  expect_error(
+    simulate(cbind(c(1, 1.7), c(2, 3.2))),
+    "edge 2: \\(1.7, 3.2\\) is not two distinct nodes from 1 to 50",
+    class = "ergmkit_error"
+  )
+  expect_error(
+    simulate(cbind(c(1, NA), c(2, 3))),
+    "edge 2: \\(NA, 3\\) is not two distinct nodes",
+    class = "ergmkit_error"
+  )
+  for (edgelist in list(cbind("1", "2"), cbind(TRUE, TRUE))) {
+    expect_error(
+      simulate(edgelist), "the edges: a matrix of numbers expected",
+      class = "ergmkit_error", info = deparse(edgelist)
+    )
+  }
+  # a data frame's columns can differ in type: a matrix has one
+  for (edgelist in list(
+    data.frame(tail = 1L, head = factor(2)), cbind(1, 2, 3), c(1, 2)
+  )) {
+    expect_error(
+      simulate(edgelist), "`edgelist` must be a two-column matrix or NULL",
+      class = "ergmkit_error", info = deparse(edgelist)
+    )
+  }
+  expect_error(
+    change_stats(formation, x$node_attributes, NULL, 50, cbind(1, 2.5)),
+    "dyad 1: \\(1, 2.5\\) is not two distinct nodes",
+    class = "ergmkit_error"
+  )
 })
 
 test_that("n_nodes and n_steps are one whole number", {
@@ -336,8 +424,19 @@ test_that("seeds are u32 only, and errors come back as R conditions", {
   expect_identical(
     compiled_step(model, seed = 2^32 - 1), compiled_step(model, seed = 2^32 - 1)
   )
-  for (bad in list(2^32, -1, 1.5, NA, c(1, 2))) {
-    expect_error(compiled_step(model, seed = bad), "a u32")
+  expect_identical(
+    compiled_step(model, seed = 7), compiled_step(model, seed = 7L)
+  )
+  not_seeds <- list(
+    2^32, -1, 1.5, NA, c(1, 2), factor("7"), "5", TRUE, Inf,
+    structure(7, class = "Date")
+  )
+  for (seed in not_seeds) {
+    expect_error(
+      compiled_step(model, seed = seed),
+      "seed: one whole number from 0 to 4294967295 expected, got",
+      class = "ergmkit_error", info = deparse(seed)
+    )
   }
   # an engine error is an `ergmkit_error` condition raised in R, not a panic
   expect_error(compiled_set_coefs(model, c(-3, 1)), class = "ergmkit_error")

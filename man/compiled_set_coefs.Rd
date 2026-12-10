@@ -11,8 +11,9 @@ compiled_set_coefs(model, coef_formation, coef_persistence = NULL)
 
 \item{coef_formation, coef_persistence}{The coefficients of the formation
 and persistence models, one per statistic of their specs
-(\code{\link[=spec_coefs]{spec_coefs()}}); -Inf for structural zeros. \code{coef_persistence} is \code{NULL}
-without a persistence model.}
+(\code{\link[=spec_coefs]{spec_coefs()}}); -Inf for structural zeros. Numbers: an integer or
+double vector without a class. \code{coef_persistence} is \code{NULL} without a
+persistence model.}
 }
 \value{
 \code{model}, invisibly (it is updated in place).

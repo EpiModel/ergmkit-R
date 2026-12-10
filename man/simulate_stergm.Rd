@@ -19,7 +19,8 @@ simulate_stergm(
 }
 \arguments{
 \item{edgelist}{The current edges: a two-column matrix of 1-based node
-positions (row k of \code{node_attributes}), or \code{NULL} for none.}
+positions (row k of \code{node_attributes}), whole numbers, or \code{NULL} for
+none.}
 
 \item{n_nodes}{The number of nodes: one whole number from 2 to 2147483647.}
 
@@ -28,8 +29,9 @@ positions (row k of \code{node_attributes}), or \code{NULL} for none.}
 
 \item{coef_formation, coef_persistence}{The coefficients of the formation
 and persistence models, one per statistic of their specs
-(\code{\link[=spec_coefs]{spec_coefs()}}); -Inf for structural zeros. \code{coef_persistence} is \code{NULL}
-without a persistence model.}
+(\code{\link[=spec_coefs]{spec_coefs()}}); -Inf for structural zeros. Numbers: an integer or
+double vector without a class. \code{coef_persistence} is \code{NULL} without a
+persistence model.}
 
 \item{node_attributes}{The nodes' attributes, raw values: a named list
 with those of every spec.}

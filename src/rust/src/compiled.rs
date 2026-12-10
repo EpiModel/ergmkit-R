@@ -3,7 +3,9 @@
 //! of each step (`rs_compiled_sync`), given new coefficients or controls, and
 //! stepped.
 
-use crate::input::{count, edges, parse_calibration, parse_control, parse_spec, seeded_generator};
+use crate::input::{
+    coefficients, count, edges, parse_calibration, parse_control, parse_spec, seeded_generator,
+};
 use crate::levels::{Levels, column, spec_columns, spec_levels};
 use crate::{error, to_r};
 use ergmkit::{Columns, CompiledStergm, ModelInput, Network};
@@ -74,13 +76,13 @@ fn sorted_edgelist(network: &Network) -> (Vec<i32>, Vec<i32>) {
 )]
 fn rs_compile(
     n_nodes: Robj,
-    edgelist: &[i32],
+    edgelist: Robj,
     formation_json: &str,
-    formation_coefs: &[f64],
+    formation_coefs: Robj,
     formation_values: List,
     formation_levels: List,
     persistence_json: Nullable<&str>,
-    persistence_coefs: Nullable<&[f64]>,
+    persistence_coefs: Robj,
     persistence_values: List,
     persistence_levels: List,
     control_json: &str,
@@ -90,9 +92,13 @@ fn rs_compile(
         let n_nodes = count(&n_nodes, "n_nodes", 0)?;
         let control = parse_control(control_json)?;
         let formation = parse_spec(formation_json)?;
+        let formation_coefs = coefficients(&formation_coefs, "the formation model's coefficients")?;
+        let persistence_coefs = (!persistence_coefs.is_null())
+            .then(|| coefficients(&persistence_coefs, "the persistence model's coefficients"))
+            .transpose()?;
         let persistence = match (persistence_json, persistence_coefs) {
-            (Nullable::NotNull(json), Nullable::NotNull(coefs)) => Some((parse_spec(json)?, coefs)),
-            (Nullable::Null, Nullable::Null) => None,
+            (Nullable::NotNull(json), Some(coefs)) => Some((parse_spec(json)?, coefs)),
+            (Nullable::Null, None) => None,
             _ => {
                 return Err(error(
                     "a persistence model has a spec and coefficients: both, or neither",
@@ -125,13 +131,13 @@ fn rs_compile(
             }
         }
         let model = CompiledStergm::new(
-            ModelInput::new(&formation, formation_coefs),
+            ModelInput::new(&formation, &formation_coefs),
             persistence
                 .as_ref()
                 .map(|(spec, coefs)| ModelInput::new(spec, coefs)),
             n_nodes as u32,
             columns,
-            edges(n_nodes, edgelist)?,
+            edges(n_nodes, &edgelist)?,
             control,
         )
         .map_err(error)?;
@@ -147,12 +153,12 @@ fn rs_compile(
 /// every attribute's raw values (a named list), and the network of an
 /// edgelist on these nodes, given to the crate's `replace_population`.
 #[extendr]
-fn rs_compiled_sync(pointer: Robj, n_nodes: Robj, node_attributes: List, edgelist: &[i32]) -> Robj {
+fn rs_compiled_sync(pointer: Robj, n_nodes: Robj, node_attributes: List, edgelist: Robj) -> Robj {
     to_r((|| -> Result<()> {
         let mut compiled = compiled_model(&pointer)?;
         let compiled = &mut *compiled;
         let n_nodes = count(&n_nodes, "n_nodes", 0)?;
-        let edges = edges(n_nodes, edgelist)?;
+        let edges = edges(n_nodes, &edgelist)?;
         let columns = compiled.columns(&node_attributes, n_nodes as usize)?;
         compiled
             .model
@@ -164,20 +170,16 @@ fn rs_compiled_sync(pointer: Robj, n_nodes: Robj, node_attributes: List, edgelis
 /// New coefficients for a compiled STERGM; the persistence ones `NULL` for a
 /// model without persistence.
 #[extendr]
-fn rs_compiled_set_coefs(
-    pointer: Robj,
-    formation_coefs: &[f64],
-    persistence_coefs: Nullable<&[f64]>,
-) -> Robj {
+fn rs_compiled_set_coefs(pointer: Robj, formation_coefs: Robj, persistence_coefs: Robj) -> Robj {
     to_r((|| -> Result<()> {
         let mut compiled = compiled_model(&pointer)?;
-        let persistence_coefs = match persistence_coefs {
-            Nullable::NotNull(coefs) => Some(coefs),
-            Nullable::Null => None,
-        };
+        let formation_coefs = coefficients(&formation_coefs, "the formation model's coefficients")?;
+        let persistence_coefs = (!persistence_coefs.is_null())
+            .then(|| coefficients(&persistence_coefs, "the persistence model's coefficients"))
+            .transpose()?;
         compiled
             .model
-            .set_coefs(formation_coefs, persistence_coefs)
+            .set_coefs(&formation_coefs, persistence_coefs.as_deref())
             .map_err(error)
     })())
 }
@@ -185,11 +187,11 @@ fn rs_compiled_set_coefs(
 /// `n_steps` time steps of a compiled STERGM: `list(tails, heads,
 /// n_proposals)`, the number of proposals of each step.
 #[extendr]
-fn rs_compiled_step(pointer: Robj, n_steps: Robj, seed: &[f64]) -> Robj {
+fn rs_compiled_step(pointer: Robj, n_steps: Robj, seed: Robj) -> Robj {
     to_r((|| -> Result<List> {
         let n_steps = count(&n_steps, "n_steps", 1)?;
         let mut compiled = compiled_model(&pointer)?;
-        let mut generator = seeded_generator(seed)?;
+        let mut generator = seeded_generator(&seed)?;
         // a failed step changes nothing; the steps before it are kept
         let n_proposals = (1..=n_steps)
             .map(|step| {
@@ -232,11 +234,11 @@ fn rs_compiled_set_control(pointer: Robj, control_json: &str) -> Robj {
 /// Calibrates the number of proposals per node of a compiled STERGM's steps,
 /// with the crate's settings as JSON: the crate's report, as JSON.
 #[extendr]
-fn rs_compiled_calibrate(pointer: Robj, calibration_json: &str, seed: &[f64]) -> Robj {
+fn rs_compiled_calibrate(pointer: Robj, calibration_json: &str, seed: Robj) -> Robj {
     to_r((|| -> Result<String> {
         let compiled = compiled_model(&pointer)?;
         let calibration = parse_calibration(calibration_json)?;
-        let mut generator = seeded_generator(seed)?;
+        let mut generator = seeded_generator(&seed)?;
         let report = compiled
             .model
             .calibrate(&calibration, &mut generator)

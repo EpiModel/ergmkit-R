@@ -13,7 +13,7 @@
 #'   (`pointer`, invalid in a new R session) and its specs (`formation`,
 #'   `persistence`).
 #' @seealso How a compiled model steps and what it keeps:
-#'   `r wiki_link("The time step", "5-Time-step.md")`, in ergmkit's wiki.
+#'   `r wiki_link("The time step", "05-Time-step.md")`, in ergmkit's wiki.
 #' @export
 compile_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
                            coef_formation, coef_persistence = NULL,
@@ -21,11 +21,11 @@ compile_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
   formation_columns <- spec_columns(formation, node_attributes)
   persistence_columns <- spec_columns(persistence, node_attributes)
   pointer <- engine_value(.Call(
-    wrap__rs_compile, n_nodes, node_pairs(edgelist),
-    formation$json, as.numeric(coef_formation),
+    wrap__rs_compile, n_nodes, node_pairs(edgelist, "edgelist"),
+    formation$json, coef_formation,
     formation_columns$values, formation_columns$levels,
     persistence$json,
-    if (!is.null(coef_persistence)) as.numeric(coef_persistence),
+    coef_persistence,
     persistence_columns$values, persistence_columns$levels,
     engine_json(engine_control(control))
   ))
@@ -48,19 +48,21 @@ compile_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
 #' @param node_attributes The nodes' attributes now: a named list with every
 #'   attribute of the specs, raw values (as for [ergm_spec()]), one per node.
 #' @param edgelist The network now: a two-column matrix of 1-based positions
-#'   (row k of `node_attributes`), as in tergmLite's edgelists; or `NULL`.
+#'   (row k of `node_attributes`), whole numbers, as in tergmLite's edgelists;
+#'   or `NULL`.
 #' @return `model`, invisibly (it is updated in place). An `ergmkit_error`
 #'   if `n_nodes` is not one whole number, or is under 2; an attribute is
 #'   missing or does not have `n_nodes` values; a value of a categorical
 #'   attribute is outside the levels the model was compiled with (the error
 #'   names the attribute, the node and the value: it has no coefficient in the
-#'   model); or an edge is outside the nodes or given twice. A refused sync
-#'   leaves the model as it was.
+#'   model); or `edgelist` is not a two-column matrix of numbers, or an edge
+#'   is not two distinct whole numbers among the nodes, or is given twice. A
+#'   refused sync leaves the model as it was.
 #' @export
 compiled_sync <- function(model, n_nodes, node_attributes, edgelist) {
   engine_value(.Call(
     wrap__rs_compiled_sync, model$pointer, n_nodes, node_attributes,
-    node_pairs(edgelist)
+    node_pairs(edgelist, "edgelist")
   ))
   invisible(model)
 }
@@ -76,8 +78,8 @@ compiled_sync <- function(model, n_nodes, node_attributes, edgelist) {
 #' @export
 compiled_set_coefs <- function(model, coef_formation, coef_persistence = NULL) {
   engine_value(.Call(
-    wrap__rs_compiled_set_coefs, model$pointer, as.numeric(coef_formation),
-    if (!is.null(coef_persistence)) as.numeric(coef_persistence)
+    wrap__rs_compiled_set_coefs, model$pointer, coef_formation,
+    coef_persistence
   ))
   invisible(model)
 }

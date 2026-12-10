@@ -51,17 +51,29 @@ engine_seed <- function(seed) {
     # a u32 from R's generator: two draws of 16 bits
     seed <- sum((sample.int(65536L, 2L, replace = TRUE) - 1) * c(65536, 1))
   }
-  as.numeric(seed)
+  seed
 }
 
 #' A two-column matrix of 1-based nodes (an edgelist, dyads) as the engine
-#' reads it: its two columns as integers, one after the other; `NULL` for none
+#' reads it: its two columns one after the other, as they are; `NULL` for none.
+#' `name` names the argument in errors.
 #' @noRd
-node_pairs <- function(pairs) {
+node_pairs <- function(pairs, name) {
   if (is.null(pairs)) {
     return(integer())
   }
-  c(as.integer(pairs[, 1]), as.integer(pairs[, 2]))
+  # one matrix, one type for both columns: the engine checks the values
+  if (!is.matrix(pairs) || ncol(pairs) != 2) {
+    stop(ergmkit_error(
+      "`", name, "` must be a two-column matrix or NULL, got ",
+      class(pairs)[1],
+      if (is.matrix(pairs)) {
+        columns <- if (ncol(pairs) == 1) " column" else " columns"
+        paste0(" with ", ncol(pairs), columns)
+      }
+    ))
+  }
+  c(pairs[, 1], pairs[, 2])
 }
 
 #' A list as JSON for the engine: numbers to 17 significant digits, so that
