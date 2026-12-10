@@ -100,7 +100,7 @@ pub(crate) fn edges(n_nodes: i32, edgelist: &Robj) -> Result<Vec<Dyad>> {
     match edges.iter().position(|&edge| !seen.insert(edge)) {
         Some(row) => {
             // the row as given, not as the dyad orders it
-            let values = numbers(edgelist).unwrap_or_default();
+            let values = numbers(edgelist).expect("numbers, read by dyads");
             Err(error(format!(
                 "edge {}: ({}, {}) given twice",
                 row + 1,

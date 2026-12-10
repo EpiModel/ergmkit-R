@@ -159,12 +159,18 @@ test_that("edge and dyad endpoints are whole numbers, as given", {
     "edge 2: \\(NA, 3\\) is not two distinct nodes",
     class = "ergmkit_error"
   )
-  for (edgelist in list(
-    cbind("1", "2"), cbind(TRUE, TRUE),
-    data.frame(tail = factor(1), head = factor(2))
-  )) {
+  for (edgelist in list(cbind("1", "2"), cbind(TRUE, TRUE))) {
     expect_error(
       simulate(edgelist), "the edges: a matrix of numbers expected",
+      class = "ergmkit_error", info = deparse(edgelist)
+    )
+  }
+  # a data frame's columns can differ in type: a matrix has one
+  for (edgelist in list(
+    data.frame(tail = 1L, head = factor(2)), cbind(1, 2, 3), c(1, 2)
+  )) {
+    expect_error(
+      simulate(edgelist), "`edgelist` must be a two-column matrix or NULL",
       class = "ergmkit_error", info = deparse(edgelist)
     )
   }

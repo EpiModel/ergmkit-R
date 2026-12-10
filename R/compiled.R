@@ -21,7 +21,7 @@ compile_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
   formation_columns <- spec_columns(formation, node_attributes)
   persistence_columns <- spec_columns(persistence, node_attributes)
   pointer <- engine_value(.Call(
-    wrap__rs_compile, n_nodes, node_pairs(edgelist),
+    wrap__rs_compile, n_nodes, node_pairs(edgelist, "edgelist"),
     formation$json, as.numeric(coef_formation),
     formation_columns$values, formation_columns$levels,
     persistence$json,
@@ -55,13 +55,14 @@ compile_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
 #'   missing or does not have `n_nodes` values; a value of a categorical
 #'   attribute is outside the levels the model was compiled with (the error
 #'   names the attribute, the node and the value: it has no coefficient in the
-#'   model); or an edge is outside the nodes or given twice. A refused sync
-#'   leaves the model as it was.
+#'   model); or `edgelist` is not a two-column matrix of numbers, or an edge
+#'   is not two distinct whole numbers among the nodes, or is given twice. A
+#'   refused sync leaves the model as it was.
 #' @export
 compiled_sync <- function(model, n_nodes, node_attributes, edgelist) {
   engine_value(.Call(
     wrap__rs_compiled_sync, model$pointer, n_nodes, node_attributes,
-    node_pairs(edgelist)
+    node_pairs(edgelist, "edgelist")
   ))
   invisible(model)
 }

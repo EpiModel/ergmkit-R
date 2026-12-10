@@ -25,8 +25,9 @@ if \code{n_nodes} is not one whole number, or is under 2; an attribute is
 missing or does not have \code{n_nodes} values; a value of a categorical
 attribute is outside the levels the model was compiled with (the error
 names the attribute, the node and the value: it has no coefficient in the
-model); or an edge is outside the nodes or given twice. A refused sync
-leaves the model as it was.
+model); or \code{edgelist} is not a two-column matrix of numbers, or an edge
+is not two distinct whole numbers among the nodes, or is given twice. A
+refused sync leaves the model as it was.
 }
 \description{
 One call per time step, with the whole population: the model takes its

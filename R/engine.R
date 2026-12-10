@@ -55,11 +55,20 @@ engine_seed <- function(seed) {
 }
 
 #' A two-column matrix of 1-based nodes (an edgelist, dyads) as the engine
-#' reads it: its two columns one after the other, as they are; `NULL` for none
+#' reads it: its two columns one after the other, as they are; `NULL` for none.
+#' `name` names the argument in errors.
 #' @noRd
-node_pairs <- function(pairs) {
+node_pairs <- function(pairs, name) {
   if (is.null(pairs)) {
     return(integer())
+  }
+  # one matrix, one type for both columns: the engine checks the values
+  if (!is.matrix(pairs) || ncol(pairs) != 2) {
+    stop(ergmkit_error(
+      "`", name, "` must be a two-column matrix or NULL, got ",
+      class(pairs)[1],
+      if (is.matrix(pairs)) paste0(" with ", ncol(pairs), " columns")
+    ))
   }
   c(pairs[, 1], pairs[, 2])
 }

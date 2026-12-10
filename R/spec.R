@@ -273,8 +273,8 @@ from_ergm <- function(fit, node_attributes = NULL) {
 change_stats <- function(spec, node_attributes, edgelist, n_nodes, dyads) {
   columns <- spec_columns(spec, node_attributes)
   change <- engine_value(.Call(
-    wrap__rs_change_stats, n_nodes, node_pairs(edgelist),
-    spec$json, columns$values, columns$levels, node_pairs(dyads)
+    wrap__rs_change_stats, n_nodes, node_pairs(edgelist, "edgelist"),
+    spec$json, columns$values, columns$levels, node_pairs(dyads, "dyads")
   ))
   matrix(
     change,
