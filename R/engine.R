@@ -67,7 +67,9 @@ node_pairs <- function(pairs, name) {
     stop(ergmkit_error(
       "`", name, "` must be a two-column matrix or NULL, got ",
       class(pairs)[1],
-      if (is.matrix(pairs)) paste0(" with ", ncol(pairs), " columns")
+      if (is.matrix(pairs)) {
+        paste0(" with ", ncol(pairs), if (ncol(pairs) == 1) " column" else " columns")
+      }
     ))
   }
   c(pairs[, 1], pairs[, 2])
