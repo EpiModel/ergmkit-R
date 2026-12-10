@@ -68,7 +68,8 @@ node_pairs <- function(pairs, name) {
       "`", name, "` must be a two-column matrix or NULL, got ",
       class(pairs)[1],
       if (is.matrix(pairs)) {
-        paste0(" with ", ncol(pairs), if (ncol(pairs) == 1) " column" else " columns")
+        columns <- if (ncol(pairs) == 1) " column" else " columns"
+        paste0(" with ", ncol(pairs), columns)
       }
     ))
   }
