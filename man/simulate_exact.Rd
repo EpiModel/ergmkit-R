@@ -14,7 +14,7 @@ simulate_exact(
 )
 }
 \arguments{
-\item{n_nodes}{The number of nodes.}
+\item{n_nodes}{The number of nodes: one whole number from 2 to 2147483647.}
 
 \item{spec}{An \code{ergmkit_spec} of dyad-independent terms (\code{\link[=ergm_spec]{ergm_spec()}}).}
 

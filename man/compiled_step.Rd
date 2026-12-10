@@ -9,7 +9,8 @@ compiled_step(model, n_steps = 1L, seed = NULL)
 \arguments{
 \item{model}{An \code{ergmkit_compiled} (\code{\link[=compile_stergm]{compile_stergm()}}).}
 
-\item{n_steps}{The number of time steps.}
+\item{n_steps}{The number of time steps: one whole number from 1 to
+2147483647.}
 
 \item{seed}{\code{NULL} to seed the engine from R's generator, or a whole number
 from 0 to 2^32 - 1; anything else is an error.}

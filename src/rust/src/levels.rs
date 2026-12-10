@@ -17,10 +17,21 @@ fn integer_number(v: i32) -> f64 {
     }
 }
 
-/// A number as an error message shows it: NA for NaN.
-fn number_text(v: f64) -> String {
+/// A number as an error message shows it, in R's notation: NA for NaN, Inf,
+/// and very large or small magnitudes as `1e+300`.
+pub(crate) fn number_text(v: f64) -> String {
     if v.is_nan() {
         "NA".to_owned()
+    } else if v.is_infinite() {
+        if v > 0.0 { "Inf" } else { "-Inf" }.to_owned()
+    } else if v != 0.0 && !(1e-4..1e15).contains(&v.abs()) {
+        let scientific = format!("{v:e}");
+        let (mantissa, exponent) = scientific
+            .split_once('e')
+            .expect("scientific notation has an exponent");
+        let exponent: i32 = exponent.parse().expect("an integer exponent");
+        let sign = if exponent < 0 { '-' } else { '+' };
+        format!("{mantissa}e{sign}{:02}", exponent.abs())
     } else {
         v.to_string()
     }

@@ -3,9 +3,7 @@
 //! of each step (`rs_compiled_sync`), given new coefficients or controls, and
 //! stepped.
 
-use crate::input::{
-    edges, node_count, parse_calibration, parse_control, parse_spec, seeded_generator,
-};
+use crate::input::{count, edges, parse_calibration, parse_control, parse_spec, seeded_generator};
 use crate::levels::{Levels, column, spec_columns, spec_levels};
 use crate::{error, to_r};
 use ergmkit::{Columns, CompiledStergm, ModelInput, Network};
@@ -75,7 +73,7 @@ fn sorted_edgelist(network: &Network) -> (Vec<i32>, Vec<i32>) {
     reason = "R passes each input of the two models as its own vector"
 )]
 fn rs_compile(
-    n_nodes: i32,
+    n_nodes: Robj,
     edgelist: &[i32],
     formation_json: &str,
     formation_coefs: &[f64],
@@ -88,6 +86,8 @@ fn rs_compile(
     control_json: &str,
 ) -> Robj {
     to_r((|| -> Result<ExternalPtr<Compiled>> {
+        // fewer than 2 nodes: the crate's error
+        let n_nodes = count(&n_nodes, "n_nodes", 0)?;
         let control = parse_control(control_json)?;
         let formation = parse_spec(formation_json)?;
         let persistence = match (persistence_json, persistence_coefs) {
@@ -151,7 +151,7 @@ fn rs_compiled_sync(pointer: Robj, n_nodes: Robj, node_attributes: List, edgelis
     to_r((|| -> Result<()> {
         let mut compiled = compiled_model(&pointer)?;
         let compiled = &mut *compiled;
-        let n_nodes = node_count(&n_nodes)?;
+        let n_nodes = count(&n_nodes, "n_nodes", 0)?;
         let edges = edges(n_nodes, edgelist)?;
         let columns = compiled.columns(&node_attributes, n_nodes as usize)?;
         compiled
@@ -185,8 +185,9 @@ fn rs_compiled_set_coefs(
 /// `n_steps` time steps of a compiled STERGM: `list(tails, heads,
 /// n_proposals)`, the number of proposals of each step.
 #[extendr]
-fn rs_compiled_step(pointer: Robj, n_steps: i32, seed: &[f64]) -> Robj {
+fn rs_compiled_step(pointer: Robj, n_steps: Robj, seed: &[f64]) -> Robj {
     to_r((|| -> Result<List> {
+        let n_steps = count(&n_steps, "n_steps", 1)?;
         let mut compiled = compiled_model(&pointer)?;
         let mut generator = seeded_generator(seed)?;
         // a failed step changes nothing; the steps before it are kept

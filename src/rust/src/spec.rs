@@ -1,7 +1,7 @@
 //! A spec's statistics: their names, the positions of a fit's coefficients
 //! among them, and their change statistics on a network.
 
-use crate::input::{dyads, edges, parse_spec};
+use crate::input::{count, dyads, edges, parse_spec};
 use crate::levels::spec_columns;
 use crate::{error, to_r};
 use extendr_api::Result;
@@ -33,7 +33,7 @@ fn rs_coef_index(spec_json: &str, names: Vec<String>) -> Robj {
 /// order: raw values, and each categorical one's levels.
 #[extendr]
 fn rs_change_stats(
-    n_nodes: i32,
+    n_nodes: Robj,
     edgelist: &[i32],
     spec_json: &str,
     values: List,
@@ -41,6 +41,7 @@ fn rs_change_stats(
     dyad_pairs: &[i32],
 ) -> Robj {
     to_r((|| -> Result<Vec<f64>> {
+        let n_nodes = count(&n_nodes, "n_nodes", 0)?;
         let spec = parse_spec(spec_json)?;
         let columns = spec_columns(&spec, &values, &levels)?;
         let edges = edges(n_nodes, edgelist)?;

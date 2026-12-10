@@ -2,7 +2,7 @@
 //! settings as JSON, seeds, and edgelists of 1-based nodes.
 
 use crate::error;
-use crate::levels::numbers;
+use crate::levels::{number_text, numbers};
 use ergmkit::rand::SeedableRng;
 use ergmkit::{Calibration, Control, Dyad, ModelSpec};
 use extendr_api::Result;
@@ -42,22 +42,20 @@ pub(crate) fn seeded_generator(seed: &[f64]) -> Result<Xoshiro256StarStar> {
     }
 }
 
-/// A number of nodes from R: one whole number from 0 to 2147483647 (R's
-/// integers, which number the edgelists' nodes), not cast into range.
-pub(crate) fn node_count(value: &Robj) -> Result<i32> {
-    // a factor's codes and logicals are not counts
-    let is_number = (value.is_integer() || value.is_real()) && !value.inherits("factor");
+/// A count from R, `name` in errors: one whole number from `min` to
+/// 2147483647 (R's integers), not cast into range. A number is an integer or
+/// double without a class: not a logical, a factor, a date or a string.
+pub(crate) fn count(value: &Robj, name: &str, min: i32) -> Result<i32> {
+    let is_number = (value.is_integer() || value.is_real()) && value.class().is_none();
+    let range = f64::from(min)..=f64::from(i32::MAX);
     let given = match numbers(value).as_deref() {
-        Some(&[n]) if is_number && n.fract() == 0.0 && (0.0..=f64::from(i32::MAX)).contains(&n) => {
-            return Ok(n as i32);
-        }
-        Some(&[n]) if is_number && n.is_nan() => "NA".to_owned(),
-        Some(&[n]) if is_number => n.to_string(),
+        Some(&[n]) if is_number && n.fract() == 0.0 && range.contains(&n) => return Ok(n as i32),
+        Some(&[n]) if is_number => number_text(n),
         _ if value.len() == 1 => "a value that is not a number".to_owned(),
         _ => format!("{} values", value.len()),
     };
     Err(error(format!(
-        "n_nodes: one whole number from 0 to {} expected, got {given}",
+        "{name}: one whole number from {min} to {} expected, got {given}",
         i32::MAX
     )))
 }
