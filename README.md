@@ -52,14 +52,14 @@ nrow(edgelist)
 - **The R interface:** the help pages, from `?ergmkit`. `?ergm_spec` says which terms, attributes and constraints
   are supported; `?stergm_control` which arguments pick which sampler.
 - **The engine's method**, in ergmkit's wiki at the commit this package vendors:
-  [Choosing a sampler](https://github.com/EpiModel/ergmkit/blob/b69a37a444deab48f92040aeaddadcfbf1f5dd98/docs/wiki/13-Choosing-a-sampler.md)
+  [Choosing a sampler](https://github.com/EpiModel/ergmkit/blob/367ec0d87607a0dfc1cbfb232bd9ca570112984f/docs/wiki/13-Choosing-a-sampler.md)
   (which sampler for which model, and why),
-  [Stopping rules](https://github.com/EpiModel/ergmkit/blob/b69a37a444deab48f92040aeaddadcfbf1f5dd98/docs/wiki/12-Stopping-rules.md)
+  [Stopping rules](https://github.com/EpiModel/ergmkit/blob/367ec0d87607a0dfc1cbfb232bd9ca570112984f/docs/wiki/12-Stopping-rules.md)
   (how many proposals, and how the calibration measures them),
-  [Exact draws](https://github.com/EpiModel/ergmkit/blob/b69a37a444deab48f92040aeaddadcfbf1f5dd98/docs/wiki/6-Exact-draws.md),
-  and the [wiki's home](https://github.com/EpiModel/ergmkit/blob/b69a37a444deab48f92040aeaddadcfbf1f5dd98/docs/wiki/Home.md)
+  [Exact draws](https://github.com/EpiModel/ergmkit/blob/367ec0d87607a0dfc1cbfb232bd9ca570112984f/docs/wiki/06-Exact-draws.md),
+  and the [wiki's home](https://github.com/EpiModel/ergmkit/blob/367ec0d87607a0dfc1cbfb232bd9ca570112984f/docs/wiki/Home.md)
   for the rest. The format of the JSON model spec is in
-  [ergmkit's README](https://github.com/EpiModel/ergmkit/blob/b69a37a444deab48f92040aeaddadcfbf1f5dd98/README.md#the-model-spec-json).
+  [ergmkit's README](https://github.com/EpiModel/ergmkit/blob/367ec0d87607a0dfc1cbfb232bd9ca570112984f/README.md#the-model-spec-json).
 - **EpiModel:** the modules that step EpiModel's networks with this package are in EpiModelHIV-p (branch
   `4.0.x-ergmkit`, `R/mod.ergmkit.R`). [docs/epimodelhiv-project.md](docs/epimodelhiv-project.md) says how to set
   up an EpiModelHIV-p project with them; [docs/benchmark-epimodelhiv.md](docs/benchmark-epimodelhiv.md) compares

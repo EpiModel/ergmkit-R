@@ -13,7 +13,7 @@
 #'   (`pointer`, invalid in a new R session) and its specs (`formation`,
 #'   `persistence`).
 #' @seealso How a compiled model steps and what it keeps:
-#'   `r wiki_link("The time step", "5-Time-step.md")`, in ergmkit's wiki.
+#'   `r wiki_link("The time step", "05-Time-step.md")`, in ergmkit's wiki.
 #' @export
 compile_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
                            coef_formation, coef_persistence = NULL,

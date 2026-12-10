@@ -52,7 +52,7 @@ simulate_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
 #'   `"types"` (by node types, categorical attributes only).
 #' @return The edges, a sorted two-column matrix.
 #' @seealso The two draws, and which is faster when:
-#'   `r wiki_link("Exact draws", "6-Exact-draws.md")`, in ergmkit's wiki.
+#'   `r wiki_link("Exact draws", "06-Exact-draws.md")`, in ergmkit's wiki.
 #' @export
 simulate_exact <- function(n_nodes, spec, coef, node_attributes,
                            method = "thinning", seed = NULL) {
