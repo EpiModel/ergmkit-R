@@ -280,7 +280,8 @@ select_levels <- function(selection, all_levels, unsupported) {
 }
 
 #' The `blocks()` terms of a constraints formula, compiled as `compile_term()`
-#' compiles terms: `term` is the block's spec
+#' compiles terms: `term` is the block's spec, `positions` its pairs of
+#' levels as positions among the attribute's levels
 #'
 #' @param constraints `NULL`, or a formula of `blocks()` terms.
 #' @param levels_of A function of an attribute's name, its levels.
@@ -339,6 +340,10 @@ compile_blocks <- function(constraints, levels_of) {
     })
     blocks[[length(blocks) + 1]] <- list(
       term = list(attr = attribute, pairs = pairs),
+      positions = matrix(
+        match(selected, levels_of(attribute))[level_pairs],
+        ncol = 2
+      ),
       attribute = attribute,
       kind = "categorical"
     )
@@ -370,6 +375,32 @@ attribute_levels_lookup <- function(node_attributes) {
   }
 }
 
+#' A constraints formula whose `blocks()` arguments are evaluated once, and
+#' written as values in its calls: every later reading selects the same pairs
+#'
+#' @param constraints `NULL`, or a formula of `blocks()` terms.
+#' @noRd
+frozen_constraints <- function(constraints) {
+  if (is.null(constraints)) {
+    return(NULL)
+  }
+  env <- environment(constraints)
+  frozen_terms <- lapply(rhs_terms(constraints), function(constraint) {
+    if (!identical(call_name(constraint), "blocks")) {
+      return(constraint)
+    }
+    unsupported <- function(why = "") {
+      stop(ergmkit_error("unsupported constraint: ", deparse1(constraint), why))
+    }
+    arguments <- matched_arguments(
+      blocks_signature, constraint, env, unsupported
+    )
+    as.call(c(as.name("blocks"), arguments))
+  })
+  frozen <- Reduce(function(left, right) call("+", left, right), frozen_terms)
+  stats::as.formula(call("~", frozen), env = env)
+}
+
 #' Stops unless a fit is one a spec represents: its network undirected, not
 #' bipartite, without an edge in a dyad that a `blocks()` constraint fixes
 #' (a spec's blocks are structural zeros); its blocks the same level pairs
@@ -377,10 +408,11 @@ attribute_levels_lookup <- function(node_attributes) {
 #' fit had fixed
 #'
 #' @param fit An `ergm` object.
+#' @param constraints The fit's constraints, frozen (`frozen_constraints()`).
 #' @param node_attributes The nodes' attributes given to [from_ergm()], or
 #'   `NULL`.
 #' @noRd
-check_fitted_network <- function(fit, node_attributes) {
+check_fitted_network <- function(fit, constraints, node_attributes) {
   network <- fit$network
   if (network::is.directed(network)) {
     stop(ergmkit_error(
@@ -393,12 +425,11 @@ check_fitted_network <- function(fit, node_attributes) {
     ))
   }
   fitted_attributes <- node_attribute_list(network)
-  blocks <- compile_blocks(
-    fit$constraints, attribute_levels_lookup(fitted_attributes)
-  )
+  levels_of <- attribute_levels_lookup(fitted_attributes)
+  blocks <- compile_blocks(constraints, levels_of)
   if (!is.null(node_attributes)) {
     given_blocks <- compile_blocks(
-      fit$constraints,
+      constraints,
       attribute_levels_lookup(node_attribute_list(node_attributes))
     )
     block_specs <- function(compiled) lapply(compiled, `[[`, "term")
@@ -411,13 +442,18 @@ check_fitted_network <- function(fit, node_attributes) {
   }
   edgelist <- network::as.edgelist(network)
   for (block in blocks) {
-    values <- as.character(fitted_attributes[[block$attribute]])
-    tails <- values[edgelist[, 1]]
-    heads <- values[edgelist[, 2]]
-    for (pair in block$term$pairs) {
-      is_blocked <- (tails == pair[[1]] & heads == pair[[2]]) |
-        (tails == pair[[2]] & heads == pair[[1]])
+    codes <- match(
+      fitted_attributes[[block$attribute]], levels_of(block$attribute)
+    )
+    tails <- codes[edgelist[, 1]]
+    heads <- codes[edgelist[, 2]]
+    for (k in seq_len(nrow(block$positions))) {
+      first <- block$positions[k, 1]
+      second <- block$positions[k, 2]
+      is_blocked <- (tails == first & heads == second) |
+        (tails == second & heads == first)
       if (any(is_blocked)) {
+        pair <- block$term$pairs[[k]]
         edge <- edgelist[which(is_blocked)[1], ]
         stop(ergmkit_error(
           "blocks() on `", block$attribute, "` fixes the dyads between levels ",
@@ -433,7 +469,7 @@ check_fitted_network <- function(fit, node_attributes) {
   if (is.numeric(n_info_dyads) && !isTRUE(fit$info$obs)) {
     n_nodes <- network::network.size(network)
     n_free <- n_nodes * (n_nodes - 1) / 2 -
-      n_blocked_dyads(blocks, fitted_attributes)
+      n_blocked_dyads(blocks, fitted_attributes, levels_of)
     if (n_free != n_info_dyads) {
       stop(ergmkit_error(
         "the fit left ", n_info_dyads, " dyads free, its constraints ",
@@ -448,25 +484,31 @@ check_fitted_network <- function(fit, node_attributes) {
 #'
 #' @param blocks Blocks, as `compile_blocks()` returns them.
 #' @param node_attributes The nodes' attributes, a named list.
+#' @param levels_of The function of an attribute's name, its levels, that
+#'   compiled the blocks.
 #' @noRd
-n_blocked_dyads <- function(blocks, node_attributes) {
+n_blocked_dyads <- function(blocks, node_attributes, levels_of) {
   if (!length(blocks)) {
     return(0)
   }
   blocked_names <- unique(vapply(blocks, `[[`, "", "attribute"))
-  labels <- lapply(node_attributes[blocked_names], as.character)
-  # nodes of the same labels on every blocked attribute: one type
-  node_types <- do.call(paste, c(labels, sep = "\r"))
+  codes <- lapply(blocked_names, function(name) {
+    match(node_attributes[[name]], levels_of(name))
+  })
+  names(codes) <- blocked_names
+  # nodes of the same levels on every blocked attribute: one type
+  node_types <- do.call(paste, unname(codes))
   is_first <- !duplicated(node_types)
-  type_sizes <- tabulate(match(node_types, node_types[is_first]))
-  type_labels <- lapply(labels, `[`, is_first)
+  type_sizes <- as.double(tabulate(match(node_types, node_types[is_first])))
+  type_codes <- lapply(codes, `[`, is_first)
   is_blocked <- function(i, j) {
     any(vapply(blocks, function(block) {
-      a <- type_labels[[block$attribute]][i]
-      b <- type_labels[[block$attribute]][j]
-      any(vapply(block$term$pairs, function(pair) {
-        (pair[[1]] == a && pair[[2]] == b) || (pair[[1]] == b && pair[[2]] == a)
-      }, logical(1)))
+      a <- type_codes[[block$attribute]][i]
+      b <- type_codes[[block$attribute]][j]
+      positions <- block$positions
+      is_pair <- (positions[, 1] == a & positions[, 2] == b) |
+        (positions[, 1] == b & positions[, 2] == a)
+      any(is_pair)
     }, logical(1)))
   }
   n_blocked <- 0

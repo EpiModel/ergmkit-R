@@ -268,9 +268,10 @@ spec_coef_index <- function(spec, coef) {
 #'   as many dyads cannot be seen.
 #' @export
 from_ergm <- function(fit, node_attributes = NULL) {
-  check_fitted_network(fit, node_attributes)
+  constraints <- frozen_constraints(fit$constraints)
+  check_fitted_network(fit, constraints, node_attributes)
   spec <- ergm_spec(
-    fit$formula, node_attributes %||% fit$network, fit$constraints
+    fit$formula, node_attributes %||% fit$network, constraints
   )
   list(spec = spec, coef = spec_coefs(spec, stats::coef(fit)))
 }

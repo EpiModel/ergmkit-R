@@ -265,3 +265,67 @@ test_that("a term or constraint that is not a call of a name is refused", {
     class = "ergmkit_error"
   )
 })
+
+test_that("from_ergm() evaluates the blocks() arguments once", {
+  skip_if_not_installed("ergm")
+  nw <- blocks_network(cbind(c(1, 2, 4), c(2, 5, 7)))
+  set.seed(4)
+  fit <- suppressMessages(ergm::ergm(nw ~ edges,
+    constraints = ~ blocks("g", levels2 = sample(c(1, 3), 1))
+  ))
+  b_b <- list(list(attr = "g", pairs = list(list("B", "B"))))
+  set.seed(4)
+  expect_identical(from_ergm(fit)$spec$definition$blocks, b_b)
+  set.seed(4)
+  expect_identical(
+    from_ergm(fit, blocks_attributes)$spec$definition$blocks, b_b
+  )
+})
+
+test_that("blocked dyads are counted whatever the attributes' names", {
+  skip_if_not_installed("ergm")
+  between <- cbind(c(2, 4), c(5, 7))
+  nw <- network::network.initialize(8, directed = FALSE)
+  nw <- network::set.vertex.attribute(nw, "sep", blocks_attributes$g)
+  nw <- network::set.vertex.attribute(
+    nw, "g", rep(c("A", "A\rB"), each = 4)
+  )
+  nw <- network::set.vertex.attribute(
+    nw, "h", rep(c("B\rC", "C"), each = 4)
+  )
+  nw <- network::add.edges(nw, between[, 1], between[, 2])
+  fit <- suppressMessages(ergm::ergm(nw ~ edges,
+    constraints = ~ blocks("sep", levels2 = 3)
+  ))
+  expect_identical(
+    from_ergm(fit)$spec$definition$blocks,
+    list(list(attr = "sep", pairs = list(list("B", "B"))))
+  )
+  fit <- suppressMessages(ergm::ergm(nw ~ edges,
+    constraints = ~ blocks("g", levels2 = 1) + blocks("h", levels2 = 3)
+  ))
+  expect_identical(fit$info$n_info_dyads, 16)
+  expect_length(from_ergm(fit)$spec$definition$blocks, 2)
+})
+
+test_that("blocked dyads beyond the integer range are counted exactly", {
+  skip_if_not_installed("networkLite")
+  n_per_level <- 47000
+  network <- networkLite::networkLite(2 * n_per_level, directed = FALSE)
+  network <- network::set.vertex.attribute(
+    network, "g", rep(c("A", "B"), each = n_per_level)
+  )
+  constraints <- frozen_constraints(~ blocks("g", levels2 = 2))
+  node_attributes <- node_attribute_list(network)
+  levels_of <- attribute_levels_lookup(node_attributes)
+  expect_identical(
+    n_blocked_dyads(
+      compile_blocks(constraints, levels_of), node_attributes, levels_of
+    ),
+    2209000000
+  )
+  fit <- list(
+    network = network, info = list(n_info_dyads = 2208953000, obs = FALSE)
+  )
+  expect_null(check_fitted_network(fit, constraints, NULL))
+})
