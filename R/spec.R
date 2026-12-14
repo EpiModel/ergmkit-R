@@ -370,7 +370,7 @@ statistic_spellings <- function(definition, attribute_levels) {
   }
   per_term <- lapply(definition$terms, term_spellings)
   structure(
-    unlist(per_term, recursive = FALSE),
+    unlist(per_term, recursive = FALSE) %||% list(),
     term = rep(vapply(definition$terms, `[[`, "", "term"), lengths(per_term))
   )
 }
@@ -411,10 +411,11 @@ label_spellings <- function(label) {
 #' The fit's coefficients are mapped by their names, as by [spec_coefs()],
 #' so the map does not depend on the `scipen` of the session that made the
 #' fit. The fit's terms, evaluated again in this session, must have the same
-#' statistics, and the spec's dyad-independent statistics on the fit's network
-#' must be the fit's (`nw.stats`): an `ergmkit_error` otherwise (their
-#' arguments changed since the fit, or a level selection names a level the
-#' fit did not match).
+#' statistics; their level selections must pick the same levels on
+#' `node_attributes` as on the fit's network; and the spec's counts of edges
+#' and categories on the fit's network must be the fit's (`nw.stats`): an
+#' `ergmkit_error` otherwise (their arguments changed since the fit, or a
+#' level selection names a level the fit did not match).
 #'
 #' @param fit An `ergm` object.
 #' @param node_attributes The nodes' attributes, as in [ergm_spec()]; by
@@ -462,13 +463,33 @@ fitted_coefs <- function(fit, spec) {
       "): their arguments changed since the fit?"
     ))
   }
+  check_fitted_selections(fit, spec)
   check_fitted_statistics(fit, spec)
   coef
 }
 
-#' Stops unless the spec's dyad-independent statistics on the fit's network
-#' are the fit's own (`nw.stats`): what a level selection or an argument
-#' evaluated now counts must be what the fit counted
+#' Stops unless the fit's level selections pick the same levels on the
+#' spec's attributes as on the fit's network: a selection by position moves
+#' when given other levels
+#'
+#' @param fit An `ergm` object.
+#' @param spec The fit's `ergmkit_spec`.
+#' @noRd
+check_fitted_selections <- function(fit, spec) {
+  fitted_spec <- ergm_spec(fit$formula, fit$network)
+  selections <- function(definition) lapply(definition$terms, `[[`, "levels")
+  fitted_selections <- selections(fitted_spec$definition)
+  if (!identical(selections(spec$definition), fitted_selections)) {
+    stop(ergmkit_error(
+      "a level selection picks other levels on `node_attributes` than on ",
+      "the fit's network: give attributes with the fit's levels"
+    ))
+  }
+}
+
+#' Stops unless the spec's counts of edges and categories on the fit's
+#' network are the fit's own (`nw.stats`): a level selection, or an argument
+#' evaluated now, must count what the fit counted
 #'
 #' @param fit An `ergm` object.
 #' @param spec The fit's `ergmkit_spec`.
@@ -479,31 +500,27 @@ check_fitted_statistics <- function(fit, spec) {
     return(invisible())
   }
   index <- spec_coef_index(spec, fitted_statistics)
-  dyad_independent <- c(
-    "edges", "nodematch", "nodefactor", "nodemix", "nodecov", "absdiff"
-  )
+  # whole counts, compared exactly; numeric terms' sums round
+  counting_terms <- c("edges", "nodematch", "nodefactor", "nodemix")
   statistic_terms <- attr(
     statistic_spellings(spec$definition, spec$levels), "term"
   )
-  is_compared <- statistic_terms[index] %in% dyad_independent
+  is_compared <- statistic_terms[index] %in% counting_terms
   network <- fit$network
   # on an empty network, a dyad-independent statistic sums over the edges
   edge_changes <- change_stats(
     spec, node_attribute_list(network), NULL,
     network::network.size(network), network::as.edgelist(network)
   )
-  counted <- colSums(edge_changes)[index[is_compared]]
+  counted <- unname(colSums(edge_changes)[index[is_compared]])
   fitted <- fitted_statistics[is_compared]
-  is_same <- mapply(
-    function(x, y) isTRUE(all.equal(x, y, check.attributes = FALSE)),
-    counted, fitted
-  )
+  is_same <- counted == unname(fitted)
   if (!all(is_same)) {
     stop(ergmkit_error(
       "the spec counts other statistics on the fit's network than the fit: ",
       toString(paste0(
-        names(fitted)[!is_same], " ", signif(fitted[!is_same], 7), " in the ",
-        "fit, ", signif(counted[!is_same], 7), " here"
+        names(fitted)[!is_same], " ", fitted[!is_same], " in the fit, ",
+        counted[!is_same], " here"
       )),
       " (a level selection ergm did not match, or arguments changed since ",
       "the fit?)"

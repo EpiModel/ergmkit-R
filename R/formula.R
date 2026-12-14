@@ -219,23 +219,55 @@ select_levels <- function(selection, all_levels, unsupported) {
     return(all_levels[selection])
   }
   values <- as.character(selection)
-  level_texts <- if (is.numeric(all_levels)) {
-    lapply(all_levels, number_spellings)
+  positions <- if (is.numeric(all_levels)) {
+    numeric_label_positions(values, all_levels, unsupported)
   } else {
-    as.list(as.character(all_levels))
+    match(values, as.character(all_levels))
   }
-  positions <- vapply(values, function(value) {
-    found <- which(vapply(level_texts, `%in%`, x = value, logical(1)))
-    if (length(found) > 1) {
-      unsupported(paste0(" (levels: ", value, " is several levels' text)"))
-    }
-    if (length(found)) found else NA_integer_
-  }, integer(1), USE.NAMES = FALSE)
   if (anyNA(positions)) {
     unknown <- unique(values[is.na(positions)])
     unsupported(paste0(" (levels: not a level: ", toString(unknown), ")"))
   }
   all_levels[positions]
+}
+
+#' The positions of labels among numeric levels written as R writes them
+#' under one `scipen`, in whatever session the labels were written: labels
+#' that no single setting writes together are an error, not a mix of
+#' notations
+#'
+#' @param labels The labels, strings.
+#' @param numeric_levels The attribute's levels, numbers.
+#' @param unsupported A function of the reason, raising the term's error.
+#' @return The labels' positions; an error for a label of no level.
+#' @noRd
+numeric_label_positions <- function(labels, numeric_levels, unsupported) {
+  written_with <- function(scipen) {
+    old <- options(scipen = scipen)
+    on.exit(options(old))
+    trimws(as.character(numeric_levels))
+  }
+  fixed <- written_with(999)
+  scientific <- written_with(-9)
+  # R writes a level in fixed notation once scipen reaches its width difference
+  differences <- nchar(fixed) - nchar(scientific)
+  settings <- unique(pmin(pmax(
+    c(-9, differences - 1, differences, differences + 1, 999), -9
+  ), 999))
+  for (scipen in settings) {
+    positions <- match(labels, written_with(scipen))
+    if (!anyNA(positions)) {
+      return(positions)
+    }
+  }
+  unknown <- unique(labels[!labels %in% c(fixed, scientific)])
+  if (length(unknown)) {
+    unsupported(paste0(" (levels: not a level: ", toString(unknown), ")"))
+  }
+  unsupported(paste0(
+    " (levels: ", toString(labels), " are written in different ",
+    "notations, as no session writes them together)"
+  ))
 }
 
 #' The `blocks()` terms of a constraints formula, compiled as `compile_term()`

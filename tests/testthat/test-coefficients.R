@@ -235,8 +235,16 @@ test_that("a numeric level selection made under another scipen holds", {
     converted$spec$definition$terms[[2]]$levels, list("2e+05")
   )
   node_attributes <- list(big = rep(c(1e5, 2e5), 30))
+  edgelist <- network::as.edgelist(nw)
+  edge_keys <- paste(edgelist[, 1], edgelist[, 2])
+  is_non_edge <- function(dyad) !paste(dyad[1], dyad[2]) %in% edge_keys
+  non_edges <- Filter(is_non_edge, combn(60, 2, simplify = FALSE))
+  same_level <- function(level) {
+    Find(function(dyad) all(node_attributes$big[dyad] == level), non_edges)
+  }
   change <- change_stats(
-    converted$spec, node_attributes, NULL, 60, rbind(c(2, 4), c(1, 3))
+    converted$spec, node_attributes, NULL, 60,
+    rbind(same_level(2e5), same_level(1e5))
   )
   expect_identical(unname(change[, "nodematch.big"]), c(1, 0))
   expect_identical(
@@ -299,4 +307,83 @@ test_that("terms that fail to evaluate again are an ergmkit_error", {
     from_ergm(fit), "only 0's may be mixed with negative subscripts",
     class = "ergmkit_error"
   )
+})
+
+## Eight nodes in two groups, with one tie inside each group and two across
+two_groups <- function(attribute, values) {
+  nw <- network::network.initialize(8, directed = FALSE)
+  nw <- network::set.vertex.attribute(nw, attribute, values)
+  network::add.edges(nw, c(1, 2, 4, 3, 5), c(2, 5, 7, 8, 6))
+}
+
+test_that("a selection of numbers in two notations is refused", {
+  skip_if_not_installed("ergm")
+  values <- rep(c(1e5, 2e5), each = 4)
+  nw <- two_groups("g", values)
+  dyads <- rbind(c(1, 2), c(5, 6))
+  selected_changes <- function(fit) {
+    spec <- from_ergm(fit)$spec
+    unname(change_stats(spec, list(g = values), NULL, 8, dyads)[, 2])
+  }
+  mixed <- fit_under(
+    0, nw ~ edges + nodematch("g", levels = c("1e+05", "200000"))
+  )
+  expect_error(
+    from_ergm(mixed), "1e\\+05, 200000 are written in different notations",
+    class = "ergmkit_error"
+  )
+  expect_error(
+    ergm_spec(
+      ~ nodematch("g", levels = c("1e+05", "200000")), list(g = values)
+    ),
+    "different notations",
+    class = "ergmkit_error"
+  )
+  both <- fit_under(
+    0, nw ~ edges + nodematch("g", levels = c("1e+05", "2e+05"))
+  )
+  expect_identical(selected_changes(both), c(1, 1))
+  first <- fit_under(100, nw ~ edges + nodematch("g", levels = "100000"))
+  expect_identical(selected_changes(first), c(1, 0))
+})
+
+test_that("an override cannot move a selection by position", {
+  skip_if_not_installed("ergm")
+  values <- rep(c("B", "C"), each = 4)
+  fit <- suppressMessages(ergm::ergm(
+    two_groups("g", values) ~ edges + nodematch("g", levels = 2)
+  ))
+  converted <- from_ergm(fit)
+  change <- change_stats(
+    converted$spec, list(g = values), NULL, 8, rbind(c(1, 2), c(5, 6))
+  )
+  expect_identical(unname(change[, "nodematch.g"]), c(0, 1))
+  expect_identical(from_ergm(fit, list(g = values)), converted)
+  expect_error(
+    from_ergm(fit, list(g = c("B", "B", "B", "A", "C", "C", "C", "C"))),
+    "a level selection picks other levels on `node_attributes`",
+    class = "ergmkit_error"
+  )
+})
+
+test_that("a centered covariate's fit converts", {
+  skip_if_not_installed("ergm")
+  z <- test_network()
+  nw <- as_network(z)
+  age <- z$node_attributes$age
+  nw <- network::set.vertex.attribute(
+    nw, "x", age - mean(age[z$edgelist]) + 1e-9
+  )
+  fit <- suppressMessages(ergm::ergm(nw ~ edges + nodecov("x")))
+  expect_identical(unname(from_ergm(fit)$coef), unname(stats::coef(fit)))
+})
+
+test_that("a spec without terms parses without a warning", {
+  spec <- local({
+    old <- options(warn = 2)
+    on.exit(options(old))
+    parse_spec('{"ergmkit":1,"attributes":[],"terms":[]}')
+  })
+  expect_identical(spec$names, character())
+  expect_identical(spec_coef_index(spec, numeric()), integer())
 })
