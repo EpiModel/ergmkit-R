@@ -119,6 +119,9 @@ test_that("a separable calibration does not test the shared dissolutions", {
 ## A flow takes its statistic's name as its own spec stored it, whatever the
 ## scipen now; the `deg50+` flows, of mean 0, show the names are in place.
 test_that("flows are named after the statistics of their own specs", {
+  # specs made at scipen 0, whatever the caller's
+  previous_options <- options(scipen = 0)
+  on.exit(options(previous_options), add = TRUE)
   n_nodes <- 200
   node_attributes <- list(
     g = rep(c("a", "b"), length.out = n_nodes),
@@ -192,6 +195,9 @@ test_that("without persistence, dissolutions are named after formation's", {
 })
 
 test_that("a separable step's shared dissolutions keep their own names", {
+  # specs made at scipen 0, whatever the caller's
+  previous_options <- options(scipen = 0)
+  on.exit(options(previous_options), add = TRUE)
   n_nodes <- 200
   node_attributes <- list(
     g = rep(c("a", "b"), length.out = n_nodes),
