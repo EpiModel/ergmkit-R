@@ -46,7 +46,8 @@ from 0 to 2^32 - 1; anything else is an error.}
 }
 \value{
 The edges after the steps, a sorted two-column matrix, with the
-number of MH proposals of each step as attribute \code{n_proposals}.
+number of MH proposals of each step as attribute \code{n_proposals}: integers,
+or doubles, all together, if a step has more than 2147483647.
 }
 \description{
 tergm's time step (\code{simulate(..., dynamic = TRUE)} on

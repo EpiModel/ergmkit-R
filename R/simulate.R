@@ -27,7 +27,8 @@
 #' @param seed `NULL` to seed the engine from R's generator, or a whole number
 #'   from 0 to 2^32 - 1; anything else is an error.
 #' @return The edges after the steps, a sorted two-column matrix, with the
-#'   number of MH proposals of each step as attribute `n_proposals`.
+#'   number of MH proposals of each step as attribute `n_proposals`: integers,
+#'   or doubles, all together, if a step has more than 2147483647.
 #' @export
 simulate_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
                             coef_formation, coef_persistence = NULL,

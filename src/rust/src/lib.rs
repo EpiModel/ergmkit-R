@@ -13,9 +13,12 @@
 //! - `spec`: a spec's names, coefficients and change statistics;
 //! - `compiled`: a compiled STERGM, kept behind an external pointer and
 //!   updated between steps; the R side's one-call simulations compile and
-//!   step.
+//!   step;
+//! - `counts`: the engine's counts, as R integers or, above their range,
+//!   doubles.
 
 mod compiled;
+mod counts;
 mod input;
 mod levels;
 mod spec;
