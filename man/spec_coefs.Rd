@@ -9,14 +9,19 @@ spec_coefs(spec, coef)
 \arguments{
 \item{spec}{An \code{ergmkit_spec} (\code{\link[=ergm_spec]{ergm_spec()}}).}
 
-\item{coef}{The coefficients, e.g. \code{coef(fit)} or a netest's \code{coef.form}.}
+\item{coef}{The coefficients, e.g. \code{coef(fit)}.}
 }
 \value{
-The coefficient vector, one per statistic, named.
+The coefficient vector, one per statistic, named. An
+\code{ergmkit_error} if a name matches no statistic, or several, or two
+coefficients match one statistic.
 }
 \description{
-Maps a fit's coefficients onto a spec's statistics: by name (ergm's names,
-\code{offset()} stripped), the statistics the fit dropped getting 0; or in
-order, when \code{coef} has no names and one value per statistic. Coefficients
-must be integer or double values without an explicit class.
+Maps a fit's coefficients onto a spec's statistics: by name, the
+statistics the fit dropped getting 0; or in order, when \code{coef} has no names
+and one value per statistic. Names are ergm's, \code{offset()} stripped; a
+number in a name (a level, \code{absdiff}'s \code{pow}, \code{degrange}'s \code{from}) may be
+written either way R writes it, \code{1e-04} or \code{0.0001}, whatever the \code{scipen}
+of the session that named it. Coefficients must be integer or double
+values without an explicit class.
 }

@@ -18,9 +18,10 @@ simulator (an EpiModel network step, for one) can call them.
 
 A spec is the language-agnostic description the crate builds its models
 from: a list on the R side, sent to Rust as JSON (\code{ergmkit::ModelSpec}). It
-keeps every level of every term. The R side only parses formulas and finds
-the attributes' levels; the statistics' names, the matching of coefficients
-and the checks are the crate's, shared by every binding.
+keeps every level of every term. The R side parses formulas, finds the
+attributes' levels, names the statistics as ergm does and maps a fit's
+coefficients onto them; the engine takes the coefficients in the spec's
+order, and the checks are the crate's, shared by every binding.
 }
 
 \section{Simulation}{

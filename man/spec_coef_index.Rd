@@ -9,7 +9,7 @@ spec_coef_index(spec, coef)
 \arguments{
 \item{spec}{An \code{ergmkit_spec} (\code{\link[=ergm_spec]{ergm_spec()}}).}
 
-\item{coef}{The coefficients, e.g. \code{coef(fit)} or a netest's \code{coef.form}.}
+\item{coef}{The coefficients, e.g. \code{coef(fit)}.}
 }
 \value{
 The 1-based positions, one per coefficient.

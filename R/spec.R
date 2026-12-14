@@ -109,7 +109,7 @@ ergm_spec <- function(formula, node_attributes, constraints = NULL) {
   new_spec(definition, attribute_levels[categorical])
 }
 
-#' An `ergmkit_spec`, with ergm's names of its statistics (from the engine)
+#' An `ergmkit_spec`, with ergm's names of its statistics
 #'
 #' @param definition The spec, as a list in the crate's format.
 #' @param attribute_levels Each categorical attribute's levels, as R values,
@@ -120,11 +120,19 @@ new_spec <- function(definition, attribute_levels, json = NULL) {
   json <- json %||% as.character(
     jsonlite::toJSON(definition, auto_unbox = TRUE, digits = NA)
   )
+  n_statistics <- engine_value(.Call(wrap__rs_spec_n_stats, json))
+  statistic_names <- vapply(statistic_spellings(definition), `[[`, "", 1)
+  if (length(statistic_names) != n_statistics) {
+    stop(
+      length(statistic_names), " names for the spec's ", n_statistics,
+      " statistics: a bug in ergmkit"
+    )
+  }
   structure(
     list(
       definition = definition,
       json = json,
-      names = engine_value(.Call(wrap__rs_spec_names, json)),
+      names = statistic_names,
       levels = attribute_levels
     ),
     class = "ergmkit_spec"
@@ -211,14 +219,19 @@ parse_spec <- function(text) {
 
 #' Coefficients of a spec's statistics
 #'
-#' Maps a fit's coefficients onto a spec's statistics: by name (ergm's names,
-#' `offset()` stripped), the statistics the fit dropped getting 0; or in
-#' order, when `coef` has no names and one value per statistic. Coefficients
-#' must be integer or double values without an explicit class.
+#' Maps a fit's coefficients onto a spec's statistics: by name, the
+#' statistics the fit dropped getting 0; or in order, when `coef` has no names
+#' and one value per statistic. Names are ergm's, `offset()` stripped; a
+#' number in a name (a level, `absdiff`'s `pow`, `degrange`'s `from`) may be
+#' written either way R writes it, `1e-04` or `0.0001`, whatever the `scipen`
+#' of the session that named it. Coefficients must be integer or double
+#' values without an explicit class.
 #'
 #' @inheritParams spec_json
-#' @param coef The coefficients, e.g. `coef(fit)` or a netest's `coef.form`.
-#' @return The coefficient vector, one per statistic, named.
+#' @param coef The coefficients, e.g. `coef(fit)`.
+#' @return The coefficient vector, one per statistic, named. An
+#'   `ergmkit_error` if a name matches no statistic, or several, or two
+#'   coefficients match one statistic.
 #' @export
 spec_coefs <- function(spec, coef) {
   if (is.object(coef) || !is.numeric(coef)) {
@@ -249,10 +262,125 @@ spec_coef_index <- function(spec, coef) {
     }
     return(seq_along(coef))
   }
-  engine_value(.Call(wrap__rs_coef_index, spec$json, names(coef)))
+  spellings <- statistic_spellings(spec$definition)
+  statistic_of_spelling <- rep(seq_along(spellings), lengths(spellings))
+  spelled <- unlist(spellings)
+  coef_names <- sub("^offset\\((.*)\\)$", "\\1", names(coef))
+  index <- vapply(seq_along(coef_names), function(k) {
+    statistics <- unique(statistic_of_spelling[spelled == coef_names[k]])
+    if (length(statistics) != 1) {
+      stop(ergmkit_error(
+        "coefficient `", names(coef)[k], "` matches ",
+        if (length(statistics)) {
+          paste0("several statistics: ", toString(spec$names[statistics]))
+        } else {
+          "no statistic of the spec"
+        }
+      ))
+    }
+    statistics
+  }, integer(1))
+  if (anyDuplicated(index)) {
+    statistic <- index[anyDuplicated(index)]
+    stop(ergmkit_error(
+      "statistic `", spec$names[statistic], "` has two coefficients: ",
+      toString(names(coef)[index == statistic])
+    ))
+  }
+  index
+}
+
+#' The names of a spec's statistics as ergm writes them, with the other
+#' spellings of a fit's names: each number in a name written either way R
+#' writes it, whatever `scipen`
+#'
+#' @param definition The spec, as a list in the crate's format.
+#' @return A list, per statistic, of its spellings, its name first.
+#' @noRd
+statistic_spellings <- function(definition) {
+  level_labels <- list()
+  for (attribute in definition$attributes) {
+    if (!isTRUE(attribute$numeric)) {
+      level_labels[[attribute$name]] <- as.character(unlist(attribute$levels))
+    }
+  }
+  per_level <- function(prefix, attribute) {
+    lapply(level_labels[[attribute]], function(label) {
+      joined_spellings(prefix, attribute, ".", label_spellings(label))
+    })
+  }
+  term_spellings <- function(term) {
+    attribute <- term$attr
+    switch(term$term,
+      edges = list("edges"),
+      nodematch = if (isTRUE(term$diff)) {
+        per_level("nodematch.", attribute)
+      } else {
+        list(paste0("nodematch.", attribute))
+      },
+      nodefactor = per_level("nodefactor.", attribute),
+      nodemix = {
+        labels <- lapply(level_labels[[attribute]], label_spellings)
+        pairs <- which(upper.tri(diag(length(labels)), diag = TRUE), TRUE)
+        lapply(seq_len(nrow(pairs)), function(k) {
+          joined_spellings(
+            "mix.", attribute, ".", labels[[pairs[k, 1]]], ".",
+            labels[[pairs[k, 2]]]
+          )
+        })
+      },
+      nodecov = list(paste0("nodecov.", attribute)),
+      absdiff = {
+        pow <- term$pow %||% 1
+        powers <- if (pow == 1) "" else number_spellings(pow)
+        list(joined_spellings("absdiff", powers, ".", attribute))
+      },
+      concurrent = list("concurrent"),
+      degrange = {
+        list(joined_spellings("deg", number_spellings(term$from), "+"))
+      },
+      isolates = list("isolates")
+    )
+  }
+  unlist(lapply(definition$terms, term_spellings), recursive = FALSE)
+}
+
+#' Every concatenation of one spelling of each part, the first spellings'
+#' first
+#' @noRd
+joined_spellings <- function(...) {
+  unique(do.call(paste0, expand.grid(list(...), stringsAsFactors = FALSE)))
+}
+
+#' A number as R writes it in this session, then as a double in scientific
+#' and in fixed notation: each `scipen` writes one of the two
+#' @noRd
+number_spellings <- function(x) {
+  written_with <- function(scipen) {
+    old <- options(scipen = scipen)
+    on.exit(options(old))
+    as.character(as.numeric(x))
+  }
+  unique(c(as.character(x), written_with(-9), written_with(999)))
+}
+
+#' A level's label, then, if R wrote it from a number, the number's other
+#' spellings
+#' @noRd
+label_spellings <- function(label) {
+  value <- suppressWarnings(as.numeric(label))
+  if (is.finite(value) && label %in% number_spellings(value)) {
+    unique(c(label, number_spellings(value)))
+  } else {
+    label
+  }
 }
 
 #' The spec and coefficients of an ergm fit
+#'
+#' The coefficients are mapped by position on the fit's terms, named as ergm
+#' names them in this session: the map does not depend on the `scipen` of
+#' the session that made the fit.
 #'
 #' @param fit An `ergm` object.
 #' @param node_attributes The nodes' attributes, as in [ergm_spec()]; by
@@ -263,7 +391,25 @@ from_ergm <- function(fit, node_attributes = NULL) {
   spec <- ergm_spec(
     fit$formula, node_attributes %||% fit$network, fit$constraints
   )
-  list(spec = spec, coef = spec_coefs(spec, stats::coef(fit)))
+  list(spec = spec, coef = spec_coefs(spec, fitted_coefs(fit)))
+}
+
+#' A fit's coefficients, named by position with ergm's names of its terms'
+#' statistics in this session
+#'
+#' @param fit An `ergm` object.
+#' @noRd
+fitted_coefs <- function(fit) {
+  coef <- stats::coef(fit)
+  model <- ergm::ergm_model(fit$formula, fit$network)
+  coef_names <- ergm::param_names(model, canonical = FALSE)
+  if (length(coef_names) != length(coef)) {
+    stop(ergmkit_error(
+      "the fit has ", length(coef), " coefficients, its terms ",
+      length(coef_names), " statistics"
+    ))
+  }
+  stats::setNames(coef, coef_names)
 }
 
 #' Change statistics
