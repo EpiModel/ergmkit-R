@@ -52,8 +52,9 @@ number holds for it only;
 \item \code{threshold}: the smallest passing candidate, \code{NA} if none;
 \item \code{candidates}: a data frame, per candidate, \code{per_node} and \code{passes};
 \item \code{flows}: a data frame, per flow, its \code{name}, the reference's \code{mean}
-and \code{sd}, whether it is \code{tested}, and the replicates \code{needed} to test
-it (\code{NA} for a flow of mean 0);
+and \code{sd}, whether it is \code{tested}, and the replicates \code{needed} to
+resolve it (\code{NA} for a flow of mean 0), which test it only if it is
+eligible; only the tested flows decide the recommendation;
 \item \code{comparisons}: a data frame, per candidate and flow, the candidate's
 \code{mean}, the \code{lower} and \code{upper} bounds of the (1 - 2 \code{alpha})
 confidence interval of its difference with the reference's mean,
@@ -64,12 +65,32 @@ relative to it (\code{NA} for a flow of mean 0), and whether it is
 }
 \description{
 Measures, once per model, the smallest number of MH proposals per node
-whose steps match a long reference's on every formation and dissolution
-flow, within \code{margin}; the recommendation is that number times \code{safety}.
-It costs about \code{replicates * reference} proposals per node, runs from the
-model's current network without changing the model, and cannot be
+whose steps match a long reference's on every tested formation and
+dissolution flow, within \code{margin}; the recommendation is that number times
+\code{safety}. It costs about \code{replicates * reference} proposals per node, runs
+from the model's current network without changing the model, and cannot be
 interrupted.
 }
+\section{Reading the report}{
+
+The recommendation says nothing about a flow that is not tested. Before
+using \code{recommended_per_node}, look at \code{flows$tested} and \code{flows$needed}:
+\itemize{
+\item \code{needed} is about resolution: the replicates that would resolve the
+flow at the margin (\code{NA} for a flow of mean 0);
+\item a flow is tested when it is eligible and resolved, \code{needed} at most
+\code{replicates}. In tergm's chain every flow is eligible. In a separable
+step the dissolutions are not, since every candidate shares the
+reference's: they are reported but never tested, whatever \code{needed} and
+\code{replicates}, and the recommendation rests on the formation flows alone;
+\item an eligible flow of mean 0 has no relative margin (\code{needed} is \code{NA}):
+it is never tested, whatever \code{replicates} and \code{margin};
+\item an eligible flow of nonzero mean that needs more replicates than were
+run is not tested either: raise \code{replicates} or \code{margin} to test it;
+\item with no tested flow there is no recommendation (\code{NA}).
+}
+}
+
 \examples{
 n_nodes <- 400
 formation <- ergm_spec(~ edges + concurrent, list())
@@ -92,6 +113,6 @@ compiled_set_control(
 }
 \seealso{
 How the calibration decides, and how to read its report:
-\href{https://github.com/EpiModel/ergmkit/blob/e50dda894dea84ec1203c33a6e68380cc46b1d0c/docs/wiki/12-Stopping-rules.md#what-it-does}{Stopping rules}, in
+\href{https://github.com/EpiModel/ergmkit/blob/4f9c49fa97ece9b0f24e4e4439b428464f055c1b/docs/wiki/12-Stopping-rules.md#what-it-does}{Stopping rules}, in
 ergmkit's wiki.
 }
