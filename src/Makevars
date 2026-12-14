@@ -4,7 +4,8 @@
 # serde_json, rand_xoshiro and the crate's own) and is incremental, so it runs
 # on every install.
 # CARGO_BUILD_JOBS: 1 by default, for small machines.
-TARGET_DIR = $(CURDIR)/rust/target
+# Paths relative to src/, where R runs make: the checkout's may hold spaces.
+TARGET_DIR = rust/target
 LIBDIR = $(TARGET_DIR)/release
 STATLIB = $(LIBDIR)/libergmkit_r.a
 PKG_LIBS = -L$(LIBDIR) -lergmkit_r -lm
@@ -13,7 +14,7 @@ CARGO_BUILD_JOBS ?= 1
 $(SHLIB): cargo_build
 
 cargo_build:
-	cargo build --lib --release --manifest-path=$(CURDIR)/rust/Cargo.toml \
+	cargo build --lib --release --manifest-path=rust/Cargo.toml \
 	  --target-dir $(TARGET_DIR) -j $(CARGO_BUILD_JOBS)
 
 .PHONY: cargo_build
