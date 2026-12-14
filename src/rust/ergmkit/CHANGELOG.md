@@ -26,7 +26,9 @@ The first release.
 - **Stopping rules** (`StopControl`): tergm's adaptive rule, a number of proposals per node, or a fixed number.
 - **Calibration:** `CompiledStergm::calibrate` measures how many proposals per node a model's steps need. Each
   reference step is read at every candidate on the way (a step with fewer proposals is the start of one with
-  more), with paired equivalence tests. `Calibration::validate` checks the settings alone.
+  more), with paired equivalence tests. `Calibration::validate` checks the settings alone. In the separable
+  step, the dissolutions are reported but never tested (every candidate shares the reference's): with no
+  tested formation flow, there is no threshold or recommendation.
 - **Checked inputs, one `Error`:** inputs are checked when a model is compiled or changed, and nothing changes
   when one is refused. Among the variants:
   - columns: `MissingAttribute`, `UnknownAttribute`, `DuplicateAttribute`, `AttributeKind` (codes for a
@@ -40,9 +42,17 @@ The first release.
 - **Steps that can fail:** `CompiledStergm::step` returns `Result<u32, Error>`. tergm's chain and the draw by
   types never fail. A draw by thinning (exact, or a separable step's formation) whose rate of candidates
   overflows, or passes a million per dyad, is an error, checked before any change: the network stays as it was.
+  The node weights are scaled by the largest nodal value and the rate is computed in log space, so a large
+  intercept that cancels large nodal values is drawn at its probability; nodal values so far apart that a
+  node's weight is still subnormal or 0 are refused the same way. The bound is raised by the sums' rounding error,
+  so coefficients large enough for it to matter (near 1e18) are refused rather than drawn short; a predictor
+  part that overflows to NaN is refused too, rather than read as -Inf, as is a numeric term whose statistic
+  times its coefficient overflows. A zero coefficient is skipped in every sampler's linear predictor, so a term
+  at 0 plays no part however large its statistic.
 - **The draw by types' code space** is the levels of the attributes the model reads, at most 2,048
   combinations (`Error::Unsupported` beyond, when the model is compiled or its control set), so its hazard
-  cache holds whatever the population.
+  cache holds whatever the population. Any change of the coefficients resets the cache, so an updated model
+  draws as a fresh compile with the same coefficients.
 - **Room to grow:** `Error`, `TermSpec`, `Sampler`, `Draw` and `StopControl` are non-exhaustive, as are the
   calibration's report types (`CalibrationReport`, `Flow`, `Candidate`): a new variant or field is not a
   breaking change.
