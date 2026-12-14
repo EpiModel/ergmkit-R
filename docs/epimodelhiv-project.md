@@ -219,9 +219,48 @@ control <- control_msm(..., ergmkit.control = list(list(per_node = 2, separable 
 
 ## Why t0 stays EpiModel's
 
-EpiModelHIV-p's `dat.updates` gives each network, at t0, degree attributes from the other fits' networks. Each
-fit's own network is then off target, so a simulation cannot simply start from it. EpiModel's t0 draws each
-network again from its fit, under those attributes. The crate's wiki page
-[Extending](https://github.com/EpiModel/ergmkit/blob/4f9c49fa97ece9b0f24e4e4439b428464f055c1b/docs/wiki/09-Extending.md#a-starting-network-a-reset) describes:
-- what EpiModel does at t0;
-- the alternative, a reset drawn by ergmkit, and its cost.
+ergmkit takes over at step 1. t0, the network a simulation starts from, stays EpiModel's draw.
+
+**What EpiModel does at t0** (`sim_nets_t1()`):
+- **The draw.** Each network is drawn by ergm from its formation model at the cross-sectional coefficients
+  (`coef.form.crude`), starting from the fit's network: `simulate(formula, coef = coef.form.crude, basis = <fit's
+  network>, dynamic = FALSE)`. EpiModelHIV-p uses a burn-in of 2e5 proposals.
+- **The order.** The networks are drawn in turn, with a `dat.updates` hook between them. A network whose terms
+  read the others' degrees (`nodefactor("deg.casl")` in the main network) sees the degrees of the networks
+  already drawn.
+- **Then step 1**, the first dynamic step.
+
+**Skipping the draw is not an option.** The fits' own networks look like a natural start, but they fail when
+networks read each other's degrees:
+- each network is fitted on its own, with degree attributes assigned to match the targets. At t0 the hook
+  replaces those attributes with the other fits' realized degrees, which are unrelated to them;
+- at 10k nodes, the fits' networks are then far off target. Main ties on nodes with two casual partners are
+  +49% (z +10); casual ties on nodes with a main partner are +34% (z +11).
+
+**The alternative: t0 drawn by ergmkit.** The crate draws a network afresh with its current interface: a model
+compiled with the cross-sectional coefficients and no persistence model, stepped once, exactly for the one-off
+network and by a chain from the empty network for main and casual (the crate's wiki,
+[Extending](https://github.com/EpiModel/ergmkit/blob/4f9c49fa97ece9b0f24e4e4439b428464f055c1b/docs/wiki/09-Extending.md#a-starting-network-a-reset),
+has the check of these draws against ergm). Tried in place of EpiModel's t0:
+- **Against EpiModel's t0:** drawing the three networks this way in EpiModel's order matched EpiModel's t0 for
+  main and casual over 30 simulations (|z| < 1.8 on 39 statistics). The one-off is where they differed:
+  - at t0's attributes, the one-off's equilibrium is 430–434 edges: the exact draw and an ergm chain of 2e6
+    proposals agree;
+  - EpiModel's 2e5 proposals from the fit's network reach only 400 edges.
+- **The runtime cost:**
+
+  | Nodes | Compile | Chain, 50 proposals per node, per network | Exact draw | ergm's t0 draw (2e5 proposals), per network |
+  |---:|---:|---:|---:|---:|
+  | 10k | 2 ms | 150–165 ms | 1 ms | 256–527 ms |
+  | 100k | 12–15 ms | 2.2–2.5 s (measured at 10 per node, scaled) | 12 ms | |
+  | 1M | | about 25–30 s (extrapolated) | | |
+
+  A step costs about 3.3 ms per proposal per node at 10k: ergmkit makes ergm's 2e5 proposals in about 70 ms.
+  - **In a 70-year run at 100k** (30–42 minutes), drawing the three networks costs about 5 s, under 0.3% of
+    the run.
+  - **Against EpiModel's fixed 2e5 proposals,** the work per node falls as the population grows. That draw
+    keeps 2%, 42% and 88% of the start's main edges at 10k, 100k and 1M. A draw at a number of proposals per
+    node scales with the population instead.
+
+**What is chosen for now:** EpiModel keeps its own t0, and ergmkit steps the networks from step 1, each
+network's model compiled on its t0 network.

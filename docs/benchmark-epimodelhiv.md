@@ -88,3 +88,10 @@ control_msm(..., timer.FUN = function(dat, at) {
 - **Total:** from the `netsim()` call to the end of the last step.
 - **Mean / step:** `(step_end[n] - step_end[2]) / (n - 2)`.
 - **Peak RAM:** the process's `VmHWM`.
+
+## At 1M nodes
+
+One EpiModelHIV-p simulation at 1M nodes, recorded in October 2026 (moved here from the crate's wiki, which
+gave neither the machine nor the ergmkit settings):
+- a week takes 5.5–6.1 s, and the network steps 11–18% of it; the rest is EpiModelHIV-p's epidemic modules;
+- memory peaks at 3.9 GiB, of which ergmkit takes at most 0.2 GiB.
