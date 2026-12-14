@@ -12,8 +12,8 @@ the step's distribution, is what it reaches if it runs long enough. A chain stop
 close to y₀: fewer formations and fewer dissolutions than the model says. Over many steps, the network drifts
 away from its model: partnerships last longer, and the degrees shift.
 
-For example, on an EpiModel HIV model's main network, a single step from the fit's network, with tergm's
-chain, forms this many partnerships, relative to a chain of 16 proposals per node:
+For example, on the [case study](15-Case-study.md)'s main network, a single step from the fit's network, with
+tergm's chain, forms this many partnerships, relative to a chain of 16 proposals per node:
 
 | proposals per node | 10k nodes | 100k nodes |
 |---:|---:|---:|
@@ -44,9 +44,9 @@ still positive: whether the discord set is still growing. Once it is not (Pr(Z >
 
 **Its limit is size.** The test looks at one proposal at a time. In a large network, one toggle barely moves
 the discord set compared with its noise, so the number of proposals before the test passes grows much more
-slowly than the population: fewer per node as it grows. On the EpiModel HIV model's main network it makes
-1.13 proposals per node at 10k (11,300), 0.28 at 100k (28,000) and 0.08 at 1M (80,000). At 100k, main then forms 8% fewer partnerships per
-step than a long chain.
+slowly than the population: fewer per node as it grows. On the [case study](15-Case-study.md)'s main network
+it makes 1.13 proposals per node at 10k (11,300), 0.28 at 100k (28,000) and 0.08 at 1M (80,000). At 100k, main
+then forms 8% fewer partnerships per step than a long chain.
 
 ```rust
 use ergmkit::{Control, StopControl, TergmControl};
@@ -65,8 +65,8 @@ and `MCMC.burnin.add`.
 
 **What it does:** round(c × n) proposals, where n is the number of nodes at the start of the step (at least
 one). There is no test, so where the chain stops never depends on its path. The work grows with the
-population, so the dynamics per node stay the same at every size: one proposal per node keeps the EpiModel HIV
-model's networks at their fit at 100k, 500k and 1M nodes.
+population, so the dynamics per node stay the same at every size: one proposal per node keeps the
+[case study](15-Case-study.md)'s networks at their fit at 100k, 500k and 1M nodes.
 
 **When to use it:** for large populations, and whenever the number of proposals should not depend on the
 size. The question is which c: section 3 measures it.
@@ -128,13 +128,12 @@ The model itself does not change: every step of the calibration runs on a copy o
    step at c, and one run per replicate gives the reference and every candidate. In the separable step,
    persistence is drawn after the formation chain and the same way whatever its length, so the candidates
    share the reference's dissolutions.
-3. **Flows.** Each step is summarized by its flows:
-   - `formation: <statistic>`: the formations a formation statistic counts, its change from y₀ to y₀ ∪ y₁.
-     `formation: edges` is the number of edges formed, `formation: nodematch.age.grp.1` the number formed
-     within age group 1, `formation: concurrent` the nodes that became concurrent;
-   - `dissolution: <statistic>`: the dissolutions a persistence statistic counts, its change from y₀ ∩ y₁ to
-     y₀. Without a persistence model, the formation statistics count them: a duration-1 network must turn
-     over too.
+3. **Flows.** Each step is summarized by its flows, one per statistic of each spec:
+   - formation: the formations a formation statistic counts, its change from y₀ to y₀ ∪ y₁. The `edges`
+     flow is the number of edges formed, the flow of `nodematch(age.grp, diff = TRUE)`'s first level the
+     number formed within age group 1, the `concurrent` flow the nodes that became concurrent;
+   - dissolution: the dissolutions a persistence statistic counts, its change from y₀ ∩ y₁ to y₀. Without a
+     persistence model, the formation statistics count them: a duration-1 network must turn over too.
 
    These are what the step's distribution is made of, since tergm evaluates formation on y₀ ∪ y₁ and
    persistence on y₀ ∩ y₁. A chain stopped too early forms and dissolves too little.
@@ -142,7 +141,7 @@ The model itself does not change: every step of the calibration runs on a copy o
    within each replicate (a paired test): the candidate is equivalent if the (1 − 2α) confidence interval of
    the mean difference lies within ± `margin` × the reference's mean. The test is paired because a
    candidate and the reference come from the same steps, but the chain forgets its path quickly: on the
-   EpiModel HIV model's networks, the intervals are as wide as for independent steps.
+   [case study](15-Case-study.md)'s networks, the intervals are as wide as for independent steps.
 5. **Which flows count.** A flow is tested only if the replicates can resolve it: its mean is not 0, and the
    interval of a candidate as good as the reference would take at most a third of the margin on each side,
    for independent steps (the paired interval is narrower, so the rule is conservative).
@@ -162,15 +161,24 @@ The model itself does not change: every step of the calibration runs on a copy o
 ### Reading the report
 
 A `CalibrationReport` holds:
-- `flows`: per flow, its name, the reference's mean and standard deviation, whether it is `tested`, and the
-  replicates it would need (`needed`);
+- `flows`: per flow, its `direction` (`Formation` or `Dissolution`) and `statistic_index`, the reference's
+  mean and standard deviation, whether it is `tested`, and the replicates it would need (`needed`). The
+  formation flows come first, in the formation spec's order, then the dissolution flows in the persistence
+  spec's, or again the formation spec's without one; `statistic_index` is the statistic's position in that
+  spec, from 0, the position of its coefficient. The crate does not name statistics: the caller labels a flow
+  with its own name of that statistic;
 - `candidates`: per candidate, its `per_node`, the flows' means, the intervals of the differences relative to
   the reference's mean (`lower`, `upper`), which flows are `equivalent`, and whether it `passes`;
 - `threshold`: the smallest candidate that passes, if any (none passes when no flow is tested);
 - `per_node`: the recommendation, the threshold times `safety`.
 
-The EpiModel HIV model's main network at 10k nodes, tergm's chain, the defaults: `threshold` 1, `per_node` 2.
-Each candidate's farthest tested flow, with its interval:
+With the `serde` feature the report writes as JSON, a flow as
+`{"direction": "formation", "statistic_index": 1, "mean": 18.4, "sd": 4.2, "tested": true, "needed": 1015}`,
+its `direction` `"formation"` or `"dissolution"`.
+
+The [case study](15-Case-study.md)'s main network at 10k nodes, tergm's chain, the defaults: `threshold` 1,
+`per_node` 2. Each candidate's farthest tested flow, with its interval (a flow labelled by its direction and
+ergm's name of its statistic):
 
 | candidate `per_node` | `passes` | farthest tested flow | `lower` | `upper` |
 |---:|:---:|---|---:|---:|
@@ -253,8 +261,8 @@ smaller size with the same dynamics per node.
 ### When to calibrate again
 
 - **Yes:** for new coefficients (a new fit), a new sampler, or a different model.
-- **No:** for a different size. Per node, c holds: the EpiModel HIV model's thresholds are the same at 10k
-  and 100k, and one proposal per node kept its fit at 1M.
+- **No:** for a different size. Per node, c holds: the [case study](15-Case-study.md)'s thresholds are the
+  same at 10k and 100k, and one proposal per node kept its fit at 1M.
 
 ### Limits
 
