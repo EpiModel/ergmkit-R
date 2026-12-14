@@ -3,6 +3,7 @@
 //! of each step (`rs_compiled_sync`), given new coefficients or controls, and
 //! stepped.
 
+use crate::counts::Counts;
 use crate::input::{
     coefficients, count, edges, parse_calibration, parse_control, parse_spec, seeded_generator,
 };
@@ -185,7 +186,8 @@ fn rs_compiled_set_coefs(pointer: Robj, formation_coefs: Robj, persistence_coefs
 }
 
 /// `n_steps` time steps of a compiled STERGM: `list(tails, heads,
-/// n_proposals)`, the number of proposals of each step.
+/// n_proposals)`, the number of proposals of each step (integers, or doubles
+/// if one is above R's largest integer).
 #[extendr]
 fn rs_compiled_step(pointer: Robj, n_steps: Robj, seed: Robj) -> Robj {
     to_r((|| -> Result<List> {
@@ -198,15 +200,15 @@ fn rs_compiled_step(pointer: Robj, n_steps: Robj, seed: Robj) -> Robj {
                 compiled
                     .model
                     .step(&mut generator)
-                    .map(|n| n as i32)
+                    .map(u64::from)
                     .map_err(|e| error(format!("step {step} of {n_steps}: {e}")))
             })
-            .collect::<Result<Vec<i32>>>()?;
+            .collect::<Result<Vec<u64>>>()?;
         let (tails, heads) = sorted_edgelist(compiled.model.network());
         Ok(list!(
             tails = tails,
             heads = heads,
-            n_proposals = n_proposals
+            n_proposals = Counts::new(&n_proposals)
         ))
     })())
 }
@@ -247,8 +249,9 @@ fn rs_compiled_calibrate(pointer: Robj, calibration_json: &str, seed: Robj) -> R
     })())
 }
 
-/// The number of nodes and edges of a compiled STERGM, its tables' numbers of
-/// node types, and its control (the crate's, as JSON).
+/// The number of nodes and edges of a compiled STERGM (a double if above R's
+/// largest integer), its tables' numbers of node types, and its control (the
+/// crate's, as JSON).
 #[extendr]
 fn rs_compiled_summary(pointer: Robj) -> Robj {
     to_r((|| -> Result<List> {
@@ -256,8 +259,8 @@ fn rs_compiled_summary(pointer: Robj) -> Robj {
         let (n_types_formation, n_types_persistence) = compiled.model.n_types();
         let control = serde_json::to_string(&compiled.model.control()).map_err(error)?;
         Ok(list!(
-            n_nodes = compiled.model.n_nodes() as i32,
-            n_edges = compiled.model.network().n_edges() as i32,
+            n_nodes = Counts::new(&[u64::from(compiled.model.n_nodes())]),
+            n_edges = Counts::new(&[compiled.model.network().n_edges() as u64]),
             n_types_formation = n_types_formation as i32,
             n_types_persistence = n_types_persistence as i32,
             control = control

@@ -91,7 +91,8 @@ compiled_set_coefs <- function(model, coef_formation, coef_persistence = NULL) {
 #' @param model An `ergmkit_compiled` ([compile_stergm()]).
 #' @inheritParams simulate_stergm
 #' @return The edges after the steps, a sorted two-column matrix, with the
-#'   number of MH proposals of each step as attribute `n_proposals`. A step by
+#'   number of MH proposals of each step as attribute `n_proposals`: integers,
+#'   or doubles, all together, if a step has more than 2147483647. A step by
 #'   thinning (an exact draw, or a separable step's formation) whose rate of
 #'   candidates overflows, the coefficients too large for the nodes, is an
 #'   `ergmkit_error` naming the step: that step changes nothing, the steps
@@ -131,9 +132,10 @@ compiled_set_control <- function(model, control) {
 #'
 #' @param object An `ergmkit_compiled` ([compile_stergm()]).
 #' @param ... Unused.
-#' @return A `summary.ergmkit_compiled`, a list of `n_nodes`, `n_edges`,
-#'   `n_types_formation` and `n_types_persistence` (the numbers of node types
-#'   of the tables, 0 for none), and the model's sampler: `sampler`
+#' @return A `summary.ergmkit_compiled`, a list of `n_nodes`, `n_edges`
+#'   (integers, or a double above 2147483647), `n_types_formation` and
+#'   `n_types_persistence` (the numbers of node types of the tables, 0 for
+#'   none), and the model's sampler: `sampler`
 #'   (`"chain"`, `"separable"`, `"exact: thinning"` or `"exact: types"`),
 #'   `stopping_rule` (`"tergm"`, `"per_node"` or `"fixed"`), `per_node` (`NA`
 #'   unless `stopping_rule` is `"per_node"`) and `discordance_fraction`. Its
@@ -154,12 +156,15 @@ summary.ergmkit_compiled <- function(object, ...) {
 
 #' @export
 print.summary.ergmkit_compiled <- function(x, ...) {
+  # counts above the largest R integer are doubles: print them whole
+  whole_text <- function(count) format(count, scientific = FALSE, trim = TRUE)
   cat(sprintf(
     paste(
-      "ergmkit compiled STERGM: %d nodes, %d edges;",
+      "ergmkit compiled STERGM: %s nodes, %s edges;",
       "node types %d (formation), %d (persistence)\n"
     ),
-    x$n_nodes, x$n_edges, x$n_types_formation, x$n_types_persistence
+    whole_text(x$n_nodes), whole_text(x$n_edges),
+    x$n_types_formation, x$n_types_persistence
   ))
   cat("sampler:", sampler_description(x), "\n")
   invisible(x)

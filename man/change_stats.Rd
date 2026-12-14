@@ -21,7 +21,9 @@ none.}
 \item{dyads}{A two-column matrix of node pairs, whole numbers.}
 }
 \value{
-A matrix, one row per dyad and one column per statistic.
+A matrix, one row per dyad and one column per statistic: a spec
+without terms gives as many rows as dyads and no column, and no dyads
+give no row.
 }
 \description{
 For each dyad, the spec's statistics with the dyad as an edge minus

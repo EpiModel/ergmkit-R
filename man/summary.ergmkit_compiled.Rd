@@ -12,9 +12,10 @@
 \item{...}{Unused.}
 }
 \value{
-A \code{summary.ergmkit_compiled}, a list of \code{n_nodes}, \code{n_edges},
-\code{n_types_formation} and \code{n_types_persistence} (the numbers of node types
-of the tables, 0 for none), and the model's sampler: \code{sampler}
+A \code{summary.ergmkit_compiled}, a list of \code{n_nodes}, \code{n_edges}
+(integers, or a double above 2147483647), \code{n_types_formation} and
+\code{n_types_persistence} (the numbers of node types of the tables, 0 for
+none), and the model's sampler: \code{sampler}
 (\code{"chain"}, \code{"separable"}, \code{"exact: thinning"} or \code{"exact: types"}),
 \code{stopping_rule} (\code{"tergm"}, \code{"per_node"} or \code{"fixed"}), \code{per_node} (\code{NA}
 unless \code{stopping_rule} is \code{"per_node"}) and \code{discordance_fraction}. Its
