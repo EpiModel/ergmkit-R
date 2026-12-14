@@ -42,7 +42,9 @@
 #'   categorical attribute: its sorted unique values, as ergm takes them. Give
 #'   the fit's network ([from_ergm()] does): the levels are then the fit's,
 #'   and a compiled model refuses a value outside them, with an error naming
-#'   it, rather than simulating a level that has no coefficient.
+#'   it, rather than simulating a level that has no coefficient. A numeric
+#'   term reads numbers or logicals, as ergm does, never a factor's codes.
+#'   Each name once.
 #' @param constraints `NULL` or `~.` for none, or a formula of `blocks()`
 #'   terms.
 #' @return An `ergmkit_spec`: `definition` (the spec, as a list), `json` (the
@@ -82,12 +84,15 @@ ergm_spec <- function(formula, node_attributes, constraints = NULL) {
   }
   attribute_specs <- lapply(names(kinds), function(name) {
     if (kinds[[name]] == "numeric") {
-      if (!is.numeric(node_attributes[[name]])) {
-        stop(ergmkit_error("attribute `", name, "` is not numeric"))
+      values <- node_attributes[[name]]
+      if (!is.numeric(values) && !is.logical(values)) {
+        stop(ergmkit_error(
+          "attribute `", name, "` is not numeric (numbers or logicals)"
+        ))
       }
       list(name = name, numeric = TRUE)
     } else {
-      list(name = name, levels = as.list(as.character(levels_of(name))))
+      list(name = name, levels = as.list(level_labels(levels_of(name))))
     }
   })
   definition <- list(
@@ -157,6 +162,13 @@ print.ergmkit_spec <- function(x, ...) {
 #' package installs a copy of the crate's reference example,
 #' `system.file("extdata", "spec-example.json", package = "ergmkit")`: every
 #' term, a numeric attribute and blocks.
+#'
+#' A categorical attribute's levels are saved as their text, as R writes them
+#' (`as.character()`, 15 significant digits), a number's with `.` as decimal
+#' mark whatever `OutDec`, and no padding. A spec read back matches a
+#' number to the level written as R writes that number, in fixed or in
+#' scientific notation (`0.0001` or `1e-04`), and refuses a number that two
+#' levels write.
 #'
 #' @inherit ergm_spec seealso
 #' @param spec An `ergmkit_spec` ([ergm_spec()]).
@@ -306,6 +318,7 @@ change_stats <- function(spec, node_attributes, edgelist, n_nodes, dyads) {
 #' lists for no spec.
 #' @noRd
 spec_columns <- function(spec, node_attributes) {
+  check_attribute_names(node_attributes)
   attribute_specs <- spec$definition$attributes
   list(
     values = lapply(attribute_specs, function(attribute) {

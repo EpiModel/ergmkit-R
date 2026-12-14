@@ -52,7 +52,8 @@ compile_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
 #'   or `NULL`.
 #' @return `model`, invisibly (it is updated in place). An `ergmkit_error`
 #'   if `n_nodes` is not one whole number, or is under 2; an attribute is
-#'   missing or does not have `n_nodes` values; a value of a categorical
+#'   missing, given twice or does not have `n_nodes` values; a numeric
+#'   attribute is a factor; a value of a categorical
 #'   attribute is outside the levels the model was compiled with (the error
 #'   names the attribute, the node and the value: it has no coefficient in the
 #'   model); or `edgelist` is not a two-column matrix of numbers, or an edge
@@ -60,6 +61,7 @@ compile_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
 #'   refused sync leaves the model as it was.
 #' @export
 compiled_sync <- function(model, n_nodes, node_attributes, edgelist) {
+  check_attribute_names(node_attributes)
   engine_value(.Call(
     wrap__rs_compiled_sync, model$pointer, n_nodes, node_attributes,
     node_pairs(edgelist, "edgelist")

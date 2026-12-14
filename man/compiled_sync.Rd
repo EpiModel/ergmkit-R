@@ -22,7 +22,8 @@ or \code{NULL}.}
 \value{
 \code{model}, invisibly (it is updated in place). An \code{ergmkit_error}
 if \code{n_nodes} is not one whole number, or is under 2; an attribute is
-missing or does not have \code{n_nodes} values; a value of a categorical
+missing, given twice or does not have \code{n_nodes} values; a numeric
+attribute is a factor; a value of a categorical
 attribute is outside the levels the model was compiled with (the error
 names the attribute, the node and the value: it has no coefficient in the
 model); or \code{edgelist} is not a two-column matrix of numbers, or an edge

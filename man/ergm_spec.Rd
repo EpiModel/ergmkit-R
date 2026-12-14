@@ -14,7 +14,9 @@ or a \code{network} or \code{networkLite} object. They give the levels of each
 categorical attribute: its sorted unique values, as ergm takes them. Give
 the fit's network (\code{\link[=from_ergm]{from_ergm()}} does): the levels are then the fit's,
 and a compiled model refuses a value outside them, with an error naming
-it, rather than simulating a level that has no coefficient.}
+it, rather than simulating a level that has no coefficient. A numeric
+term reads numbers or logicals, as ergm does, never a factor's codes.
+Each name once.}
 
 \item{constraints}{\code{NULL} or \code{~.} for none, or a formula of \code{blocks()}
 terms.}
