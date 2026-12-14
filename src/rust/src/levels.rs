@@ -70,8 +70,13 @@ pub(crate) enum Levels {
     Dense { min: i64, table: Vec<u32> },
     /// Other numeric levels, by value.
     Numbers(HashMap<u64, u32>),
-    /// String levels.
-    Strings(HashMap<String, u32>),
+    /// String levels, by label, and by the number a label reads as (a
+    /// numeric level as R writes it, `0.1` or `1e+05`); `None` for a number
+    /// that several labels read as.
+    Strings {
+        labels: HashMap<String, u32>,
+        label_numbers: HashMap<u64, Option<u32>>,
+    },
 }
 
 /// A number as a key: its bits, with -0 as 0.
@@ -91,14 +96,17 @@ fn dense_code(min: i64, table: &[u32], v: i64) -> u32 {
     }
 }
 
+/// The number `v` as an `i64`, if it is whole and in the signed 64-bit range
+/// (a cast would saturate outside it).
+fn whole_i64(v: f64) -> Option<i64> {
+    const BOUND: f64 = 9_223_372_036_854_775_808.0; // 2^63
+    (v.fract() == 0.0 && (-BOUND..BOUND).contains(&v)).then_some(v as i64)
+}
+
 /// The code of the number `v` in dense levels (`Levels::Dense`), `u32::MAX`
 /// for no level.
 fn dense_code_of_number(min: i64, table: &[u32], v: f64) -> u32 {
-    if v.fract() == 0.0 {
-        dense_code(min, table, v as i64)
-    } else {
-        u32::MAX
-    }
+    whole_i64(v).map_or(u32::MAX, |v| dense_code(min, table, v))
 }
 
 /// The codes of `values` by `code_of` (`u32::MAX` for no level), or the first
@@ -122,19 +130,28 @@ impl Levels {
     /// The levels of a vector of R values (numbers or strings), in code order.
     pub(crate) fn new(name: &str, levels: &Robj) -> Result<Levels> {
         if let Some(strings) = levels.as_str_iter() {
-            return Ok(Levels::Strings(
-                strings
-                    .enumerate()
-                    .map(|(code, s)| (s.to_owned(), code as u32))
-                    .collect(),
-            ));
+            let mut labels = HashMap::new();
+            let mut label_numbers = HashMap::new();
+            for (code, label) in strings.enumerate() {
+                labels.insert(label.to_owned(), code as u32);
+                if let Some(v) = label.parse::<f64>().ok().filter(|v| v.is_finite()) {
+                    label_numbers
+                        .entry(number_key(v))
+                        .and_modify(|shared: &mut Option<u32>| *shared = None)
+                        .or_insert(Some(code as u32));
+                }
+            }
+            return Ok(Levels::Strings {
+                labels,
+                label_numbers,
+            });
         }
         let values = numbers(levels).ok_or_else(|| {
             error(format!(
                 "attribute `{name}`: levels neither numbers nor strings"
             ))
         })?;
-        let is_integral = values.iter().all(|x| x.is_finite() && x.fract() == 0.0);
+        let is_integral = values.iter().all(|&x| whole_i64(x).is_some());
         let (min, max) = values
             .iter()
             .fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), &x| {
@@ -166,18 +183,21 @@ impl Levels {
                 Some(dense_code_of_number(*min, table, v)).filter(|&code| code != u32::MAX)
             }
             Levels::Numbers(codes) => codes.get(&number_key(v)).copied(),
-            // as R's match(), a number against strings is its text
-            Levels::Strings(codes) if v.fract() == 0.0 => {
-                codes.get(&format!("{}", v as i64)).copied()
-            }
-            _ => None,
+            // as R's match(), a number against strings is its text: a whole
+            // number's digits, or a label that reads as the same number
+            Levels::Strings {
+                labels,
+                label_numbers,
+            } => whole_i64(v)
+                .and_then(|whole| labels.get(&whole.to_string()).copied())
+                .or_else(|| label_numbers.get(&number_key(v)).copied().flatten()),
         }
     }
 
     /// The code of a string, if it is a level.
     fn code_of_string(&self, s: &str) -> Option<u32> {
         match self {
-            Levels::Strings(codes) => codes.get(s).copied(),
+            Levels::Strings { labels, .. } => labels.get(s).copied(),
             _ => s.parse::<f64>().ok().and_then(|v| self.code_of_number(v)),
         }
     }
@@ -231,6 +251,24 @@ impl Levels {
                     .map_err(|node| outside(node, &number_text(values[node])));
             }
         }
+        // as R's match(), a logical against strings is its text
+        if let (Levels::Strings { .. }, Some(values)) = (self, x.as_logical_slice()) {
+            return values
+                .iter()
+                .enumerate()
+                .map(|(node, v)| {
+                    let text = if v.is_na() {
+                        None
+                    } else if v.is_true() {
+                        Some("TRUE")
+                    } else {
+                        Some("FALSE")
+                    };
+                    text.and_then(|text| self.code_of_string(text))
+                        .ok_or_else(|| outside(node, text.unwrap_or("NA")))
+                })
+                .collect();
+        }
         if let Some(strings) = x.as_str_iter() {
             return strings
                 .enumerate()
@@ -275,6 +313,9 @@ pub(crate) fn column(name: &str, levels: Option<&Levels>, x: &Robj) -> Result<At
     }
     match levels {
         Some(levels) => Ok(AttributeColumn::Codes(levels.encode(name, x)?)),
+        None if x.inherits("factor") => Err(error(format!(
+            "attribute `{name}`: a factor, where the term reads numbers (not the factor's codes)"
+        ))),
         None => numbers(x)
             .map(AttributeColumn::Values)
             .ok_or_else(|| error(format!("attribute `{name}`: not a numeric vector"))),
