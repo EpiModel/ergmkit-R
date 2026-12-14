@@ -169,6 +169,12 @@ print.ergmkit_spec <- function(x, ...) {
 #' `system.file("extdata", "spec-example.json", package = "ergmkit")`: every
 #' term, a numeric attribute and blocks.
 #'
+#' A categorical attribute's levels are saved as their text, as R writes them
+#' (`as.character()`, 15 significant digits). A spec read back matches a
+#' number to the level written as R writes that number, in fixed or in
+#' scientific notation (`0.0001` or `1e-04`), and refuses a number that two
+#' levels write.
+#'
 #' @inherit ergm_spec seealso
 #' @param spec An `ergmkit_spec` ([ergm_spec()]).
 #' @param file A path: to write to (`NULL` to return the text), or to read

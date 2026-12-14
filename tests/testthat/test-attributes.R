@@ -8,7 +8,8 @@ saved <- function(spec) parse_spec(spec_json(spec))
 test_that("categories match the same values before and after saving", {
   for (values in list(
     c(0.1, 0.2), c(FALSE, TRUE), rep(100000, 2), c(1e-4, 3e5),
-    c(-2.5, 1e20), c("1", "1.0"), factor(c("x", "1e+05"))
+    c(-2.5, 1e20), c(1 / 3, 2 / 3), c(0.1 + 0.2, 0.7), c(-2^63, 2^63),
+    c("1", "1.0"), factor(c("x", "1e+05"))
   )) {
     node_attributes <- list(g = values)
     label <- deparse1(values)
@@ -30,34 +31,76 @@ test_that("categories match the same values before and after saving", {
   }
 })
 
-test_that("a saved spec matches categories written under another scipen", {
-  node_attributes <- list(g = c(1e-4, 1e5))
-  spec <- local({
-    old <- options(scipen = 100)
-    on.exit(options(old))
-    ergm_spec(~ nodefactor("g"), node_attributes)
-  })
-  expect_identical(spec$names, c("nodefactor.g.0.0001", "nodefactor.g.100000"))
-  expect_identical(
-    unname(change_stats(saved(spec), node_attributes, NULL, 2, one_dyad)),
-    matrix(c(1, 1), nrow = 1)
-  )
+test_that("a saved spec matches categories written under any scipen", {
+  node_attributes <- list(g = c(1e-4, 1e5, 1 / 3, 123456789.123456789))
+  dyads <- rbind(1:2, 3:4)
+  for (scipen in c(-9, 0, 999)) {
+    spec <- local({
+      old <- options(scipen = scipen)
+      on.exit(options(old))
+      ergm_spec(~ nodefactor("g"), node_attributes)
+    })
+    expect_identical(
+      change_stats(saved(spec), node_attributes, NULL, 4, dyads),
+      change_stats(spec, node_attributes, NULL, 4, dyads),
+      label = paste("scipen", scipen)
+    )
+  }
 })
 
-test_that("labels that read as the same number match no number", {
-  spec <- parse_spec(paste0(
-    '{"ergmkit":1,"attributes":[{"name":"g","levels":["1.0","1.00"]}],',
-    '"terms":[{"term":"nodefactor","attr":"g"}]}'
-  ))
-  expect_error(
-    change_stats(spec, list(g = c(1, 1)), NULL, 2, one_dyad),
-    "node 1 has the value 1, not one of the levels",
-    class = "ergmkit_error"
-  )
-  expect_identical(
-    unname(change_stats(spec, list(g = c("1.0", "1.00")), NULL, 2, one_dyad)),
-    matrix(c(1, 1), nrow = 1)
-  )
+test_that("a number matches only a label R writes for it", {
+  for (labels in list(c("1.0", "1.00"), c("01", "02"))) {
+    spec <- ergm_spec(~ nodefactor("g"), list(g = labels))
+    for (model_spec in list(spec, saved(spec))) {
+      expect_error(
+        change_stats(model_spec, list(g = c(1, 2)), NULL, 2, one_dyad),
+        "node 1 has the value 1, not one of the levels",
+        class = "ergmkit_error", label = toString(labels)
+      )
+      expect_identical(
+        unname(change_stats(model_spec, list(g = labels), NULL, 2, one_dyad)),
+        matrix(c(1, 1), nrow = 1)
+      )
+    }
+  }
+  limit <- 2^63
+  for (case in list(
+    list(label = "-9223372036854775809", value = -limit),
+    list(label = "9223372036854775807", value = limit)
+  )) {
+    spec <- ergm_spec(~ nodefactor("g"), list(g = rep(case$label, 2)))
+    for (model_spec in list(spec, saved(spec))) {
+      expect_error(
+        change_stats(
+          model_spec, list(g = rep(case$value, 2)), NULL, 2,
+          one_dyad
+        ),
+        "not one of the levels",
+        class = "ergmkit_error", label = case$label
+      )
+    }
+  }
+})
+
+test_that("a number two labels write is refused; their strings are not", {
+  labels <- c("100000", "1e+05")
+  spec <- ergm_spec(~ nodefactor("g"), list(g = labels))
+  expect_identical(spec$names, c("nodefactor.g.100000", "nodefactor.g.1e+05"))
+  for (model_spec in list(spec, saved(spec))) {
+    expect_error(
+      change_stats(model_spec, list(g = rep(1e5, 2)), NULL, 2, one_dyad),
+      "levels \"100000\" and \"1e\\+05\" both write",
+      class = "ergmkit_error"
+    )
+    for (k in 1:2) {
+      expect_identical(
+        unname(change_stats(
+          model_spec, list(g = rep(labels[k], 2)), NULL, 2, one_dyad
+        )),
+        matrix(replace(c(0, 0), k, 2), nrow = 1)
+      )
+    }
+  }
 })
 
 test_that("numbers beyond the signed 64-bit range are not other levels", {
