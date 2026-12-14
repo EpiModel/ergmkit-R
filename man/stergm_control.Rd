@@ -38,8 +38,8 @@ so far, then ends.}
 
 \item{discordance_fraction}{The probability that a proposal is drawn among
 the dyads toggled during the step (tergm's 0.5; 0 for duration-1
-networks, as EpiModel does). For \code{as_stergm_control()}, \code{NULL} takes it
-from \code{tergm_control$MCMC.prop.args} (0.5 if not set).}
+networks). For \code{as_stergm_control()}, \code{NULL} takes it from
+\code{tergm_control$MCMC.prop.args} (0.5 if not set).}
 
 \item{per_node}{\code{NULL} for tergm's rule, or a number of proposals per node
 per step, from \code{\link[=calibrate_proposals]{calibrate_proposals()}}.}

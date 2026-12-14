@@ -47,7 +47,8 @@ the others, and blocks, are dyad-independent.
 terms with a statistic per level or pair of levels; the statistics they
 drop get coefficient 0. For selections applied directly by \code{nodematch()}
 and \code{blocks()}, positions must be whole and in range, logical selections
-cannot be longer than the levels, and labels must match existing levels.
+cannot be longer than the levels, and labels must match existing levels,
+a number's as R writes it in either notation (\code{2e+05} or \code{200000}).
 Use \code{I()} to match numeric values or factor labels directly.
 \item \strong{Constraints:} \code{blocks(attr, b1levels, b2levels, levels, levels2)},
 its arguments matched as ergm matches them; \code{levels2} selects level

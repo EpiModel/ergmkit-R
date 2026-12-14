@@ -10,7 +10,7 @@
 //!
 //! - `levels`: the coding of attributes;
 //! - `input`: the other inputs (specs, controls, seeds, edgelists);
-//! - `spec`: a spec's names, coefficients and change statistics;
+//! - `spec`: a spec's number of statistics and its change statistics;
 //! - `compiled`: a compiled STERGM, kept behind an external pointer and
 //!   updated between steps; the R side's one-call simulations compile and
 //!   step;

@@ -24,5 +24,12 @@ fit records no more than that number: a change of arguments that fixes
 as many dyads cannot be seen.
 }
 \description{
-The spec and coefficients of an ergm fit
+The fit's coefficients are mapped by their names, as by \code{\link[=spec_coefs]{spec_coefs()}},
+so the map does not depend on the \code{scipen} of the session that made the
+fit. The fit's terms, evaluated again in this session, must have the same
+statistics; their level selections must pick the same levels on
+\code{node_attributes} as on the fit's network; and the spec's counts of edges
+and categories on the fit's network must be the fit's (\code{nw.stats}): an
+\code{ergmkit_error} otherwise (their arguments changed since the fit, or a
+level selection names a level the fit did not match).
 }

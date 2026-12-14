@@ -1,5 +1,5 @@
-//! A spec's statistics: their names, the positions of a fit's coefficients
-//! among them, and their change statistics on a network.
+//! A spec's statistics: their number, and their change statistics on a
+//! network. The R side names them and maps a fit's coefficients onto them.
 
 use crate::input::{count, dyads, edges, parse_spec};
 use crate::levels::spec_columns;
@@ -7,22 +7,12 @@ use crate::{error, to_r};
 use extendr_api::Result;
 use extendr_api::prelude::*;
 
-/// ergm's names of a spec's statistics.
+/// The number of a spec's statistics, the spec checked.
 #[extendr]
-fn rs_spec_names(spec_json: &str) -> Robj {
-    to_r((|| -> Result<Vec<String>> {
-        parse_spec(spec_json)?.names().map_err(error)
-    })())
-}
-
-/// The 1-based positions among the spec's statistics of a fit's coefficient
-/// names.
-#[extendr]
-fn rs_coef_index(spec_json: &str, names: Vec<String>) -> Robj {
-    to_r((|| -> Result<Vec<i32>> {
-        let names: Vec<&str> = names.iter().map(String::as_str).collect();
-        let index = parse_spec(spec_json)?.coef_index(&names).map_err(error)?;
-        Ok(index.into_iter().map(|i| i as i32 + 1).collect())
+fn rs_spec_n_stats(spec_json: &str) -> Robj {
+    to_r((|| -> Result<i32> {
+        let n_stats = parse_spec(spec_json)?.n_stats().map_err(error)?;
+        i32::try_from(n_stats).map_err(error)
     })())
 }
 
@@ -53,7 +43,6 @@ fn rs_change_stats(
 
 extendr_module! {
     mod spec;
-    fn rs_spec_names;
-    fn rs_coef_index;
+    fn rs_spec_n_stats;
     fn rs_change_stats;
 }

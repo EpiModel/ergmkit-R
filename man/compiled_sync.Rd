@@ -16,8 +16,7 @@ compiled_sync(model, n_nodes, node_attributes, edgelist)
 attribute of the specs, raw values (as for \code{\link[=ergm_spec]{ergm_spec()}}), one per node.}
 
 \item{edgelist}{The network now: a two-column matrix of 1-based positions
-(row k of \code{node_attributes}), whole numbers, as in tergmLite's edgelists;
-or \code{NULL}.}
+(row k of \code{node_attributes}), whole numbers; or \code{NULL}.}
 }
 \value{
 \code{model}, invisibly (it is updated in place). An \code{ergmkit_error}

@@ -12,15 +12,16 @@ exponential-family random graph models (ERGMs) and separable temporal ERGMs
 \code{\link[=from_ergm]{from_ergm()}}, \code{\link[=spec_coefs]{spec_coefs()}}). The specs then drive tergm's time step
 (\code{\link[=simulate_stergm]{simulate_stergm()}}, \code{\link[=compile_stergm]{compile_stergm()}}) and exact draws from
 dyad-independent models (\code{\link[=simulate_exact]{simulate_exact()}}), on edgelists, so that any
-simulator (an EpiModel network step, for one) can call them.
+simulator can call them.
 }
 \section{Model specs}{
 
 A spec is the language-agnostic description the crate builds its models
 from: a list on the R side, sent to Rust as JSON (\code{ergmkit::ModelSpec}). It
-keeps every level of every term. The R side only parses formulas and finds
-the attributes' levels; the statistics' names, the matching of coefficients
-and the checks are the crate's, shared by every binding.
+keeps every level of every term. The R side parses formulas, finds the
+attributes' levels, names the statistics as ergm does and maps a fit's
+coefficients onto them; the engine takes the coefficients in the spec's
+order, and the checks are the crate's, shared by every binding.
 }
 
 \section{Simulation}{
