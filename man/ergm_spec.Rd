@@ -48,8 +48,10 @@ and \code{blocks()}, positions must be whole and in range, logical selections
 cannot be longer than the levels, and labels must match existing levels.
 Use \code{I()} to match numeric values or factor labels directly.
 \item \strong{Constraints:} \code{blocks(attr, b1levels, b2levels, levels, levels2)},
-its arguments matched as ergm matches them; \code{b1levels} and \code{b2levels},
-for bipartite networks, are not supported. Blocked dyads are structural
+its arguments matched as ergm matches them; \code{levels2} selects level
+pairs by logicals or positions (every pair if \code{NULL}, none if omitted),
+and \code{b1levels} and \code{b2levels}, for bipartite networks, are not
+supported. Blocked dyads are structural
 zeros, where ergm fixes them at their observed state: the same model
 only if every blocked dyad is absent. A spec assumes it; \code{\link[=from_ergm]{from_ergm()}}
 refuses a fit whose network has an edge in a blocked dyad. In a STERGM

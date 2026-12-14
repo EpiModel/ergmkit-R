@@ -16,7 +16,10 @@ default those of the fit's network.}
 A list of \code{spec} and \code{coef} (one per statistic, \code{\link[=spec_coefs]{spec_coefs()}}).
 An \code{ergmkit_error} if the fit's network is directed or bipartite, or has
 an edge in a dyad that a \code{blocks()} constraint fixes (the error names
-the constraint and the edge), whatever \code{node_attributes}.
+the constraint and the edge), whatever \code{node_attributes}; if a \code{blocks()}
+constraint selects other level pairs on \code{node_attributes} than on the
+fit's network; or if, evaluated now, the constraints fix another number
+of dyads than the fit did (their arguments changed since the fit).
 }
 \description{
 The spec and coefficients of an ergm fit

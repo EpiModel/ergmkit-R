@@ -21,8 +21,10 @@
 #'   cannot be longer than the levels, and labels must match existing levels.
 #'   Use `I()` to match numeric values or factor labels directly.
 #' - **Constraints:** `blocks(attr, b1levels, b2levels, levels, levels2)`,
-#'   its arguments matched as ergm matches them; `b1levels` and `b2levels`,
-#'   for bipartite networks, are not supported. Blocked dyads are structural
+#'   its arguments matched as ergm matches them; `levels2` selects level
+#'   pairs by logicals or positions (every pair if `NULL`, none if omitted),
+#'   and `b1levels` and `b2levels`, for bipartite networks, are not
+#'   supported. Blocked dyads are structural
 #'   zeros, where ergm fixes them at their observed state: the same model
 #'   only if every blocked dyad is absent. A spec assumes it; [from_ergm()]
 #'   refuses a fit whose network has an edge in a blocked dyad. In a STERGM
@@ -197,13 +199,14 @@ parse_spec <- function(text) {
       stop(ergmkit_error("model spec: invalid JSON: ", conditionMessage(e)))
     }
   )
-  attribute_levels <- list()
+  # the engine checks the spec's shape before its attributes are read here
+  spec <- new_spec(definition, list(), text)
   for (attribute in definition$attributes) {
     if (!isTRUE(attribute$numeric)) {
-      attribute_levels[[attribute$name]] <- unlist(attribute$levels)
+      spec$levels[[attribute$name]] <- unlist(attribute$levels)
     }
   }
-  new_spec(definition, attribute_levels, text)
+  spec
 }
 
 #' Coefficients of a spec's statistics
@@ -257,10 +260,13 @@ spec_coef_index <- function(spec, coef) {
 #' @return A list of `spec` and `coef` (one per statistic, [spec_coefs()]).
 #'   An `ergmkit_error` if the fit's network is directed or bipartite, or has
 #'   an edge in a dyad that a `blocks()` constraint fixes (the error names
-#'   the constraint and the edge), whatever `node_attributes`.
+#'   the constraint and the edge), whatever `node_attributes`; if a `blocks()`
+#'   constraint selects other level pairs on `node_attributes` than on the
+#'   fit's network; or if, evaluated now, the constraints fix another number
+#'   of dyads than the fit did (their arguments changed since the fit).
 #' @export
 from_ergm <- function(fit, node_attributes = NULL) {
-  check_fitted_network(fit$network, fit$constraints)
+  check_fitted_network(fit, node_attributes)
   spec <- ergm_spec(
     fit$formula, node_attributes %||% fit$network, fit$constraints
   )

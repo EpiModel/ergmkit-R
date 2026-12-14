@@ -157,3 +157,111 @@ test_that("parser and argument errors are ergmkit_errors", {
     class = "ergmkit_error"
   )
 })
+
+test_that("blocks() tells an omitted levels2 from NULL, every pair", {
+  blocks_of <- function(constraints) {
+    ergm_spec(~edges, blocks_attributes, constraints)$definition$blocks
+  }
+  a_a <- list(list(attr = "g", pairs = list(list("A", "A"))))
+  expect_identical(blocks_of(~ blocks("g", levels = "A", levels2 = NULL)), a_a)
+  expect_identical(blocks_of(~ blocks("g", NULL, NULL, "A", NULL)), a_a)
+  expect_null(blocks_of(~ blocks("g", levels = "A")))
+  for (constraints in list(
+    ~ blocks("g", levels2 = "1"), ~ blocks("g", levels2 = I(1)),
+    ~ blocks("g", levels2 = matrix(TRUE))
+  )) {
+    expect_error(
+      blocks_of(constraints), "levels2: NULL, logicals or positions",
+      class = "ergmkit_error", label = deparse1(constraints)
+    )
+  }
+})
+
+test_that("from_ergm() keeps the pairs that blocks(levels2 = NULL) fixed", {
+  skip_if_not_installed("ergm")
+  present <- blocks_network(cbind(c(1, 2, 4), c(2, 5, 7)))
+  absent <- blocks_network(cbind(c(2, 4, 5), c(5, 7, 8)))
+  for (constraints in list(
+    ~ blocks("g", levels = "A", levels2 = NULL),
+    ~ blocks("g", NULL, NULL, "A", NULL)
+  )) {
+    fit <- suppressMessages(ergm::ergm(present ~ edges,
+      constraints = constraints
+    ))
+    expect_error(from_ergm(fit), "edge \\(1, 2\\)", class = "ergmkit_error")
+    fit <- suppressMessages(ergm::ergm(absent ~ edges,
+      constraints = constraints
+    ))
+    expect_identical(
+      from_ergm(fit)$spec$definition$blocks,
+      list(list(attr = "g", pairs = list(list("A", "A"))))
+    )
+  }
+  fit <- suppressMessages(ergm::ergm(present ~ edges,
+    constraints = ~ blocks("g", levels2 = "1")
+  ))
+  expect_error(from_ergm(fit), "levels2", class = "ergmkit_error")
+})
+
+test_that("from_ergm() refuses blocks that select other pairs than the fit", {
+  skip_if_not_installed("ergm")
+  nw <- blocks_network(cbind(c(1, 2, 4), c(2, 5, 7)))
+  fit <- suppressMessages(ergm::ergm(nw ~ edges,
+    constraints = ~ blocks("g", levels2 = 3)
+  ))
+  expect_identical(
+    from_ergm(fit)$spec$definition$blocks,
+    list(list(attr = "g", pairs = list(list("B", "B"))))
+  )
+  extra_level <- list(g = rep(c("0", "A", "B"), length.out = 8))
+  expect_error(
+    from_ergm(fit, extra_level), "other level pairs on `node_attributes`",
+    class = "ergmkit_error"
+  )
+  expect_identical(from_ergm(fit, blocks_attributes), from_ergm(fit))
+  between <- blocks_network(cbind(c(2, 4), c(5, 7)))
+  selected <- 1
+  fit <- suppressMessages(ergm::ergm(between ~ edges,
+    constraints = ~ blocks("g", levels2 = selected)
+  ))
+  selected <- c(1, 3)
+  expect_error(
+    from_ergm(fit), "the fit left 22 dyads free, .* leave 16",
+    class = "ergmkit_error"
+  )
+})
+
+test_that("a JSON text that is not a spec is an ergmkit_error", {
+  for (text in c("1", '{"attributes":[1]}', "[]", '{"ergmkit":1}')) {
+    expect_error(parse_spec(text), "model spec",
+      class = "ergmkit_error",
+      label = text
+    )
+  }
+})
+
+test_that("a term or constraint that is not a call of a name is refused", {
+  expect_error(
+    ergm_spec(~ offset(NULL), list()), "unsupported term: offset\\(NULL\\)",
+    class = "ergmkit_error"
+  )
+  expect_error(
+    ergm_spec(~ nodefactor(NULL), list()),
+    "unsupported term: nodefactor\\(NULL\\) \\(attr: NULL\\)",
+    class = "ergmkit_error"
+  )
+  expect_error(
+    ergm_spec(~ ergm::nodefactor("g"), blocks_attributes),
+    "unsupported term: ergm::nodefactor",
+    class = "ergmkit_error"
+  )
+  expect_error(
+    ergm_spec(~1, list()), "unsupported term: 1",
+    class = "ergmkit_error"
+  )
+  expect_error(
+    ergm_spec(~edges, blocks_attributes, ~ ergm::blocks("g")),
+    "unsupported constraint: ergm::blocks",
+    class = "ergmkit_error"
+  )
+})
