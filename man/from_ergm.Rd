@@ -19,7 +19,9 @@ an edge in a dyad that a \code{blocks()} constraint fixes (the error names
 the constraint and the edge), whatever \code{node_attributes}; if a \code{blocks()}
 constraint selects other level pairs on \code{node_attributes} than on the
 fit's network; or if, evaluated now, the constraints fix another number
-of dyads than the fit did (their arguments changed since the fit).
+of dyads than the fit did (their arguments changed since the fit). The
+fit records no more than that number: a change of arguments that fixes
+as many dyads cannot be seen.
 }
 \description{
 The spec and coefficients of an ergm fit

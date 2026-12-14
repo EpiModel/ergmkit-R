@@ -263,7 +263,9 @@ spec_coef_index <- function(spec, coef) {
 #'   the constraint and the edge), whatever `node_attributes`; if a `blocks()`
 #'   constraint selects other level pairs on `node_attributes` than on the
 #'   fit's network; or if, evaluated now, the constraints fix another number
-#'   of dyads than the fit did (their arguments changed since the fit).
+#'   of dyads than the fit did (their arguments changed since the fit). The
+#'   fit records no more than that number: a change of arguments that fixes
+#'   as many dyads cannot be seen.
 #' @export
 from_ergm <- function(fit, node_attributes = NULL) {
   check_fitted_network(fit, node_attributes)
