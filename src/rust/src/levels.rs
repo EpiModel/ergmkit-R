@@ -70,13 +70,8 @@ pub(crate) enum Levels {
     Dense { min: i64, table: Vec<u32> },
     /// Other numeric levels, by value.
     Numbers(HashMap<u64, u32>),
-    /// String levels, by label, and by the number a label reads as (a
-    /// numeric level as R writes it, `0.1` or `1e+05`); `None` for a number
-    /// that several labels read as.
-    Strings {
-        labels: HashMap<String, u32>,
-        label_numbers: HashMap<u64, Option<u32>>,
-    },
+    /// String levels, by label.
+    Strings(HashMap<String, u32>),
 }
 
 /// A number as a key: its bits, with -0 as 0.
@@ -101,6 +96,47 @@ fn dense_code(min: i64, table: &[u32], v: i64) -> u32 {
 fn whole_i64(v: f64) -> Option<i64> {
     const BOUND: f64 = 9_223_372_036_854_775_808.0; // 2^63
     (v.fract() == 0.0 && (-BOUND..BOUND).contains(&v)).then_some(v as i64)
+}
+
+/// The two texts R writes for the double `v` (`as.character()`, which
+/// `scipen` sends to one or the other): 15 significant digits, in fixed and in
+/// scientific notation.
+fn r_texts(v: f64) -> [String; 2] {
+    if v == 0.0 {
+        return ["0".to_owned(), "0e+00".to_owned()];
+    }
+    if v.is_infinite() {
+        let text = if v > 0.0 { "Inf" } else { "-Inf" };
+        return [text.to_owned(), text.to_owned()];
+    }
+    let scientific = format!("{v:.14e}");
+    let (mantissa, exponent) = scientific
+        .split_once('e')
+        .expect("scientific notation has an exponent");
+    let exponent: i32 = exponent.parse().expect("an integer exponent");
+    let mantissa = if mantissa.contains('.') {
+        mantissa.trim_end_matches('0').trim_end_matches('.')
+    } else {
+        mantissa
+    };
+    let n_significant = mantissa.chars().filter(char::is_ascii_digit).count();
+    let decimals = usize::try_from(n_significant as i32 - 1 - exponent).unwrap_or(0);
+    let sign = if exponent < 0 { '-' } else { '+' };
+    [
+        format!("{v:.decimals$}"),
+        format!("{mantissa}e{sign}{:02}", exponent.abs()),
+    ]
+}
+
+/// The codes of the string levels written as R writes the number `v`, in
+/// either notation: none, one, or two when two labels are its two texts.
+fn codes_of_texts(codes: &HashMap<String, u32>, v: f64) -> Vec<u32> {
+    let mut found: Vec<u32> = r_texts(v)
+        .iter()
+        .filter_map(|text| codes.get(text).copied())
+        .collect();
+    found.dedup();
+    found
 }
 
 /// The code of the number `v` in dense levels (`Levels::Dense`), `u32::MAX`
@@ -130,21 +166,12 @@ impl Levels {
     /// The levels of a vector of R values (numbers or strings), in code order.
     pub(crate) fn new(name: &str, levels: &Robj) -> Result<Levels> {
         if let Some(strings) = levels.as_str_iter() {
-            let mut labels = HashMap::new();
-            let mut label_numbers = HashMap::new();
-            for (code, label) in strings.enumerate() {
-                labels.insert(label.to_owned(), code as u32);
-                if let Some(v) = label.parse::<f64>().ok().filter(|v| v.is_finite()) {
-                    label_numbers
-                        .entry(number_key(v))
-                        .and_modify(|shared: &mut Option<u32>| *shared = None)
-                        .or_insert(Some(code as u32));
-                }
-            }
-            return Ok(Levels::Strings {
-                labels,
-                label_numbers,
-            });
+            return Ok(Levels::Strings(
+                strings
+                    .enumerate()
+                    .map(|(code, s)| (s.to_owned(), code as u32))
+                    .collect(),
+            ));
         }
         let values = numbers(levels).ok_or_else(|| {
             error(format!(
@@ -183,21 +210,19 @@ impl Levels {
                 Some(dense_code_of_number(*min, table, v)).filter(|&code| code != u32::MAX)
             }
             Levels::Numbers(codes) => codes.get(&number_key(v)).copied(),
-            // as R's match(), a number against strings is its text: a whole
-            // number's digits, or a label that reads as the same number
-            Levels::Strings {
-                labels,
-                label_numbers,
-            } => whole_i64(v)
-                .and_then(|whole| labels.get(&whole.to_string()).copied())
-                .or_else(|| label_numbers.get(&number_key(v)).copied().flatten()),
+            // as R's match(), a number against strings is its text, here in
+            // either notation; two labels for its two texts match neither
+            Levels::Strings(codes) => match codes_of_texts(codes, v)[..] {
+                [code] => Some(code),
+                _ => None,
+            },
         }
     }
 
     /// The code of a string, if it is a level.
     fn code_of_string(&self, s: &str) -> Option<u32> {
         match self {
-            Levels::Strings { labels, .. } => labels.get(s).copied(),
+            Levels::Strings(codes) => codes.get(s).copied(),
             _ => s.parse::<f64>().ok().and_then(|v| self.code_of_number(v)),
         }
     }
@@ -252,7 +277,7 @@ impl Levels {
             }
         }
         // as R's match(), a logical against strings is its text
-        if let (Levels::Strings { .. }, Some(values)) = (self, x.as_logical_slice()) {
+        if let (Levels::Strings(_), Some(values)) = (self, x.as_logical_slice()) {
             return values
                 .iter()
                 .enumerate()
@@ -287,8 +312,17 @@ impl Levels {
             .iter()
             .enumerate()
             .map(|(node, &v)| {
-                self.code_of_number(v)
-                    .ok_or_else(|| outside(node, &number_text(v)))
+                self.code_of_number(v).ok_or_else(|| match self {
+                    Levels::Strings(codes) if codes_of_texts(codes, v).len() > 1 => {
+                        let [fixed, scientific] = r_texts(v);
+                        error(format!(
+                            "attribute `{name}`: node {} has the value {}, which the levels \"{fixed}\" and \"{scientific}\" both write: give the value as one of these strings",
+                            node + 1,
+                            number_text(v)
+                        ))
+                    }
+                    _ => outside(node, &number_text(v)),
+                })
             })
             .collect()
     }
@@ -372,4 +406,34 @@ pub(crate) fn spec_columns(spec: &ModelSpec, values: &List, levels: &List) -> Re
             Ok((attribute.name.clone(), column))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::r_texts;
+
+    #[test]
+    fn numbers_as_r_writes_them() {
+        for (v, fixed, scientific) in [
+            (0.1, "0.1", "1e-01"),
+            (1.0 / 3.0, "0.333333333333333", "3.33333333333333e-01"),
+            (0.1 + 0.2, "0.3", "3e-01"),
+            (100_000.0, "100000", "1e+05"),
+            (1e-4, "0.0001", "1e-04"),
+            (-2.5, "-2.5", "-2.5e+00"),
+            (
+                123_456_789.123_456_79,
+                "123456789.123457",
+                "1.23456789123457e+08",
+            ),
+            (
+                -9_223_372_036_854_775_808.0,
+                "-9223372036854775808",
+                "-9.22337203685478e+18",
+            ),
+            (0.0, "0", "0e+00"),
+        ] {
+            assert_eq!(r_texts(v), [fixed, scientific], "{v}");
+        }
+    }
 }
