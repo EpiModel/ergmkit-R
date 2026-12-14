@@ -10,16 +10,16 @@
 #' @section Reading the report:
 #' The recommendation says nothing about a flow that is not tested. Before
 #' using `recommended_per_node`, look at `flows$tested` and `flows$needed`:
-#' - a flow is tested when the replicates can resolve it at the margin, that
-#'   is when `needed` is at most `replicates`;
-#' - a flow of mean 0 (`needed` is `NA`), or one that needs more replicates
-#'   than were run, is reported but not tested;
-#' - in a separable step the dissolutions are reported but never tested,
-#'   whatever their `needed`, since every candidate shares the reference's:
-#'   the recommendation rests on the formation flows alone, and if none is
-#'   tested there is no recommendation (`NA`).
-#'
-#' To test more flows, raise `replicates` or `margin`.
+#' - `needed` is about resolution: the replicates that would resolve the
+#'   flow at the margin (`NA` for a flow of mean 0);
+#' - a flow is tested when it is eligible and resolved, `needed` at most
+#'   `replicates`. In tergm's chain every flow is eligible. In a separable
+#'   step the dissolutions are not, since every candidate shares the
+#'   reference's: they are reported but never tested, whatever `needed` and
+#'   `replicates`, and the recommendation rests on the formation flows alone;
+#' - an eligible flow of mean 0, or one that needs more replicates than were
+#'   run, is not tested either: raise `replicates` or `margin` to test it;
+#' - with no tested flow there is no recommendation (`NA`).
 #'
 #' @param model An `ergmkit_compiled` ([compile_stergm()]) at equilibrium, on
 #'   its fit's network for instance. Its sampler is calibrated: tergm's chain,
@@ -46,9 +46,9 @@
 #'   - `threshold`: the smallest passing candidate, `NA` if none;
 #'   - `candidates`: a data frame, per candidate, `per_node` and `passes`;
 #'   - `flows`: a data frame, per flow, its `name`, the reference's `mean`
-#'     and `sd`, whether it is `tested`, and the replicates `needed` to test
-#'     it (`NA` for a flow of mean 0); only the tested flows decide the
-#'     recommendation;
+#'     and `sd`, whether it is `tested`, and the replicates `needed` to
+#'     resolve it (`NA` for a flow of mean 0), which test it only if it is
+#'     eligible; only the tested flows decide the recommendation;
 #'   - `comparisons`: a data frame, per candidate and flow, the candidate's
 #'     `mean`, the `lower` and `upper` bounds of the (1 - 2 `alpha`)
 #'     confidence interval of its difference with the reference's mean,
@@ -189,16 +189,19 @@ print.ergmkit_calibration <- function(x, ...) {
   }
   untested <- x$flows[!x$flows$tested, ]
   if (nrow(untested) > 0) {
-    untested <- untested[order(untested$needed, na.last = TRUE), ]
-    shown <- utils::head(untested, 5)
-    # a flow the replicates resolve but that is not tested is a shared one
-    is_shared <- !is.na(shown$needed) & shown$needed <= settings$replicates
+    is_shared <- x$sampler == "separable" &
+      startsWith(untested$name, "dissolution:")
+    # the flows closest to being tested first; shared ones never are
+    shown_rows <- utils::head(
+      order(is_shared, untested$needed, na.last = TRUE), 5
+    )
+    shown <- untested[shown_rows, ]
     needs <- ifelse(
-      is.na(shown$needed),
-      "mean 0",
+      is_shared[shown_rows],
+      "shared with the reference, never tested",
       ifelse(
-        is_shared,
-        "shared with the reference",
+        is.na(shown$needed),
+        "mean 0",
         sprintf(
           "needs %s replicates",
           format(shown$needed, big.mark = ",", trim = TRUE)

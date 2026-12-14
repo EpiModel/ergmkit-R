@@ -116,14 +116,11 @@ test_that("a separable calibration does not test the shared dissolutions", {
   expect_output(print(calibration), "dissolution: edges \\(shared with")
 })
 
-test_that("a calibration of no tested flow prints no recommendation", {
-  flows <- data.frame(
-    name = c("formation: edges", "dissolution: edges"),
-    mean = c(20, 17), sd = c(4, 4), tested = FALSE, needed = c(900, 300)
-  )
-  calibration <- structure(
+## A report as calibrate_proposals() returns it, for its print
+calibration_report <- function(sampler, flows) {
+  structure(
     list(
-      recommended_per_node = NA_real_, sampler = "separable",
+      recommended_per_node = NA_real_, sampler = sampler,
       threshold = NA_real_,
       candidates = data.frame(per_node = 1, passes = FALSE),
       flows = flows,
@@ -138,7 +135,58 @@ test_that("a calibration of no tested flow prints no recommendation", {
     ),
     class = "ergmkit_calibration"
   )
+}
+
+test_that("a calibration of no tested flow prints no recommendation", {
+  calibration <- calibration_report("separable", data.frame(
+    name = c("formation: edges", "dissolution: edges"),
+    mean = c(20, 17), sd = c(4, 4), tested = FALSE, needed = c(900, 300)
+  ))
   expect_output(print(calibration), "no recommendation, no flow is tested")
   expect_output(print(calibration), "formation: edges \\(needs 900 replicates")
   expect_output(print(calibration), "dissolution: edges \\(shared with")
+})
+
+test_that("a separable step's dissolutions print as shared, never as noisy", {
+  flows <- data.frame(
+    name = c(
+      "formation: edges", "formation: concurrent", "dissolution: edges",
+      "dissolution: nodematch.race"
+    ),
+    mean = c(20, 0, 17, 0), sd = c(4, 0, 4, 0), tested = FALSE,
+    needed = c(900, NA, 9000, NA)
+  )
+  separable <- capture.output(print(calibration_report("separable", flows)))
+  expect_true(any(separable == "  formation: edges (needs 900 replicates)"))
+  expect_true(any(separable == "  formation: concurrent (mean 0)"))
+  expect_true(any(separable == paste(
+    "  dissolution: edges (shared with the reference, never tested)"
+  )))
+  expect_true(any(separable == paste(
+    "  dissolution: nodematch.race (shared with the reference, never tested)"
+  )))
+  chain <- capture.output(print(calibration_report("chain", flows)))
+  expect_true(any(chain == "  dissolution: edges (needs 9,000 replicates)"))
+  expect_true(any(chain == "  dissolution: nodematch.race (mean 0)"))
+})
+
+test_that("a shared dissolution too noisy to resolve prints as shared", {
+  model <- compile_stergm(
+    t(utils::combn(16, 2)), 16, ergm_spec(~concurrent, list()),
+    ergm_spec(~edges, list()), 0, 2, list(),
+    control = stergm_control(per_node = 1, separable = TRUE)
+  )
+  calibration <- calibrate_proposals(model,
+    replicates = 4, reference = 16, ladder = c(0.25, 1), margin = 0.1,
+    seed = 6
+  )
+  flows <- calibration$flows
+  dissolution <- flows[flows$name == "dissolution: edges", ]
+  expect_false(dissolution$tested)
+  expect_gt(dissolution$needed, 4)
+  expect_output(
+    print(calibration),
+    "dissolution: edges (shared with the reference, never tested)",
+    fixed = TRUE
+  )
 })

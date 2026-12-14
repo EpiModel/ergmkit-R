@@ -52,9 +52,9 @@ number holds for it only;
 \item \code{threshold}: the smallest passing candidate, \code{NA} if none;
 \item \code{candidates}: a data frame, per candidate, \code{per_node} and \code{passes};
 \item \code{flows}: a data frame, per flow, its \code{name}, the reference's \code{mean}
-and \code{sd}, whether it is \code{tested}, and the replicates \code{needed} to test
-it (\code{NA} for a flow of mean 0); only the tested flows decide the
-recommendation;
+and \code{sd}, whether it is \code{tested}, and the replicates \code{needed} to
+resolve it (\code{NA} for a flow of mean 0), which test it only if it is
+eligible; only the tested flows decide the recommendation;
 \item \code{comparisons}: a data frame, per candidate and flow, the candidate's
 \code{mean}, the \code{lower} and \code{upper} bounds of the (1 - 2 \code{alpha})
 confidence interval of its difference with the reference's mean,
@@ -76,17 +76,17 @@ interrupted.
 The recommendation says nothing about a flow that is not tested. Before
 using \code{recommended_per_node}, look at \code{flows$tested} and \code{flows$needed}:
 \itemize{
-\item a flow is tested when the replicates can resolve it at the margin, that
-is when \code{needed} is at most \code{replicates};
-\item a flow of mean 0 (\code{needed} is \code{NA}), or one that needs more replicates
-than were run, is reported but not tested;
-\item in a separable step the dissolutions are reported but never tested,
-whatever their \code{needed}, since every candidate shares the reference's:
-the recommendation rests on the formation flows alone, and if none is
-tested there is no recommendation (\code{NA}).
+\item \code{needed} is about resolution: the replicates that would resolve the
+flow at the margin (\code{NA} for a flow of mean 0);
+\item a flow is tested when it is eligible and resolved, \code{needed} at most
+\code{replicates}. In tergm's chain every flow is eligible. In a separable
+step the dissolutions are not, since every candidate shares the
+reference's: they are reported but never tested, whatever \code{needed} and
+\code{replicates}, and the recommendation rests on the formation flows alone;
+\item an eligible flow of mean 0, or one that needs more replicates than were
+run, is not tested either: raise \code{replicates} or \code{margin} to test it;
+\item with no tested flow there is no recommendation (\code{NA}).
 }
-
-To test more flows, raise \code{replicates} or \code{margin}.
 }
 
 \examples{
