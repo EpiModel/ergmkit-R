@@ -50,6 +50,6 @@ identical(parse_spec(spec_json(spec))$names, spec$names)
 }
 \seealso{
 The spec's format, its terms and their statistics:
-\href{https://github.com/EpiModel/ergmkit/blob/4f9c49fa97ece9b0f24e4e4439b428464f055c1b/README.md#the-model-spec-json}{The model spec}, in
+\href{https://github.com/EpiModel/ergmkit/blob/0ad901b439c2fbd6002ff9f9215e96306402c4fd/README.md#the-model-spec-json}{The model spec}, in
 ergmkit's README.
 }
