@@ -118,7 +118,7 @@ compile_term <- function(term, env, levels_of) {
         # Keep a statistic per level so spec_coefs() can fill dropped ones.
         term_spec$diff <- TRUE
       } else if (!identical(selected, all_levels)) {
-        term_spec$levels <- as.list(as.character(selected))
+        term_spec$levels <- as.list(level_labels(selected))
       }
       reading(term_spec, "categorical")
     },
@@ -190,6 +190,21 @@ attribute_name <- function(attribute, unsupported) {
     return(as.character(attribute[[2]]))
   }
   unsupported(" (attribute: a name, or a formula of one variable)")
+}
+
+#' The labels of levels, as a spec saves them: R's text of each, a number's
+#' with `.` as decimal mark and no padding, the text the engine matches
+#' numbers against
+#'
+#' @param levels An attribute's levels, or some of them.
+#' @noRd
+level_labels <- function(levels) {
+  if (!is.numeric(levels)) {
+    return(as.character(levels))
+  }
+  old <- options(OutDec = ".")
+  on.exit(options(old))
+  trimws(as.character(levels))
 }
 
 #' Select levels by position or by label
@@ -291,9 +306,9 @@ compile_blocks <- function(constraints, levels_of) {
       function(why) stop(ergmkit_error("blocks(): levels2", why))
     ), , drop = FALSE]
     if (!nrow(level_pairs)) next
-    level_labels <- as.character(selected)
+    selected_labels <- level_labels(selected)
     pairs <- lapply(seq_len(nrow(level_pairs)), function(k) {
-      as.list(level_labels[level_pairs[k, ]])
+      as.list(selected_labels[level_pairs[k, ]])
     })
     blocks[[length(blocks) + 1]] <- list(
       term = list(attr = attribute, pairs = pairs),

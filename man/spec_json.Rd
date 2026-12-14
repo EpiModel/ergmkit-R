@@ -33,7 +33,8 @@ term, a numeric attribute and blocks.
 }
 \details{
 A categorical attribute's levels are saved as their text, as R writes them
-(\code{as.character()}, 15 significant digits). A spec read back matches a
+(\code{as.character()}, 15 significant digits), a number's with \code{.} as decimal
+mark whatever \code{OutDec}, and no padding. A spec read back matches a
 number to the level written as R writes that number, in fixed or in
 scientific notation (\code{0.0001} or \code{1e-04}), and refuses a number that two
 levels write.

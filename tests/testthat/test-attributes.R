@@ -48,6 +48,44 @@ test_that("a saved spec matches categories written under any scipen", {
   }
 })
 
+test_that("a saved spec matches numbers written under any OutDec", {
+  dyads <- rbind(1:2)
+  for (case in list(
+    list(options = list(OutDec = ","), values = c(0.1, 1)),
+    list(options = list(scipen = 100), values = c(1e23, 1)),
+    list(options = list(OutDec = ",", scipen = -9), values = c(0.25, 2.5e-8))
+  )) {
+    node_attributes <- list(g = case$values)
+    spec <- local({
+      old <- options(case$options)
+      on.exit(options(old))
+      ergm_spec(
+        ~ nodefactor("g") + nodematch("g", levels = 1), node_attributes,
+        ~ blocks("g", levels2 = 3)
+      )
+    })
+    expect_length(spec$definition$blocks, 1)
+    saved_labels <- unlist(spec$definition$attributes[[1]]$levels)
+    expect_false(any(grepl("[, ]", saved_labels)))
+    expect_identical(
+      change_stats(saved(spec), node_attributes, NULL, 2, dyads),
+      change_stats(spec, node_attributes, NULL, 2, dyads),
+      label = deparse1(case)
+    )
+  }
+})
+
+test_that("a missing value is no saved level", {
+  spec <- saved(ergm_spec(~ nodefactor("g"), list(g = 1:2)))
+  for (missing_value in list(c(NA_real_, 2), c(NA_integer_, 2L), c(NaN, 2))) {
+    expect_error(
+      change_stats(spec, list(g = missing_value), NULL, 2, one_dyad),
+      "node 1 has the value NA, not one of the levels",
+      class = "ergmkit_error", label = deparse1(missing_value)
+    )
+  }
+})
+
 test_that("a number matches only a label R writes for it", {
   for (labels in list(c("1.0", "1.00"), c("01", "02"))) {
     spec <- ergm_spec(~ nodefactor("g"), list(g = labels))

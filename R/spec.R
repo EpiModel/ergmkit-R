@@ -99,7 +99,7 @@ ergm_spec <- function(formula, node_attributes, constraints = NULL) {
       }
       list(name = name, numeric = TRUE)
     } else {
-      list(name = name, levels = as.list(as.character(levels_of(name))))
+      list(name = name, levels = as.list(level_labels(levels_of(name))))
     }
   })
   definition <- list(
@@ -170,7 +170,8 @@ print.ergmkit_spec <- function(x, ...) {
 #' term, a numeric attribute and blocks.
 #'
 #' A categorical attribute's levels are saved as their text, as R writes them
-#' (`as.character()`, 15 significant digits). A spec read back matches a
+#' (`as.character()`, 15 significant digits), a number's with `.` as decimal
+#' mark whatever `OutDec`, and no padding. A spec read back matches a
 #' number to the level written as R writes that number, in fixed or in
 #' scientific notation (`0.0001` or `1e-04`), and refuses a number that two
 #' levels write.

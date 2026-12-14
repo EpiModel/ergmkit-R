@@ -131,6 +131,10 @@ fn r_texts(v: f64) -> [String; 2] {
 /// The codes of the string levels written as R writes the number `v`, in
 /// either notation: none, one, or two when two labels are its two texts.
 fn codes_of_texts(codes: &HashMap<String, u32>, v: f64) -> Vec<u32> {
+    // NA and NaN have no digits: they are no level
+    if v.is_nan() {
+        return Vec::new();
+    }
     let mut found: Vec<u32> = r_texts(v)
         .iter()
         .filter_map(|text| codes.get(text).copied())
