@@ -51,10 +51,13 @@ passes (or no flow is tested), which \code{\link[=stergm_control]{stergm_control
 number holds for it only;
 \item \code{threshold}: the smallest passing candidate, \code{NA} if none;
 \item \code{candidates}: a data frame, per candidate, \code{per_node} and \code{passes};
-\item \code{flows}: a data frame, per flow, its \code{name}, the reference's \code{mean}
-and \code{sd}, whether it is \code{tested}, and the replicates \code{needed} to
-resolve it (\code{NA} for a flow of mean 0), which test it only if it is
-eligible; only the tested flows decide the recommendation;
+\item \code{flows}: a data frame, per flow, its \code{name} (\code{"formation: "} or
+\code{"dissolution: "}, then its statistic's name in the formation or
+persistence spec, the formation spec's without persistence), the
+reference's \code{mean} and \code{sd}, whether it is \code{tested}, and the
+replicates \code{needed} to resolve it (\code{NA} for a flow of mean 0), which
+test it only if it is eligible; only the tested flows decide the
+recommendation;
 \item \code{comparisons}: a data frame, per candidate and flow, the candidate's
 \code{mean}, the \code{lower} and \code{upper} bounds of the (1 - 2 \code{alpha})
 confidence interval of its difference with the reference's mean,
