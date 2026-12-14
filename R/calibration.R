@@ -47,10 +47,13 @@
 #'     number holds for it only;
 #'   - `threshold`: the smallest passing candidate, `NA` if none;
 #'   - `candidates`: a data frame, per candidate, `per_node` and `passes`;
-#'   - `flows`: a data frame, per flow, its `name`, the reference's `mean`
-#'     and `sd`, whether it is `tested`, and the replicates `needed` to
-#'     resolve it (`NA` for a flow of mean 0), which test it only if it is
-#'     eligible; only the tested flows decide the recommendation;
+#'   - `flows`: a data frame, per flow, its `name` (`"formation: "` or
+#'     `"dissolution: "`, then its statistic's name in the formation or
+#'     persistence spec, the formation spec's without persistence), the
+#'     reference's `mean` and `sd`, whether it is `tested`, and the
+#'     replicates `needed` to resolve it (`NA` for a flow of mean 0), which
+#'     test it only if it is eligible; only the tested flows decide the
+#'     recommendation;
 #'   - `comparisons`: a data frame, per candidate and flow, the candidate's
 #'     `mean`, the `lower` and `upper` bounds of the (1 - 2 `alpha`)
 #'     confidence interval of its difference with the reference's mean,
@@ -102,8 +105,11 @@ calibrate_proposals <- function(model, replicates, reference,
     engine_seed(seed)
   ))
   report <- jsonlite::fromJSON(report_json)
-  flows <- report$flows
-  flows$needed <- as.numeric(flows$needed)
+  flows <- data.frame(
+    name = flow_names(report$flows, model),
+    report$flows[c("mean", "sd", "tested")],
+    needed = as.numeric(report$flows$needed)
+  )
   candidates <- report$candidates
   comparisons <- data.frame(
     per_node = rep(candidates$per_node, each = nrow(flows)),
@@ -125,6 +131,25 @@ calibrate_proposals <- function(model, replicates, reference,
     ),
     class = "ergmkit_calibration"
   )
+}
+
+#' The names of a calibration's flows, `"formation: <statistic>"` or
+#' `"dissolution: <statistic>"`, with the names of the model's specs
+#'
+#' @param flows The engine's flows: their `direction` and the zero-based
+#'   `statistic_index` of their statistic in its spec.
+#' @inheritParams calibrate_proposals
+#' @noRd
+flow_names <- function(flows, model) {
+  # without a persistence model, the dissolutions count formation statistics
+  statistic_names <- list(
+    formation = model$formation$names,
+    dissolution = (model$persistence %||% model$formation)$names
+  )
+  statistics <- vapply(seq_along(flows$direction), function(k) {
+    statistic_names[[flows$direction[k]]][flows$statistic_index[k] + 1]
+  }, "")
+  paste(flows$direction, statistics, sep = ": ")
 }
 
 #' @export

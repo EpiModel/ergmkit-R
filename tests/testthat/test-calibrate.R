@@ -116,6 +116,121 @@ test_that("a separable calibration does not test the shared dissolutions", {
   expect_output(print(calibration), "dissolution: edges \\(shared with")
 })
 
+## A flow takes its statistic's name as its own spec stored it, whatever the
+## scipen now; the `deg50+` flows, of mean 0, show the names are in place.
+test_that("flows are named after the statistics of their own specs", {
+  # specs made at scipen 0, whatever the caller's
+  previous_options <- options(scipen = 0)
+  on.exit(options(previous_options), add = TRUE)
+  n_nodes <- 200
+  node_attributes <- list(
+    g = rep(c("a", "b"), length.out = n_nodes),
+    age = rep(20:59, length.out = n_nodes)
+  )
+  formation <- ergm_spec(~ edges + degrange(from = 50), node_attributes)
+  persistence <- ergm_spec(
+    ~ edges + nodematch("g") + absdiff("age", pow = 1e-4) +
+      degrange(from = 50),
+    node_attributes
+  )
+  model <- compile_stergm(NULL, n_nodes, formation, persistence, c(-6, 0),
+    c(2, 0.5, 0, 0), node_attributes,
+    control = stergm_control(per_node = 4)
+  )
+  invisible(compiled_step(model, 40, seed = 1))
+  calibration <- local({
+    old <- options(scipen = 999)
+    on.exit(options(old))
+    calibrate_proposals(model,
+      replicates = 400, reference = 4, ladder = c(0.5, 2), margin = 0.1,
+      seed = 2
+    )
+  })
+  flows <- calibration$flows
+  expect_identical(names(flows), c("name", "mean", "sd", "tested", "needed"))
+  expect_identical(flows$name, c(
+    "formation: edges", "formation: deg50+", "dissolution: edges",
+    "dissolution: nodematch.g", "dissolution: absdiff1e-04.age",
+    "dissolution: deg50+"
+  ))
+  expect_identical(flows$mean == 0, c(FALSE, TRUE, FALSE, FALSE, FALSE, TRUE))
+  expect_lt(flows$mean[4], flows$mean[3])
+  comparisons <- calibration$comparisons
+  expect_identical(
+    names(comparisons),
+    c("per_node", "flow", "mean", "lower", "upper", "equivalent")
+  )
+  expect_identical(comparisons$per_node, rep(c(0.5, 2), each = 6))
+  expect_identical(comparisons$flow, rep(flows$name, 2))
+  expect_identical(is.na(comparisons$lower), rep(flows$mean == 0, 2))
+  printed <- capture.output(print(calibration))
+  expect_true(any(printed == "  formation: deg50+ (mean 0)"))
+  expect_true(any(printed == "  dissolution: deg50+ (mean 0)"))
+})
+
+test_that("without persistence, dissolutions are named after formation's", {
+  n_nodes <- 200
+  node_attributes <- list(g = rep(c("a", "b"), length.out = n_nodes))
+  formation <- ergm_spec(
+    ~ edges + nodefactor("g") + degrange(from = 50), node_attributes
+  )
+  model <- compile_stergm(NULL, n_nodes, formation, NULL, c(-6, 0.1, 0, 0),
+    NULL, node_attributes,
+    control = stergm_control(per_node = 4)
+  )
+  invisible(compiled_step(model, 40, seed = 1))
+  calibration <- calibrate_proposals(model,
+    replicates = 400, reference = 4, ladder = c(0.5, 2), margin = 0.1,
+    seed = 2
+  )
+  flows <- calibration$flows
+  expect_identical(flows$name, c(
+    "formation: edges", "formation: nodefactor.g.a",
+    "formation: nodefactor.g.b", "formation: deg50+", "dissolution: edges",
+    "dissolution: nodefactor.g.a", "dissolution: nodefactor.g.b",
+    "dissolution: deg50+"
+  ))
+  expect_identical(flows$mean == 0, rep(c(FALSE, FALSE, FALSE, TRUE), 2))
+  expect_identical(calibration$comparisons$flow, rep(flows$name, 2))
+})
+
+test_that("a separable step's shared dissolutions keep their own names", {
+  # specs made at scipen 0, whatever the caller's
+  previous_options <- options(scipen = 0)
+  on.exit(options(previous_options), add = TRUE)
+  n_nodes <- 200
+  node_attributes <- list(
+    g = rep(c("a", "b"), length.out = n_nodes),
+    age = rep(20:59, length.out = n_nodes)
+  )
+  model <- compile_stergm(
+    NULL, n_nodes, ergm_spec(~ edges + concurrent, node_attributes),
+    ergm_spec(
+      ~ edges + nodematch("g") + absdiff("age", pow = 1e-4), node_attributes
+    ),
+    c(-6, -0.5), c(2, 0.5, 0), node_attributes,
+    control = stergm_control(per_node = 4, separable = TRUE)
+  )
+  invisible(compiled_step(model, 40, seed = 1))
+  calibration <- calibrate_proposals(model,
+    replicates = 400, reference = 4, ladder = c(0.5, 2), margin = 0.1,
+    seed = 2
+  )
+  flows <- calibration$flows
+  dissolutions <- c(
+    "dissolution: edges", "dissolution: nodematch.g",
+    "dissolution: absdiff1e-04.age"
+  )
+  expect_identical(flows$name, c(
+    "formation: edges", "formation: concurrent", dissolutions
+  ))
+  expect_false(any(flows$tested[3:5]))
+  shared_lines <- paste0(
+    "  ", dissolutions, " (shared with the reference, never tested)"
+  )
+  expect_true(all(shared_lines %in% capture.output(print(calibration))))
+})
+
 ## A report as calibrate_proposals() returns it, for its print
 calibration_report <- function(sampler, flows) {
   structure(

@@ -21,7 +21,7 @@ initialization. Everything else stays EpiModel's:
 | The R package ergmkit | this repository, github.com/EpiModel/ergmkit-R | Model specs from the fits' formulas, and compiled models stepped on edgelists. It carries the Rust crate, so it is all you install |
 | The EpiModel modules | EpiModelHIV-p, branch `4.0.x-ergmkit`, `R/mod.ergmkit.R` | `initialize_msm_ergmkit()`, `resim_nets_ergmkit()`, `simulate_dat_ergmkit()`, `ergmkit_specs()` and `calibrate_netest()` |
 | Their tests | EpiModelHIV-p, `tests/testthat/test-ergmkit.R` | The specs of the fits, a simulation through the modules, and its restart |
-| The Rust crate ergmkit | github.com/EpiModel/ergmkit; here in `src/rust/ergmkit` | The engine. Its [wiki](https://github.com/EpiModel/ergmkit/blob/4f9c49fa97ece9b0f24e4e4439b428464f055c1b/docs/wiki/Home.md) explains the method |
+| The Rust crate ergmkit | github.com/EpiModel/ergmkit; here in `src/rust/ergmkit` | The engine. Its [wiki](https://github.com/EpiModel/ergmkit/blob/5649e703372d7cf694c3435899084377fb71e026/docs/wiki/Home.md) explains the method |
 
 The three repositories are private: you need a `GITHUB_PAT` that can read them.
 
@@ -191,8 +191,8 @@ control <- control_msm(..., ergmkit.control = list(list(per_node = 2, separable 
   recommended 1 in tergm's chain and 0.5 in the separable step.
 - **Results change:** a change from tergm's rule changes the simulation, so calibrate the epidemic parameters
   with the setting you will use.
-- **Further reading:** the crate's wiki pages [Choosing a sampler](https://github.com/EpiModel/ergmkit/blob/4f9c49fa97ece9b0f24e4e4439b428464f055c1b/docs/wiki/13-Choosing-a-sampler.md),
-  [Exact draws](https://github.com/EpiModel/ergmkit/blob/4f9c49fa97ece9b0f24e4e4439b428464f055c1b/docs/wiki/06-Exact-draws.md) and [Stopping rules](https://github.com/EpiModel/ergmkit/blob/4f9c49fa97ece9b0f24e4e4439b428464f055c1b/docs/wiki/12-Stopping-rules.md).
+- **Further reading:** the crate's wiki pages [Choosing a sampler](https://github.com/EpiModel/ergmkit/blob/5649e703372d7cf694c3435899084377fb71e026/docs/wiki/13-Choosing-a-sampler.md),
+  [Exact draws](https://github.com/EpiModel/ergmkit/blob/5649e703372d7cf694c3435899084377fb71e026/docs/wiki/06-Exact-draws.md) and [Stopping rules](https://github.com/EpiModel/ergmkit/blob/5649e703372d7cf694c3435899084377fb71e026/docs/wiki/12-Stopping-rules.md).
 
 ## 6. Check that it ran
 
@@ -240,7 +240,7 @@ networks read each other's degrees:
 **The alternative: t0 drawn by ergmkit.** The crate draws a network afresh with its current interface: a model
 compiled with the cross-sectional coefficients and no persistence model, stepped once, exactly for the one-off
 network and by a chain from the empty network for main and casual (the crate's wiki,
-[Extending](https://github.com/EpiModel/ergmkit/blob/4f9c49fa97ece9b0f24e4e4439b428464f055c1b/docs/wiki/09-Extending.md#a-starting-network-a-reset),
+[Extending](https://github.com/EpiModel/ergmkit/blob/5649e703372d7cf694c3435899084377fb71e026/docs/wiki/09-Extending.md#a-cross-sectional-draw),
 has the check of these draws against ergm). Tried in place of EpiModel's t0:
 - **Against EpiModel's t0:** drawing the three networks this way in EpiModel's order matched EpiModel's t0 for
   main and casual over 30 simulations (|z| < 1.8 on 39 statistics). The one-off is where they differed:
