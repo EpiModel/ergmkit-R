@@ -243,3 +243,60 @@ test_that("a numeric level selection made under another scipen holds", {
     unname(converted$coef), unname(stats::coef(fit))
   )
 })
+
+test_that("from_ergm() refuses a spec that counts other statistics", {
+  skip_if_not_installed("ergm")
+  nw <- network::set.vertex.attribute(
+    as_network(test_network()), "g", rep(c(2, 1e5, 2e5), 20)
+  )
+  fit <- fit_under(0, nw ~ edges + nodematch("g", levels = c("2", "200000")))
+  expect_error(
+    from_ergm(fit), "nodematch.g 5 in the fit, 12 here",
+    class = "ergmkit_error"
+  )
+  selected <- 1
+  fit <- suppressMessages(ergm::ergm(
+    nw ~ edges + nodematch("race", levels = selected)
+  ))
+  expect_identical(unname(from_ergm(fit)$coef), unname(stats::coef(fit)))
+  selected <- 2
+  expect_error(
+    from_ergm(fit), "nodematch.race 6 in the fit, 14 here",
+    class = "ergmkit_error"
+  )
+})
+
+test_that("numeric levels map by their exact values, not their labels", {
+  skip_if_not_installed("ergm")
+  nw <- network::set.vertex.attribute(
+    as_network(test_network()), "g", rep(c(2^62, 2^63), 30)
+  )
+  fit <- fit_under(999, nw ~ edges + nodefactor("g"))
+  expect_identical(
+    names(stats::coef(fit))[2], "nodefactor.g.9223372036854775808"
+  )
+  converted <- local({
+    old <- options(scipen = -9)
+    on.exit(options(old))
+    from_ergm(fit)
+  })
+  expected <- unname(c(stats::coef(fit)[1], 0, stats::coef(fit)[2]))
+  expect_identical(unname(converted$coef), expected)
+  expect_identical(
+    unname(spec_coefs(converted$spec, stats::coef(fit))), expected
+  )
+})
+
+test_that("terms that fail to evaluate again are an ergmkit_error", {
+  skip_if_not_installed("ergm")
+  nw <- as_network(test_network())
+  selected <- c(2, 3)
+  fit <- suppressMessages(ergm::ergm(
+    nw ~ edges + nodefactor("race", levels = selected)
+  ))
+  selected <- c(-1, 1)
+  expect_error(
+    from_ergm(fit), "only 0's may be mixed with negative subscripts",
+    class = "ergmkit_error"
+  )
+})

@@ -19,6 +19,8 @@ A list of \code{spec} and \code{coef} (one per statistic, \code{\link[=spec_coef
 The fit's coefficients are mapped by their names, as by \code{\link[=spec_coefs]{spec_coefs()}},
 so the map does not depend on the \code{scipen} of the session that made the
 fit. The fit's terms, evaluated again in this session, must have the same
-statistics: an \code{ergmkit_error} otherwise (their arguments changed since
-the fit).
+statistics, and the spec's dyad-independent statistics on the fit's network
+must be the fit's (\code{nw.stats}): an \code{ergmkit_error} otherwise (their
+arguments changed since the fit, or a level selection names a level the
+fit did not match).
 }

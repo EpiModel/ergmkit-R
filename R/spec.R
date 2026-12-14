@@ -122,7 +122,9 @@ new_spec <- function(definition, attribute_levels, json = NULL) {
     jsonlite::toJSON(definition, auto_unbox = TRUE, digits = NA)
   )
   n_statistics <- engine_value(.Call(wrap__rs_spec_n_stats, json))
-  statistic_names <- vapply(statistic_spellings(definition), `[[`, "", 1)
+  statistic_names <- vapply(
+    statistic_spellings(definition, attribute_levels), `[[`, "", 1
+  )
   if (length(statistic_names) != n_statistics) {
     stop(
       length(statistic_names), " names for the spec's ", n_statistics,
@@ -263,7 +265,7 @@ spec_coef_index <- function(spec, coef) {
     }
     return(seq_along(coef))
   }
-  spellings <- statistic_spellings(spec$definition)
+  spellings <- statistic_spellings(spec$definition, spec$levels)
   statistic_of_spelling <- rep(seq_along(spellings), lengths(spellings))
   spelled <- unlist(spellings)
   if (anyNA(names(coef))) {
@@ -303,18 +305,31 @@ spec_coef_index <- function(spec, coef) {
 #' writes it, whatever `scipen`
 #'
 #' @param definition The spec, as a list in the crate's format.
-#' @return A list, per statistic, of its spellings, its name first.
+#' @param attribute_levels Each categorical attribute's levels, as R values,
+#'   by name: a numeric level's spellings come from its value, exact where
+#'   its label is rounded.
+#' @return A list, per statistic, of its spellings, its name first; its
+#'   attribute `term` is each statistic's term.
 #' @noRd
-statistic_spellings <- function(definition) {
-  level_labels <- list()
+statistic_spellings <- function(definition, attribute_levels) {
+  labels_by_attribute <- list()
   for (attribute in definition$attributes) {
     if (!isTRUE(attribute$numeric)) {
-      level_labels[[attribute$name]] <- as.character(unlist(attribute$levels))
+      labels <- as.character(unlist(attribute$levels))
+      values <- attribute_levels[[attribute$name]]
+      has_values <- is.numeric(values) && length(values) == length(labels)
+      labels_by_attribute[[attribute$name]] <- if (has_values) {
+        lapply(seq_along(labels), function(k) {
+          unique(c(labels[k], number_spellings(values[k])))
+        })
+      } else {
+        lapply(labels, label_spellings)
+      }
     }
   }
   per_level <- function(prefix, attribute) {
-    lapply(level_labels[[attribute]], function(label) {
-      joined_spellings(prefix, attribute, ".", label_spellings(label))
+    lapply(labels_by_attribute[[attribute]], function(spellings) {
+      joined_spellings(prefix, attribute, ".", spellings)
     })
   }
   term_spellings <- function(term) {
@@ -328,7 +343,7 @@ statistic_spellings <- function(definition) {
       },
       nodefactor = per_level("nodefactor.", attribute),
       nodemix = {
-        labels <- lapply(level_labels[[attribute]], label_spellings)
+        labels <- labels_by_attribute[[attribute]]
         pairs <- which(upper.tri(diag(length(labels)), diag = TRUE), TRUE)
         # a fit whose levels come in another order writes a pair reversed
         lapply(seq_len(nrow(pairs)), function(k) {
@@ -353,7 +368,11 @@ statistic_spellings <- function(definition) {
       isolates = list("isolates")
     )
   }
-  unlist(lapply(definition$terms, term_spellings), recursive = FALSE)
+  per_term <- lapply(definition$terms, term_spellings)
+  structure(
+    unlist(per_term, recursive = FALSE),
+    term = rep(vapply(definition$terms, `[[`, "", "term"), lengths(per_term))
+  )
 }
 
 #' Every concatenation of one spelling of each part, the first spellings'
@@ -392,8 +411,10 @@ label_spellings <- function(label) {
 #' The fit's coefficients are mapped by their names, as by [spec_coefs()],
 #' so the map does not depend on the `scipen` of the session that made the
 #' fit. The fit's terms, evaluated again in this session, must have the same
-#' statistics: an `ergmkit_error` otherwise (their arguments changed since
-#' the fit).
+#' statistics, and the spec's dyad-independent statistics on the fit's network
+#' must be the fit's (`nw.stats`): an `ergmkit_error` otherwise (their
+#' arguments changed since the fit, or a level selection names a level the
+#' fit did not match).
 #'
 #' @param fit An `ergm` object.
 #' @param node_attributes The nodes' attributes, as in [ergm_spec()]; by
@@ -416,8 +437,18 @@ from_ergm <- function(fit, node_attributes = NULL) {
 fitted_coefs <- function(fit, spec) {
   coef <- stats::coef(fit)
   fitted_index <- spec_coef_index(spec, coef)
-  model <- ergm::ergm_model(fit$formula, fit$network)
-  rebuilt_names <- ergm::param_names(model, canonical = FALSE)
+  rebuilt_names <- tryCatch(
+    ergm::param_names(
+      ergm::ergm_model(fit$formula, fit$network),
+      canonical = FALSE
+    ),
+    error = function(e) {
+      stop(ergmkit_error(
+        "the fit's terms cannot be evaluated now (", conditionMessage(e),
+        "): their arguments changed since the fit?"
+      ))
+    }
+  )
   rebuilt_index <- tryCatch(
     spec_coef_index(
       spec, stats::setNames(seq_along(rebuilt_names), rebuilt_names)
@@ -431,7 +462,53 @@ fitted_coefs <- function(fit, spec) {
       "): their arguments changed since the fit?"
     ))
   }
+  check_fitted_statistics(fit, spec)
   coef
+}
+
+#' Stops unless the spec's dyad-independent statistics on the fit's network
+#' are the fit's own (`nw.stats`): what a level selection or an argument
+#' evaluated now counts must be what the fit counted
+#'
+#' @param fit An `ergm` object.
+#' @param spec The fit's `ergmkit_spec`.
+#' @noRd
+check_fitted_statistics <- function(fit, spec) {
+  fitted_statistics <- fit$nw.stats
+  if (!is.numeric(fitted_statistics) || is.null(names(fitted_statistics))) {
+    return(invisible())
+  }
+  index <- spec_coef_index(spec, fitted_statistics)
+  dyad_independent <- c(
+    "edges", "nodematch", "nodefactor", "nodemix", "nodecov", "absdiff"
+  )
+  statistic_terms <- attr(
+    statistic_spellings(spec$definition, spec$levels), "term"
+  )
+  is_compared <- statistic_terms[index] %in% dyad_independent
+  network <- fit$network
+  # on an empty network, a dyad-independent statistic sums over the edges
+  edge_changes <- change_stats(
+    spec, node_attribute_list(network), NULL,
+    network::network.size(network), network::as.edgelist(network)
+  )
+  counted <- colSums(edge_changes)[index[is_compared]]
+  fitted <- fitted_statistics[is_compared]
+  is_same <- mapply(
+    function(x, y) isTRUE(all.equal(x, y, check.attributes = FALSE)),
+    counted, fitted
+  )
+  if (!all(is_same)) {
+    stop(ergmkit_error(
+      "the spec counts other statistics on the fit's network than the fit: ",
+      toString(paste0(
+        names(fitted)[!is_same], " ", signif(fitted[!is_same], 7), " in the ",
+        "fit, ", signif(counted[!is_same], 7), " here"
+      )),
+      " (a level selection ergm did not match, or arguments changed since ",
+      "the fit?)"
+    ))
+  }
 }
 
 #' Change statistics
