@@ -48,6 +48,41 @@ term_signatures <- list(
   isolates = function() NULL
 )
 
+#' The signature of ergm's `blocks()` constraint (ergm 4.12), to match its
+#' arguments as ergm does
+#' @noRd
+blocks_signature <- function(attr = NULL, b1levels = NULL, b2levels = NULL,
+                             levels = NULL, levels2 = FALSE) {
+  NULL
+}
+
+#' The arguments of a term or constraint, matched to its signature as ergm
+#' matches them and evaluated
+#'
+#' @param signature A function with the arguments of the term or constraint.
+#' @param term_call The term or constraint, a call.
+#' @param env The formula's environment, to evaluate the arguments.
+#' @param unsupported A function of the reason, raising the term's error.
+#' @noRd
+matched_arguments <- function(signature, term_call, env, unsupported) {
+  matched <- tryCatch(
+    match.call(signature, term_call),
+    error = function(e) unsupported(paste0(" (", conditionMessage(e), ")"))
+  )
+  is_required <- vapply(
+    formals(signature), function(default) identical(default, quote(expr = )),
+    logical(1)
+  )
+  absent <- setdiff(names(is_required)[is_required], names(matched))
+  if (length(absent)) {
+    unsupported(paste0(" (missing argument: ", toString(absent), ")"))
+  }
+  tryCatch(
+    lapply(as.list(matched)[-1], eval, envir = env),
+    error = function(e) unsupported(paste0(" (", conditionMessage(e), ")"))
+  )
+}
+
 #' One term of a formula, compiled: `term`, its spec; `attribute`, the
 #' attribute it reads, if any, and `kind`, how it reads it (`"categorical"` or
 #' `"numeric"`)
@@ -58,6 +93,13 @@ term_signatures <- list(
 #' @noRd
 compile_term <- function(term, env, levels_of) {
   if (is.call(term) && identical(term[[1]], as.name("offset"))) {
+    is_one_term <- length(term) == 2 && !nzchar(names(term)[2] %||% "")
+    if (!is_one_term) {
+      stop(ergmkit_error(
+        "unsupported term: ", deparse1(term),
+        " (offset() takes one term and no other argument)"
+      ))
+    }
     term <- term[[2]]
   }
   name <- if (is.call(term)) as.character(term[[1]]) else as.character(term)
@@ -67,11 +109,7 @@ compile_term <- function(term, env, levels_of) {
   signature <- term_signatures[[name]]
   if (is.null(signature)) unsupported()
   term_call <- if (is.call(term)) term else as.call(list(term))
-  matched <- tryCatch(
-    match.call(signature, term_call),
-    error = function(e) unsupported(paste0(" (", conditionMessage(e), ")"))
-  )
-  arguments <- lapply(as.list(matched)[-1], eval, envir = env)
+  arguments <- matched_arguments(signature, term_call, env, unsupported)
   is_given <- function(argument) !is.null(arguments[[argument]])
   # A missing flag and an invalid flag have different meanings.
   is_set <- function(argument) {
@@ -249,15 +287,12 @@ compile_blocks <- function(constraints, levels_of) {
       stop(ergmkit_error("unsupported constraint: ", deparse1(constraint), why))
     }
     if (name != "blocks") unsupported()
-    signature <- function(attr = NULL, levels = NULL, levels2 = FALSE,
-                          b1levels = NULL, b2levels = NULL) {
-      NULL
-    }
-    arguments <- lapply(
-      as.list(match.call(signature, constraint))[-1],
-      eval,
-      envir = environment(constraints)
+    arguments <- matched_arguments(
+      blocks_signature, constraint, environment(constraints), unsupported
     )
+    if (!is.null(arguments[["b1levels"]] %||% arguments[["b2levels"]])) {
+      unsupported(" (bipartite levels)")
+    }
     attribute <- attribute_name(arguments[["attr"]], unsupported)
     selected <- select_levels(
       arguments[["levels"]],
@@ -286,4 +321,72 @@ compile_blocks <- function(constraints, levels_of) {
     )
   }
   blocks
+}
+
+#' A function of an attribute's name, its levels: its sorted unique values,
+#' as ergm takes them, found once
+#'
+#' @param node_attributes The nodes' attributes, a named list.
+#' @noRd
+attribute_levels_lookup <- function(node_attributes) {
+  attribute_levels <- list()
+  function(name) {
+    if (is.null(attribute_levels[[name]])) {
+      values <- node_attributes[[name]]
+      if (is.null(values)) {
+        stop(ergmkit_error(
+          "attribute `", name, "` is not among the nodes' attributes"
+        ))
+      }
+      if (anyNA(values)) {
+        stop(ergmkit_error("attribute `", name, "` has missing values"))
+      }
+      attribute_levels[[name]] <<- sort(unique(values))
+    }
+    attribute_levels[[name]]
+  }
+}
+
+#' Stops unless a fit's network is one a spec represents: undirected, not
+#' bipartite, and without an edge in a dyad that a `blocks()` constraint
+#' fixes (a spec's blocks are structural zeros)
+#'
+#' @param network The fit's network.
+#' @param constraints The fit's constraints formula.
+#' @noRd
+check_fitted_network <- function(network, constraints) {
+  if (network::is.directed(network)) {
+    stop(ergmkit_error(
+      "the fit's network is directed: only undirected networks are supported"
+    ))
+  }
+  if (network::is.bipartite(network)) {
+    stop(ergmkit_error(
+      "the fit's network is bipartite: only one-mode networks are supported"
+    ))
+  }
+  node_attributes <- node_attribute_list(network)
+  blocks <- compile_blocks(
+    constraints, attribute_levels_lookup(node_attributes)
+  )
+  edgelist <- network::as.edgelist(network)
+  for (block in blocks) {
+    values <- as.character(node_attributes[[block$attribute]])
+    tails <- values[edgelist[, 1]]
+    heads <- values[edgelist[, 2]]
+    for (pair in block$term$pairs) {
+      is_blocked <- (tails == pair[[1]] & heads == pair[[2]]) |
+        (tails == pair[[2]] & heads == pair[[1]])
+      if (any(is_blocked)) {
+        edge <- edgelist[which(is_blocked)[1], ]
+        stop(ergmkit_error(
+          "blocks() on `", block$attribute, "` fixes the dyads between levels ",
+          pair[[1]], " and ", pair[[2]], " at their observed state, but the ",
+          "fit's network has the edge (", edge[1], ", ", edge[2], ") among ",
+          "them: a spec's blocks are structural zeros, so only blocks of ",
+          "absent dyads are supported"
+        ))
+      }
+    }
+  }
 }
