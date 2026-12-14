@@ -83,8 +83,10 @@ flow at the margin (\code{NA} for a flow of mean 0);
 step the dissolutions are not, since every candidate shares the
 reference's: they are reported but never tested, whatever \code{needed} and
 \code{replicates}, and the recommendation rests on the formation flows alone;
-\item an eligible flow of mean 0, or one that needs more replicates than were
-run, is not tested either: raise \code{replicates} or \code{margin} to test it;
+\item an eligible flow of mean 0 has no relative margin (\code{needed} is \code{NA}):
+it is never tested, whatever \code{replicates} and \code{margin};
+\item an eligible flow of nonzero mean that needs more replicates than were
+run is not tested either: raise \code{replicates} or \code{margin} to test it;
 \item with no tested flow there is no recommendation (\code{NA}).
 }
 }
