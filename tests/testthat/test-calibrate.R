@@ -92,3 +92,53 @@ test_that("the cost of a calibration has no default", {
   expect_error(calibrate_proposals(model, reference = 16), "replicates")
   expect_error(calibrate_proposals(model, replicates = 100), "reference")
 })
+
+## A separable step reports its dissolutions but never tests them: the report
+## and its print say so, and the decision rests on the formation flows.
+test_that("a separable calibration does not test the shared dissolutions", {
+  model <- compile_stergm(
+    NULL, 400, ergm_spec(~ edges + concurrent, list()),
+    ergm_spec(~edges, list()), c(-8, -0.5), 2, list(),
+    control = stergm_control(per_node = 4, separable = TRUE)
+  )
+  invisible(compiled_step(model, 40, seed = 1))
+  calibration <- calibrate_proposals(model,
+    replicates = 800, reference = 4, ladder = c(0.5, 2), margin = 0.1,
+    seed = 2
+  )
+  flows <- calibration$flows
+  expect_identical(
+    flows$tested[flows$name == "dissolution: edges"], FALSE
+  )
+  expect_lte(flows$needed[flows$name == "dissolution: edges"], 800)
+  expect_true(all(flows$tested[grepl("^formation", flows$name)]))
+  expect_false(is.na(calibration$recommended_per_node))
+  expect_output(print(calibration), "dissolution: edges \\(shared with")
+})
+
+test_that("a calibration of no tested flow prints no recommendation", {
+  flows <- data.frame(
+    name = c("formation: edges", "dissolution: edges"),
+    mean = c(20, 17), sd = c(4, 4), tested = FALSE, needed = c(900, 300)
+  )
+  calibration <- structure(
+    list(
+      recommended_per_node = NA_real_, sampler = "separable",
+      threshold = NA_real_,
+      candidates = data.frame(per_node = 1, passes = FALSE),
+      flows = flows,
+      comparisons = data.frame(
+        per_node = 1, flow = flows$name, mean = 1, lower = -1, upper = 1,
+        equivalent = TRUE
+      ),
+      settings = list(
+        replicates = 500, reference = 4, margin = 0.1, alpha = 0.05,
+        safety = 2
+      )
+    ),
+    class = "ergmkit_calibration"
+  )
+  expect_output(print(calibration), "no recommendation, no flow is tested")
+  expect_output(print(calibration), "formation: edges \\(needs 900 replicates")
+  expect_output(print(calibration), "dissolution: edges \\(shared with")
+})

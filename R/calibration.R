@@ -1,11 +1,25 @@
 #' Calibrate the number of proposals per node
 #'
 #' Measures, once per model, the smallest number of MH proposals per node
-#' whose steps match a long reference's on every formation and dissolution
-#' flow, within `margin`; the recommendation is that number times `safety`.
-#' It costs about `replicates * reference` proposals per node, runs from the
-#' model's current network without changing the model, and cannot be
+#' whose steps match a long reference's on every tested formation and
+#' dissolution flow, within `margin`; the recommendation is that number times
+#' `safety`. It costs about `replicates * reference` proposals per node, runs
+#' from the model's current network without changing the model, and cannot be
 #' interrupted.
+#'
+#' @section Reading the report:
+#' The recommendation says nothing about a flow that is not tested. Before
+#' using `recommended_per_node`, look at `flows$tested` and `flows$needed`:
+#' - a flow is tested when the replicates can resolve it at the margin, that
+#'   is when `needed` is at most `replicates`;
+#' - a flow of mean 0 (`needed` is `NA`), or one that needs more replicates
+#'   than were run, is reported but not tested;
+#' - in a separable step the dissolutions are reported but never tested,
+#'   whatever their `needed`, since every candidate shares the reference's:
+#'   the recommendation rests on the formation flows alone, and if none is
+#'   tested there is no recommendation (`NA`).
+#'
+#' To test more flows, raise `replicates` or `margin`.
 #'
 #' @param model An `ergmkit_compiled` ([compile_stergm()]) at equilibrium, on
 #'   its fit's network for instance. Its sampler is calibrated: tergm's chain,
@@ -33,7 +47,8 @@
 #'   - `candidates`: a data frame, per candidate, `per_node` and `passes`;
 #'   - `flows`: a data frame, per flow, its `name`, the reference's `mean`
 #'     and `sd`, whether it is `tested`, and the replicates `needed` to test
-#'     it (`NA` for a flow of mean 0);
+#'     it (`NA` for a flow of mean 0); only the tested flows decide the
+#'     recommendation;
 #'   - `comparisons`: a data frame, per candidate and flow, the candidate's
 #'     `mean`, the `lower` and `upper` bounds of the (1 - 2 `alpha`)
 #'     confidence interval of its difference with the reference's mean,
@@ -116,7 +131,7 @@ print.ergmkit_calibration <- function(x, ...) {
   if (!any(x$flows$tested)) {
     cat(paste(
       "ergmkit calibration: no recommendation,",
-      "the replicates resolve no flow at this margin\n"
+      "no flow is tested at this margin\n"
     ))
   } else if (is.na(x$recommended_per_node)) {
     cat("ergmkit calibration: no recommendation, no candidate passes\n")
@@ -176,18 +191,25 @@ print.ergmkit_calibration <- function(x, ...) {
   if (nrow(untested) > 0) {
     untested <- untested[order(untested$needed, na.last = TRUE), ]
     shown <- utils::head(untested, 5)
+    # a flow the replicates resolve but that is not tested is a shared one
+    is_shared <- !is.na(shown$needed) & shown$needed <= settings$replicates
     needs <- ifelse(
       is.na(shown$needed),
       "mean 0",
-      sprintf(
-        "needs %s replicates",
-        format(shown$needed, big.mark = ",", trim = TRUE)
+      ifelse(
+        is_shared,
+        "shared with the reference",
+        sprintf(
+          "needs %s replicates",
+          format(shown$needed, big.mark = ",", trim = TRUE)
+        )
       )
     )
     cat(sprintf(
       paste(
         "\nNot tested: %d of %d flows",
-        "(too noisy for the margin, or of mean 0)%s\n"
+        "(too noisy for the margin, of mean 0,",
+        "or a separable step's dissolutions)%s\n"
       ),
       nrow(untested), nrow(x$flows),
       if (nrow(untested) > 5) "; the closest to being tested:" else ":"

@@ -53,7 +53,8 @@ number holds for it only;
 \item \code{candidates}: a data frame, per candidate, \code{per_node} and \code{passes};
 \item \code{flows}: a data frame, per flow, its \code{name}, the reference's \code{mean}
 and \code{sd}, whether it is \code{tested}, and the replicates \code{needed} to test
-it (\code{NA} for a flow of mean 0);
+it (\code{NA} for a flow of mean 0); only the tested flows decide the
+recommendation;
 \item \code{comparisons}: a data frame, per candidate and flow, the candidate's
 \code{mean}, the \code{lower} and \code{upper} bounds of the (1 - 2 \code{alpha})
 confidence interval of its difference with the reference's mean,
@@ -64,12 +65,30 @@ relative to it (\code{NA} for a flow of mean 0), and whether it is
 }
 \description{
 Measures, once per model, the smallest number of MH proposals per node
-whose steps match a long reference's on every formation and dissolution
-flow, within \code{margin}; the recommendation is that number times \code{safety}.
-It costs about \code{replicates * reference} proposals per node, runs from the
-model's current network without changing the model, and cannot be
+whose steps match a long reference's on every tested formation and
+dissolution flow, within \code{margin}; the recommendation is that number times
+\code{safety}. It costs about \code{replicates * reference} proposals per node, runs
+from the model's current network without changing the model, and cannot be
 interrupted.
 }
+\section{Reading the report}{
+
+The recommendation says nothing about a flow that is not tested. Before
+using \code{recommended_per_node}, look at \code{flows$tested} and \code{flows$needed}:
+\itemize{
+\item a flow is tested when the replicates can resolve it at the margin, that
+is when \code{needed} is at most \code{replicates};
+\item a flow of mean 0 (\code{needed} is \code{NA}), or one that needs more replicates
+than were run, is reported but not tested;
+\item in a separable step the dissolutions are reported but never tested,
+whatever their \code{needed}, since every candidate shares the reference's:
+the recommendation rests on the formation flows alone, and if none is
+tested there is no recommendation (\code{NA}).
+}
+
+To test more flows, raise \code{replicates} or \code{margin}.
+}
+
 \examples{
 n_nodes <- 400
 formation <- ergm_spec(~ edges + concurrent, list())
