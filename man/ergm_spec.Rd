@@ -36,9 +36,9 @@ fit's coefficients map onto it by name (\code{\link[=spec_coefs]{spec_coefs()}})
 \itemize{
 \item \strong{Terms:} \code{edges}, \code{nodematch} (\code{diff}, \code{levels}), \code{nodefactor},
 \code{nodemix}, \code{nodecov}, \code{absdiff} (\code{pow}), \code{concurrent}, \code{degrange(from)}
-and \code{isolates}, each possibly in \code{offset()}. \code{concurrent}, \code{degrange} and
-\code{isolates} are dyad-dependent; the others, and blocks, are
-dyad-independent.
+and \code{isolates}, each possibly in \code{offset()} (one term, no other
+argument). \code{concurrent}, \code{degrange} and \code{isolates} are dyad-dependent;
+the others, and blocks, are dyad-independent.
 \item \strong{Attributes:} named by a string, or by a one-variable formula
 (\code{~race}).
 \item \strong{Level selections:} \code{levels}, \code{levels2} and \code{base} keep every level in
@@ -47,11 +47,19 @@ drop get coefficient 0. For selections applied directly by \code{nodematch()}
 and \code{blocks()}, positions must be whole and in range, logical selections
 cannot be longer than the levels, and labels must match existing levels.
 Use \code{I()} to match numeric values or factor labels directly.
-\item \strong{Constraints:} \code{blocks(attr, levels, levels2)}, as structural zeros. In
-a STERGM step they are -Inf terms, so blocked dyads are proposed and
-rejected where tergm's proposal skips them: the same target, other
-dynamics within a step.
-\item \strong{Networks:} undirected, not bipartite.
+\item \strong{Constraints:} \code{blocks(attr, b1levels, b2levels, levels, levels2)},
+its arguments matched as ergm matches them; \code{levels2} selects level
+pairs by logicals or positions (every pair if \code{NULL}, none if omitted),
+and \code{b1levels} and \code{b2levels}, for bipartite networks, are not
+supported. Blocked dyads are structural
+zeros, where ergm fixes them at their observed state: the same model
+only if every blocked dyad is absent. A spec assumes it; \code{\link[=from_ergm]{from_ergm()}}
+refuses a fit whose network has an edge in a blocked dyad. In a STERGM
+step blocks are -Inf terms, so blocked dyads are proposed and rejected
+where tergm's proposal skips them: the same target, other dynamics
+within a step.
+\item \strong{Networks:} undirected, not bipartite; \code{\link[=from_ergm]{from_ergm()}} refuses a fit on
+another network.
 }
 
 Any other term, argument or constraint is an error that names it.

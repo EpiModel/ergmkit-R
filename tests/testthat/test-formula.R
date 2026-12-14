@@ -1,0 +1,331 @@
+## Formulas and fits: what a spec represents, and the errors for the rest
+
+blocks_attributes <- list(g = rep(c("A", "B"), each = 4))
+
+blocks_network <- function(edges) {
+  nw <- network::network.initialize(8, directed = FALSE)
+  nw <- network::set.vertex.attribute(nw, "g", blocks_attributes$g)
+  network::add.edges(nw, edges[, 1], edges[, 2])
+}
+
+test_that("from_ergm() refuses directed and bipartite fits", {
+  skip_if_not_installed("ergm")
+  directed <- network::network.initialize(6, directed = TRUE)
+  network::add.edges(directed, 1:3, 2:4)
+  fit <- suppressMessages(ergm::ergm(directed ~ edges))
+  expect_error(from_ergm(fit), "directed", class = "ergmkit_error")
+  expect_error(
+    from_ergm(fit, list()), "directed",
+    class = "ergmkit_error"
+  )
+  bipartite <- network::network.initialize(6, directed = FALSE, bipartite = 2)
+  network::add.edges(bipartite, c(1, 2, 1), c(3, 4, 5))
+  fit <- suppressMessages(ergm::ergm(bipartite ~ edges))
+  expect_error(from_ergm(fit), "bipartite", class = "ergmkit_error")
+  expect_error(
+    from_ergm(fit, list()), "bipartite",
+    class = "ergmkit_error"
+  )
+  undirected <- network::network.initialize(6, directed = FALSE)
+  network::add.edges(undirected, 1:3, 2:4)
+  fit <- suppressMessages(ergm::ergm(undirected ~ edges))
+  converted <- from_ergm(fit)
+  expect_identical(converted$spec$names, "edges")
+  expect_equal(unname(converted$coef), unname(stats::coef(fit)))
+})
+
+test_that("blocks() matches its arguments in ergm's order", {
+  blocks_of <- function(constraints) {
+    ergm_spec(~edges, blocks_attributes, constraints)$definition$blocks
+  }
+  a_a <- list(list(attr = "g", pairs = list(list("A", "A"))))
+  expect_identical(blocks_of(~ blocks("g", levels2 = 1)), a_a)
+  expect_identical(blocks_of(~ blocks("g", NULL, NULL, NULL, 1)), a_a)
+  expect_identical(blocks_of(~ blocks(attr = "g", NULL, NULL, NULL, 1)), a_a)
+  b_b <- list(list(attr = "g", pairs = list(list("B", "B"))))
+  expect_identical(blocks_of(~ blocks("g", levels = "B", levels2 = 1)), b_b)
+  expect_identical(blocks_of(~ blocks("g", NULL, NULL, "B", 1)), b_b)
+  expect_identical(blocks_of(~ blocks("g", NULL, NULL, 2, TRUE)), b_b)
+  expect_null(blocks_of(~ blocks("g", NULL, NULL, NULL, FALSE)))
+  expect_error(
+    blocks_of(~ blocks("g", "A")), "bipartite levels",
+    class = "ergmkit_error"
+  )
+  expect_error(
+    blocks_of(~ blocks("g", b2levels = 1)), "bipartite levels",
+    class = "ergmkit_error"
+  )
+})
+
+test_that("from_ergm() keeps a positional blocks() of a real fit", {
+  skip_if_not_installed("ergm")
+  nw <- blocks_network(cbind(c(2, 4, 5), c(5, 7, 8)))
+  positional <- suppressMessages(ergm::ergm(nw ~ edges,
+    constraints = ~ blocks("g", NULL, NULL, NULL, 1)
+  ))
+  named <- suppressMessages(ergm::ergm(nw ~ edges,
+    constraints = ~ blocks("g", levels2 = 1)
+  ))
+  expect_identical(
+    from_ergm(positional)$spec$definition$blocks,
+    list(list(attr = "g", pairs = list(list("A", "A"))))
+  )
+  expect_identical(from_ergm(positional)$spec$json, from_ergm(named)$spec$json)
+})
+
+test_that("from_ergm() refuses an edge in a blocked dyad", {
+  skip_if_not_installed("ergm")
+  nw <- blocks_network(cbind(c(1, 2, 4), c(2, 5, 7)))
+  fit <- suppressMessages(ergm::ergm(nw ~ edges,
+    constraints = ~ blocks("g", levels2 = 1)
+  ))
+  expect_error(
+    from_ergm(fit), "blocks\\(\\) on `g`.*levels A and A.*edge \\(1, 2\\)",
+    class = "ergmkit_error"
+  )
+  expect_error(
+    from_ergm(fit, blocks_attributes), "edge \\(1, 2\\)",
+    class = "ergmkit_error"
+  )
+})
+
+test_that("from_ergm() keeps blocks of absent dyads as structural zeros", {
+  skip_if_not_installed("ergm")
+  nw <- blocks_network(cbind(c(2, 4, 5), c(5, 7, 8)))
+  fit <- suppressMessages(ergm::ergm(nw ~ edges,
+    constraints = ~ blocks("g", levels2 = 1)
+  ))
+  converted <- from_ergm(fit)
+  expect_identical(
+    converted$spec$definition$blocks,
+    list(list(attr = "g", pairs = list(list("A", "A"))))
+  )
+  for (seed in 1:5) {
+    drawn <- simulate_exact(
+      8, converted$spec, 3, blocks_attributes, "thinning",
+      seed = seed
+    )
+    expect_false(any(drawn[, 1] <= 4 & drawn[, 2] <= 4))
+    expect_gt(nrow(drawn), 0)
+  }
+})
+
+test_that("offset() takes exactly one term", {
+  with_offsets <- ~ offset(edges) + offset(nodefactor("g"))
+  expect_identical(
+    ergm_spec(with_offsets, blocks_attributes)$json,
+    ergm_spec(~ edges + nodefactor("g"), blocks_attributes)$json
+  )
+  for (formula in list(
+    ~ offset(edges, foo = TRUE), ~ offset(edges, 1), ~ offset(),
+    ~ offset(term = edges)
+  )) {
+    expect_error(
+      ergm_spec(formula, list()), "offset\\(\\) takes one term",
+      class = "ergmkit_error", label = deparse1(formula)
+    )
+  }
+})
+
+test_that("parser and argument errors are ergmkit_errors", {
+  expect_error(
+    parse_spec("{"), "model spec: invalid JSON",
+    class = "ergmkit_error"
+  )
+  expect_error(
+    ergm_spec(~ nodefactor(), list()),
+    "nodefactor\\(\\) \\(missing argument: attr\\)",
+    class = "ergmkit_error"
+  )
+  expect_error(
+    ergm_spec(~ degrange(), list()), "missing argument: from",
+    class = "ergmkit_error"
+  )
+  expect_error(
+    ergm_spec(~edges, list(g = 1:2), ~ blocks("g", typo = 1)),
+    "unsupported constraint: .*unused argument",
+    class = "ergmkit_error"
+  )
+  expect_error(
+    ergm_spec(~ nodefactor(not_defined_anywhere), list()),
+    "not_defined_anywhere.*not found",
+    class = "ergmkit_error"
+  )
+  expect_error(
+    ergm_spec(~edges, list(g = 1:2), ~ blocks("g", levels2 = not_defined)),
+    "not_defined.*not found",
+    class = "ergmkit_error"
+  )
+})
+
+test_that("blocks() tells an omitted levels2 from NULL, every pair", {
+  blocks_of <- function(constraints) {
+    ergm_spec(~edges, blocks_attributes, constraints)$definition$blocks
+  }
+  a_a <- list(list(attr = "g", pairs = list(list("A", "A"))))
+  expect_identical(blocks_of(~ blocks("g", levels = "A", levels2 = NULL)), a_a)
+  expect_identical(blocks_of(~ blocks("g", NULL, NULL, "A", NULL)), a_a)
+  expect_null(blocks_of(~ blocks("g", levels = "A")))
+  for (constraints in list(
+    ~ blocks("g", levels2 = "1"), ~ blocks("g", levels2 = I(1)),
+    ~ blocks("g", levels2 = matrix(TRUE))
+  )) {
+    expect_error(
+      blocks_of(constraints), "levels2: NULL, logicals or positions",
+      class = "ergmkit_error", label = deparse1(constraints)
+    )
+  }
+})
+
+test_that("from_ergm() keeps the pairs that blocks(levels2 = NULL) fixed", {
+  skip_if_not_installed("ergm")
+  present <- blocks_network(cbind(c(1, 2, 4), c(2, 5, 7)))
+  absent <- blocks_network(cbind(c(2, 4, 5), c(5, 7, 8)))
+  for (constraints in list(
+    ~ blocks("g", levels = "A", levels2 = NULL),
+    ~ blocks("g", NULL, NULL, "A", NULL)
+  )) {
+    fit <- suppressMessages(ergm::ergm(present ~ edges,
+      constraints = constraints
+    ))
+    expect_error(from_ergm(fit), "edge \\(1, 2\\)", class = "ergmkit_error")
+    fit <- suppressMessages(ergm::ergm(absent ~ edges,
+      constraints = constraints
+    ))
+    expect_identical(
+      from_ergm(fit)$spec$definition$blocks,
+      list(list(attr = "g", pairs = list(list("A", "A"))))
+    )
+  }
+  fit <- suppressMessages(ergm::ergm(present ~ edges,
+    constraints = ~ blocks("g", levels2 = "1")
+  ))
+  expect_error(from_ergm(fit), "levels2", class = "ergmkit_error")
+})
+
+test_that("from_ergm() refuses blocks that select other pairs than the fit", {
+  skip_if_not_installed("ergm")
+  nw <- blocks_network(cbind(c(1, 2, 4), c(2, 5, 7)))
+  fit <- suppressMessages(ergm::ergm(nw ~ edges,
+    constraints = ~ blocks("g", levels2 = 3)
+  ))
+  expect_identical(
+    from_ergm(fit)$spec$definition$blocks,
+    list(list(attr = "g", pairs = list(list("B", "B"))))
+  )
+  extra_level <- list(g = rep(c("0", "A", "B"), length.out = 8))
+  expect_error(
+    from_ergm(fit, extra_level), "other level pairs on `node_attributes`",
+    class = "ergmkit_error"
+  )
+  expect_identical(from_ergm(fit, blocks_attributes), from_ergm(fit))
+  between <- blocks_network(cbind(c(2, 4), c(5, 7)))
+  selected <- 1
+  fit <- suppressMessages(ergm::ergm(between ~ edges,
+    constraints = ~ blocks("g", levels2 = selected)
+  ))
+  selected <- c(1, 3)
+  expect_error(
+    from_ergm(fit), "the fit left 22 dyads free, .* leave 16",
+    class = "ergmkit_error"
+  )
+})
+
+test_that("a JSON text that is not a spec is an ergmkit_error", {
+  for (text in c("1", '{"attributes":[1]}', "[]", '{"ergmkit":1}')) {
+    expect_error(parse_spec(text), "model spec",
+      class = "ergmkit_error",
+      label = text
+    )
+  }
+})
+
+test_that("a term or constraint that is not a call of a name is refused", {
+  expect_error(
+    ergm_spec(~ offset(NULL), list()), "unsupported term: offset\\(NULL\\)",
+    class = "ergmkit_error"
+  )
+  expect_error(
+    ergm_spec(~ nodefactor(NULL), list()),
+    "unsupported term: nodefactor\\(NULL\\) \\(attr: NULL\\)",
+    class = "ergmkit_error"
+  )
+  expect_error(
+    ergm_spec(~ ergm::nodefactor("g"), blocks_attributes),
+    "unsupported term: ergm::nodefactor",
+    class = "ergmkit_error"
+  )
+  expect_error(
+    ergm_spec(~1, list()), "unsupported term: 1",
+    class = "ergmkit_error"
+  )
+  expect_error(
+    ergm_spec(~edges, blocks_attributes, ~ ergm::blocks("g")),
+    "unsupported constraint: ergm::blocks",
+    class = "ergmkit_error"
+  )
+})
+
+test_that("from_ergm() evaluates the blocks() arguments once", {
+  skip_if_not_installed("ergm")
+  nw <- blocks_network(cbind(c(1, 2, 4), c(2, 5, 7)))
+  set.seed(4)
+  fit <- suppressMessages(ergm::ergm(nw ~ edges,
+    constraints = ~ blocks("g", levels2 = sample(c(1, 3), 1))
+  ))
+  b_b <- list(list(attr = "g", pairs = list(list("B", "B"))))
+  set.seed(4)
+  expect_identical(from_ergm(fit)$spec$definition$blocks, b_b)
+  set.seed(4)
+  expect_identical(
+    from_ergm(fit, blocks_attributes)$spec$definition$blocks, b_b
+  )
+})
+
+test_that("blocked dyads are counted whatever the attributes' names", {
+  skip_if_not_installed("ergm")
+  between <- cbind(c(2, 4), c(5, 7))
+  nw <- network::network.initialize(8, directed = FALSE)
+  nw <- network::set.vertex.attribute(nw, "sep", blocks_attributes$g)
+  nw <- network::set.vertex.attribute(
+    nw, "g", rep(c("A", "A\rB"), each = 4)
+  )
+  nw <- network::set.vertex.attribute(
+    nw, "h", rep(c("B\rC", "C"), each = 4)
+  )
+  nw <- network::add.edges(nw, between[, 1], between[, 2])
+  fit <- suppressMessages(ergm::ergm(nw ~ edges,
+    constraints = ~ blocks("sep", levels2 = 3)
+  ))
+  expect_identical(
+    from_ergm(fit)$spec$definition$blocks,
+    list(list(attr = "sep", pairs = list(list("B", "B"))))
+  )
+  fit <- suppressMessages(ergm::ergm(nw ~ edges,
+    constraints = ~ blocks("g", levels2 = 1) + blocks("h", levels2 = 3)
+  ))
+  expect_identical(fit$info$n_info_dyads, 16)
+  expect_length(from_ergm(fit)$spec$definition$blocks, 2)
+})
+
+test_that("blocked dyads beyond the integer range are counted exactly", {
+  skip_if_not_installed("networkLite")
+  n_per_level <- 47000
+  network <- networkLite::networkLite(2 * n_per_level, directed = FALSE)
+  network <- network::set.vertex.attribute(
+    network, "g", rep(c("A", "B"), each = n_per_level)
+  )
+  constraints <- frozen_constraints(~ blocks("g", levels2 = 2))
+  node_attributes <- node_attribute_list(network)
+  levels_of <- attribute_levels_lookup(node_attributes)
+  expect_identical(
+    n_blocked_dyads(
+      compile_blocks(constraints, levels_of), node_attributes, levels_of
+    ),
+    2209000000
+  )
+  fit <- list(
+    network = network, info = list(n_info_dyads = 2208953000, obs = FALSE)
+  )
+  expect_null(check_fitted_network(fit, constraints, NULL))
+})

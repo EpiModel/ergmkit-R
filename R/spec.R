@@ -9,9 +9,9 @@
 #' @section What is supported:
 #' - **Terms:** `edges`, `nodematch` (`diff`, `levels`), `nodefactor`,
 #'   `nodemix`, `nodecov`, `absdiff` (`pow`), `concurrent`, `degrange(from)`
-#'   and `isolates`, each possibly in `offset()`. `concurrent`, `degrange` and
-#'   `isolates` are dyad-dependent; the others, and blocks, are
-#'   dyad-independent.
+#'   and `isolates`, each possibly in `offset()` (one term, no other
+#'   argument). `concurrent`, `degrange` and `isolates` are dyad-dependent;
+#'   the others, and blocks, are dyad-independent.
 #' - **Attributes:** named by a string, or by a one-variable formula
 #'   (`~race`).
 #' - **Level selections:** `levels`, `levels2` and `base` keep every level in
@@ -20,11 +20,19 @@
 #'   and `blocks()`, positions must be whole and in range, logical selections
 #'   cannot be longer than the levels, and labels must match existing levels.
 #'   Use `I()` to match numeric values or factor labels directly.
-#' - **Constraints:** `blocks(attr, levels, levels2)`, as structural zeros. In
-#'   a STERGM step they are -Inf terms, so blocked dyads are proposed and
-#'   rejected where tergm's proposal skips them: the same target, other
-#'   dynamics within a step.
-#' - **Networks:** undirected, not bipartite.
+#' - **Constraints:** `blocks(attr, b1levels, b2levels, levels, levels2)`,
+#'   its arguments matched as ergm matches them; `levels2` selects level
+#'   pairs by logicals or positions (every pair if `NULL`, none if omitted),
+#'   and `b1levels` and `b2levels`, for bipartite networks, are not
+#'   supported. Blocked dyads are structural
+#'   zeros, where ergm fixes them at their observed state: the same model
+#'   only if every blocked dyad is absent. A spec assumes it; [from_ergm()]
+#'   refuses a fit whose network has an edge in a blocked dyad. In a STERGM
+#'   step blocks are -Inf terms, so blocked dyads are proposed and rejected
+#'   where tergm's proposal skips them: the same target, other dynamics
+#'   within a step.
+#' - **Networks:** undirected, not bipartite; [from_ergm()] refuses a fit on
+#'   another network.
 #'
 #' Any other term, argument or constraint is an error that names it.
 #'
@@ -55,22 +63,7 @@
 ergm_spec <- function(formula, node_attributes, constraints = NULL) {
   node_attributes <- node_attribute_list(node_attributes)
   env <- environment(formula) %||% parent.frame()
-  attribute_levels <- list()
-  levels_of <- function(name) {
-    if (is.null(attribute_levels[[name]])) {
-      values <- node_attributes[[name]]
-      if (is.null(values)) {
-        stop(ergmkit_error(
-          "attribute `", name, "` is not among the nodes' attributes"
-        ))
-      }
-      if (anyNA(values)) {
-        stop(ergmkit_error("attribute `", name, "` has missing values"))
-      }
-      attribute_levels[[name]] <<- sort(unique(values))
-    }
-    attribute_levels[[name]]
-  }
+  levels_of <- attribute_levels_lookup(node_attributes)
   compiled_terms <- lapply(
     rhs_terms(formula), compile_term,
     env = env, levels_of = levels_of
@@ -106,7 +99,8 @@ ergm_spec <- function(formula, node_attributes, constraints = NULL) {
     definition$blocks <- lapply(compiled_blocks, `[[`, "term")
   }
   categorical <- names(kinds)[unlist(kinds) == "categorical"]
-  new_spec(definition, attribute_levels[categorical])
+  categorical_levels <- lapply(categorical, levels_of)
+  new_spec(definition, stats::setNames(categorical_levels, categorical))
 }
 
 #' An `ergmkit_spec`, with ergm's names of its statistics (from the engine)
@@ -199,14 +193,20 @@ read_spec <- function(file) {
 #' @export
 parse_spec <- function(text) {
   text <- paste(text, collapse = "\n")
-  definition <- jsonlite::fromJSON(text, simplifyVector = FALSE)
-  attribute_levels <- list()
+  definition <- tryCatch(
+    jsonlite::fromJSON(text, simplifyVector = FALSE),
+    error = function(e) {
+      stop(ergmkit_error("model spec: invalid JSON: ", conditionMessage(e)))
+    }
+  )
+  # the engine checks the spec's shape before its attributes are read here
+  spec <- new_spec(definition, list(), text)
   for (attribute in definition$attributes) {
     if (!isTRUE(attribute$numeric)) {
-      attribute_levels[[attribute$name]] <- unlist(attribute$levels)
+      spec$levels[[attribute$name]] <- unlist(attribute$levels)
     }
   }
-  new_spec(definition, attribute_levels, text)
+  spec
 }
 
 #' Coefficients of a spec's statistics
@@ -258,10 +258,20 @@ spec_coef_index <- function(spec, coef) {
 #' @param node_attributes The nodes' attributes, as in [ergm_spec()]; by
 #'   default those of the fit's network.
 #' @return A list of `spec` and `coef` (one per statistic, [spec_coefs()]).
+#'   An `ergmkit_error` if the fit's network is directed or bipartite, or has
+#'   an edge in a dyad that a `blocks()` constraint fixes (the error names
+#'   the constraint and the edge), whatever `node_attributes`; if a `blocks()`
+#'   constraint selects other level pairs on `node_attributes` than on the
+#'   fit's network; or if, evaluated now, the constraints fix another number
+#'   of dyads than the fit did (their arguments changed since the fit). The
+#'   fit records no more than that number: a change of arguments that fixes
+#'   as many dyads cannot be seen.
 #' @export
 from_ergm <- function(fit, node_attributes = NULL) {
+  constraints <- frozen_constraints(fit$constraints)
+  check_fitted_network(fit, constraints, node_attributes)
   spec <- ergm_spec(
-    fit$formula, node_attributes %||% fit$network, fit$constraints
+    fit$formula, node_attributes %||% fit$network, constraints
   )
   list(spec = spec, coef = spec_coefs(spec, stats::coef(fit)))
 }
