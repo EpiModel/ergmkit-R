@@ -11,7 +11,23 @@ node_attribute_list <- function(x) {
     })
     return(stats::setNames(attribute_values, attribute_names))
   }
-  as.list(x)
+  check_attribute_names(as.list(x))
+}
+
+#' The nodes' attributes, checked: no name given twice, which `[[` and the
+#' engine would each resolve to a different column
+#'
+#' @param node_attributes The nodes' attributes, a named list.
+#' @noRd
+check_attribute_names <- function(node_attributes) {
+  attribute_names <- names(node_attributes)
+  given <- attribute_names[nzchar(attribute_names)]
+  if (anyDuplicated(given)) {
+    stop(ergmkit_error(
+      "attribute `", given[anyDuplicated(given)], "` is given twice"
+    ))
+  }
+  invisible(node_attributes)
 }
 
 #' The terms of a formula's right-hand side
