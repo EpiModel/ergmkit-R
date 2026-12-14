@@ -12,7 +12,7 @@ exponential-family random graph models (ERGMs) and separable temporal ERGMs
 \code{\link[=from_ergm]{from_ergm()}}, \code{\link[=spec_coefs]{spec_coefs()}}). The specs then drive tergm's time step
 (\code{\link[=simulate_stergm]{simulate_stergm()}}, \code{\link[=compile_stergm]{compile_stergm()}}) and exact draws from
 dyad-independent models (\code{\link[=simulate_exact]{simulate_exact()}}), on edgelists, so that any
-simulator (an EpiModel network step, for one) can call them.
+simulator can call them.
 }
 \section{Model specs}{
 

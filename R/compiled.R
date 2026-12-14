@@ -48,8 +48,7 @@ compile_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
 #' @param node_attributes The nodes' attributes now: a named list with every
 #'   attribute of the specs, raw values (as for [ergm_spec()]), one per node.
 #' @param edgelist The network now: a two-column matrix of 1-based positions
-#'   (row k of `node_attributes`), whole numbers, as in tergmLite's edgelists;
-#'   or `NULL`.
+#'   (row k of `node_attributes`), whole numbers; or `NULL`.
 #' @return `model`, invisibly (it is updated in place). An `ergmkit_error`
 #'   if `n_nodes` is not one whole number, or is under 2; an attribute is
 #'   missing or does not have `n_nodes` values; a value of a categorical

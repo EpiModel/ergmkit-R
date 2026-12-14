@@ -24,8 +24,8 @@
 #'   so far, then ends.
 #' @param discordance_fraction The probability that a proposal is drawn among
 #'   the dyads toggled during the step (tergm's 0.5; 0 for duration-1
-#'   networks, as EpiModel does). For `as_stergm_control()`, `NULL` takes it
-#'   from `tergm_control$MCMC.prop.args` (0.5 if not set).
+#'   networks). For `as_stergm_control()`, `NULL` takes it from
+#'   `tergm_control$MCMC.prop.args` (0.5 if not set).
 #' @param per_node `NULL` for tergm's rule, or a number of proposals per node
 #'   per step, from [calibrate_proposals()].
 #' @param separable `TRUE` for the separable step, which draws persistence

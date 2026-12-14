@@ -53,7 +53,6 @@ tergm's time step (\code{simulate(..., dynamic = TRUE)} on
 \code{~ Form(formation) + Persist(persistence)}): discordTNT proposals and
 tergm's adaptive number of them, by the Rust engine. With no persistence
 model, the step simulates the formation model alone from the current
-network, as EpiModel does for duration-1 networks (with
-\code{discordance_fraction = 0}). It compiles the model (\code{\link[=compile_stergm]{compile_stergm()}}),
-steps it and drops it.
+network, as for duration-1 networks (with \code{discordance_fraction = 0}). It
+compiles the model (\code{\link[=compile_stergm]{compile_stergm()}}), steps it and drops it.
 }

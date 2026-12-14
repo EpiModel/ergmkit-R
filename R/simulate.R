@@ -4,9 +4,8 @@
 #' `~ Form(formation) + Persist(persistence)`): discordTNT proposals and
 #' tergm's adaptive number of them, by the Rust engine. With no persistence
 #' model, the step simulates the formation model alone from the current
-#' network, as EpiModel does for duration-1 networks (with
-#' `discordance_fraction = 0`). It compiles the model ([compile_stergm()]),
-#' steps it and drops it.
+#' network, as for duration-1 networks (with `discordance_fraction = 0`). It
+#' compiles the model ([compile_stergm()]), steps it and drops it.
 #'
 #' @param edgelist The current edges: a two-column matrix of 1-based node
 #'   positions (row k of `node_attributes`), whole numbers, or `NULL` for

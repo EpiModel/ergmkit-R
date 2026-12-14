@@ -6,7 +6,7 @@
 #' [from_ergm()], [spec_coefs()]). The specs then drive tergm's time step
 #' ([simulate_stergm()], [compile_stergm()]) and exact draws from
 #' dyad-independent models ([simulate_exact()]), on edgelists, so that any
-#' simulator (an EpiModel network step, for one) can call them.
+#' simulator can call them.
 #'
 #' @section Model specs:
 #' A spec is the language-agnostic description the crate builds its models
