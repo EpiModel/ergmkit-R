@@ -11,8 +11,16 @@ cargo clippy --all-targets -- -D warnings                    # without serde
 cargo test --features serde                                  # internal, distribution, digest and public-API tests
 cargo test --no-default-features
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
-cargo package                                                # what a release would upload builds on its own
+cargo package --locked                                       # what a release would upload builds on its own
+./scripts/check-quickstart.sh                                # the quick-starts, in a crate of their own
 ```
+
+The doctests and examples see ergmkit's own dependencies, so they compile an import a user could not make
+(`use rand::...` without `rand` as a dependency). `scripts/check-quickstart.sh` builds the README's and the
+crate docs' quick-starts in a fresh crate with only the dependencies the README documents.
+
+`cargo package --locked` warns when `Cargo.lock` holds a yanked version, and CI fails on that warning: refresh
+the entry with `cargo update -p <crate>` rather than releasing against a version users can no longer resolve.
 
 Add `-j1` on small machines. The tests are compiled with optimizations (`[profile.test]` in `Cargo.toml`) and
 run in about 15 seconds once built. The minimum supported Rust version is 1.85 (`cargo check --all-targets --features serde`
@@ -41,8 +49,8 @@ test file covers.
 
 ## Adding a term
 
-[Extending](docs/wiki/09-Extending.md) lists the steps: the term and its change statistics, the enum, the spec
-(variant, JSON, checks, names), the binding and the tests. It also says what a new kind of attribute, a
+[Extending](docs/wiki/09-Extending.md) lists the steps, all in this crate: the term and its change statistics,
+the enum, the spec (variant, JSON, checks, its number and order of statistics, names) and the tests. It also says what a new kind of attribute, a
 proposal or a sampler would need. [Code walkthrough](docs/wiki/11-Code-walkthrough.md) follows a model from
 its spec to a step.
 
