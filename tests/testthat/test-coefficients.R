@@ -162,3 +162,84 @@ test_that("netest() estimates map through the generic interface", {
     spec_coefs(spec, rev(estimate$coef.form)), coef
   )
 })
+
+test_that("from_ergm() maps the fit's own names, checked against its terms", {
+  skip_if_not_installed("ergm")
+  nw <- as_network(test_network())
+  selected <- c(2, 3)
+  fit <- suppressMessages(ergm::ergm(
+    nw ~ edges + nodefactor("race", levels = selected)
+  ))
+  fitted <- stats::coef(fit)
+  selected <- rev(selected)
+  converted <- from_ergm(fit)
+  expect_identical(converted$coef[names(fitted)], c(fitted))
+  expect_identical(converted$coef[["nodefactor.race.B"]], 0)
+  reversed <- fit
+  reversed$coefficients <- rev(fit$coefficients)
+  expect_identical(from_ergm(reversed), converted)
+  selected <- c(1, 2)
+  expect_error(
+    from_ergm(fit), "not the statistics of its terms evaluated now",
+    class = "ergmkit_error"
+  )
+  selected <- c(2, 3)
+  renamed <- fit
+  names(renamed$coefficients)[2] <- "nodefactor.race.Z"
+  expect_error(
+    from_ergm(renamed), "`nodefactor.race.Z` matches no statistic",
+    class = "ergmkit_error"
+  )
+})
+
+test_that("a coefficient without a name is an error", {
+  spec <- ergm_spec(~edges, list())
+  unnamed <- stats::setNames(2, NA_character_)
+  expect_error(
+    spec_coefs(spec, unnamed), "coefficient 1 has no name",
+    class = "ergmkit_error"
+  )
+  expect_error(
+    spec_coef_index(spec, unnamed), "coefficient 1 has no name",
+    class = "ergmkit_error"
+  )
+})
+
+test_that("nodemix pairs map in either orientation", {
+  skip_if_not_installed("ergm")
+  nw <- as_network(test_network())
+  fit <- suppressMessages(ergm::ergm(
+    nw ~ edges + nodemix("race", levels = c("W", "H", "B"))
+  ))
+  fitted <- stats::coef(fit)
+  expect_true("mix.race.W.H" %in% names(fitted))
+  converted <- from_ergm(fit)
+  expect_identical(converted$coef[["mix.race.W.W"]], 0)
+  expect_identical(
+    converted$coef[["mix.race.H.W"]], fitted[["mix.race.W.H"]]
+  )
+  expect_identical(
+    sum(converted$coef != 0), sum(fitted != 0)
+  )
+  expect_identical(spec_coefs(converted$spec, rev(fitted)), converted$coef)
+})
+
+test_that("a numeric level selection made under another scipen holds", {
+  skip_if_not_installed("ergm")
+  nw <- network::set.vertex.attribute(
+    as_network(test_network()), "big", rep(c(1e5, 2e5), 30)
+  )
+  fit <- fit_under(100, nw ~ edges + nodematch("big", levels = "200000"))
+  converted <- from_ergm(fit)
+  expect_identical(
+    converted$spec$definition$terms[[2]]$levels, list("2e+05")
+  )
+  node_attributes <- list(big = rep(c(1e5, 2e5), 30))
+  change <- change_stats(
+    converted$spec, node_attributes, NULL, 60, rbind(c(2, 4), c(1, 3))
+  )
+  expect_identical(unname(change[, "nodematch.big"]), c(1, 0))
+  expect_identical(
+    unname(converted$coef), unname(stats::coef(fit))
+  )
+})

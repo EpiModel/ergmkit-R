@@ -18,7 +18,8 @@
 #'   terms with a statistic per level or pair of levels; the statistics they
 #'   drop get coefficient 0. For selections applied directly by `nodematch()`
 #'   and `blocks()`, positions must be whole and in range, logical selections
-#'   cannot be longer than the levels, and labels must match existing levels.
+#'   cannot be longer than the levels, and labels must match existing levels,
+#'   a number's as R writes it in either notation (`2e+05` or `200000`).
 #'   Use `I()` to match numeric values or factor labels directly.
 #' - **Constraints:** `blocks(attr, levels, levels2)`, as structural zeros. In
 #'   a STERGM step they are -Inf terms, so blocked dyads are proposed and
@@ -265,9 +266,16 @@ spec_coef_index <- function(spec, coef) {
   spellings <- statistic_spellings(spec$definition)
   statistic_of_spelling <- rep(seq_along(spellings), lengths(spellings))
   spelled <- unlist(spellings)
+  if (anyNA(names(coef))) {
+    stop(ergmkit_error(
+      "coefficient ", which(is.na(names(coef)))[1], " has no name (NA)"
+    ))
+  }
   coef_names <- sub("^offset\\((.*)\\)$", "\\1", names(coef))
   index <- vapply(seq_along(coef_names), function(k) {
-    statistics <- unique(statistic_of_spelling[spelled == coef_names[k]])
+    statistics <- unique(
+      statistic_of_spelling[which(spelled == coef_names[k])]
+    )
     if (length(statistics) != 1) {
       stop(ergmkit_error(
         "coefficient `", names(coef)[k], "` matches ",
@@ -322,11 +330,14 @@ statistic_spellings <- function(definition) {
       nodemix = {
         labels <- lapply(level_labels[[attribute]], label_spellings)
         pairs <- which(upper.tri(diag(length(labels)), diag = TRUE), TRUE)
+        # a fit whose levels come in another order writes a pair reversed
         lapply(seq_len(nrow(pairs)), function(k) {
-          joined_spellings(
-            "mix.", attribute, ".", labels[[pairs[k, 1]]], ".",
-            labels[[pairs[k, 2]]]
-          )
+          first <- labels[[pairs[k, 1]]]
+          second <- labels[[pairs[k, 2]]]
+          unique(c(
+            joined_spellings("mix.", attribute, ".", first, ".", second),
+            joined_spellings("mix.", attribute, ".", second, ".", first)
+          ))
         })
       },
       nodecov = list(paste0("nodecov.", attribute)),
@@ -378,9 +389,11 @@ label_spellings <- function(label) {
 
 #' The spec and coefficients of an ergm fit
 #'
-#' The coefficients are mapped by position on the fit's terms, named as ergm
-#' names them in this session: the map does not depend on the `scipen` of
-#' the session that made the fit.
+#' The fit's coefficients are mapped by their names, as by [spec_coefs()],
+#' so the map does not depend on the `scipen` of the session that made the
+#' fit. The fit's terms, evaluated again in this session, must have the same
+#' statistics: an `ergmkit_error` otherwise (their arguments changed since
+#' the fit).
 #'
 #' @param fit An `ergm` object.
 #' @param node_attributes The nodes' attributes, as in [ergm_spec()]; by
@@ -391,25 +404,34 @@ from_ergm <- function(fit, node_attributes = NULL) {
   spec <- ergm_spec(
     fit$formula, node_attributes %||% fit$network, fit$constraints
   )
-  list(spec = spec, coef = spec_coefs(spec, fitted_coefs(fit)))
+  list(spec = spec, coef = spec_coefs(spec, fitted_coefs(fit, spec)))
 }
 
-#' A fit's coefficients, named by position with ergm's names of its terms'
-#' statistics in this session
+#' A fit's coefficients, checked against its terms evaluated in this session:
+#' their names must map onto the same statistics of `spec`
 #'
 #' @param fit An `ergm` object.
+#' @param spec The fit's `ergmkit_spec`.
 #' @noRd
-fitted_coefs <- function(fit) {
+fitted_coefs <- function(fit, spec) {
   coef <- stats::coef(fit)
+  fitted_index <- spec_coef_index(spec, coef)
   model <- ergm::ergm_model(fit$formula, fit$network)
-  coef_names <- ergm::param_names(model, canonical = FALSE)
-  if (length(coef_names) != length(coef)) {
+  rebuilt_names <- ergm::param_names(model, canonical = FALSE)
+  rebuilt_index <- tryCatch(
+    spec_coef_index(
+      spec, stats::setNames(seq_along(rebuilt_names), rebuilt_names)
+    ),
+    ergmkit_error = function(e) NULL
+  )
+  if (is.null(rebuilt_index) || !setequal(rebuilt_index, fitted_index)) {
     stop(ergmkit_error(
-      "the fit has ", length(coef), " coefficients, its terms ",
-      length(coef_names), " statistics"
+      "the fit's coefficients (", toString(names(coef)), ") are not the ",
+      "statistics of its terms evaluated now (", toString(rebuilt_names),
+      "): their arguments changed since the fit?"
     ))
   }
-  stats::setNames(coef, coef_names)
+  coef
 }
 
 #' Change statistics

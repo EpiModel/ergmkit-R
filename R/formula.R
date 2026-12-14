@@ -219,7 +219,18 @@ select_levels <- function(selection, all_levels, unsupported) {
     return(all_levels[selection])
   }
   values <- as.character(selection)
-  positions <- match(values, as.character(all_levels))
+  level_texts <- if (is.numeric(all_levels)) {
+    lapply(all_levels, number_spellings)
+  } else {
+    as.list(as.character(all_levels))
+  }
+  positions <- vapply(values, function(value) {
+    found <- which(vapply(level_texts, `%in%`, x = value, logical(1)))
+    if (length(found) > 1) {
+      unsupported(paste0(" (levels: ", value, " is several levels' text)"))
+    }
+    if (length(found)) found else NA_integer_
+  }, integer(1), USE.NAMES = FALSE)
   if (anyNA(positions)) {
     unknown <- unique(values[is.na(positions)])
     unsupported(paste0(" (levels: not a level: ", toString(unknown), ")"))
