@@ -1,5 +1,7 @@
 ^src/rust/target$
 ^README\.md$
+^LICENSE$
+^CITATION\.cff$
 ^\.gitignore$
 ^\.lintr$
 ^AGENTS\.md$

@@ -1,0 +1,29 @@
+author <- person(
+  "Adrien", "Le Guillou",
+  comment = c(ORCID = "0000-0002-4791-418X")
+)
+
+bibentry(
+  bibtype = "Manual",
+  header = "To cite the R package ergmkit in publications use:",
+  title = paste(
+    "{ergmkit}: Simulation of {ERGMs} and {STERGMs}",
+    "with the Rust Engine ergmkit"
+  ),
+  author = author,
+  # the year of the package's date, when its DESCRIPTION gives one
+  year = if (!is.null(meta$Date)) substr(meta$Date, 1, 4),
+  note = paste("R package version", meta$Version),
+  url = "https://github.com/EpiModel/ergmkit-R"
+)
+
+bibentry(
+  bibtype = "Manual",
+  header = "and the Rust engine ergmkit it builds on:",
+  title = "{ergmkit}",
+  author = author,
+  year = "2026",
+  note = "Rust crate version 0.1.0",
+  doi = "10.5281/zenodo.25245982",
+  url = "https://github.com/EpiModel/ergmkit"
+)

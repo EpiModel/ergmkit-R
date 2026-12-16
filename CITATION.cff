@@ -1,0 +1,31 @@
+cff-version: 1.2.0
+message: "If you use the R package ergmkit, please cite it as below, with the Rust engine ergmkit it builds on (in references)."
+title: "ergmkit: Simulation of ERGMs and STERGMs with the Rust Engine ergmkit"
+type: software
+abstract: "R package for the Rust crate ergmkit: simulation of exponential-family random graph models (ERGMs) and separable temporal ERGMs (STERGMs), tergm's time step and exact draws from dyad-independent ERGMs, from ergm formulas and fits."
+authors:
+  - given-names: Adrien
+    family-names: Le Guillou
+    orcid: "https://orcid.org/0000-0002-4791-418X"
+    affiliation: "Vieillissement, Fragilité - EA 3797 - VIEFRA, Université de Reims Champagne-Ardenne; EpiModel Lab, Rollins School of Public Health, Emory University"
+license: GPL-3.0-only
+repository-code: "https://github.com/EpiModel/ergmkit-R"
+keywords:
+  - r
+  - ergm
+  - stergm
+  - network
+  - epidemiology
+references:
+  - type: software
+    title: "ergmkit"
+    abstract: "The Rust engine of this package: simulation of ERGMs and separable temporal ERGMs (STERGMs)."
+    authors:
+      - given-names: Adrien
+        family-names: Le Guillou
+        orcid: "https://orcid.org/0000-0002-4791-418X"
+    version: "0.1.0"
+    doi: "10.5281/zenodo.25245982"
+    date-released: "2026-12-15"
+    license: GPL-3.0-only
+    repository-code: "https://github.com/EpiModel/ergmkit"
