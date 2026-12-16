@@ -232,3 +232,48 @@ test_that("specs survive JSON", {
   expect_error(suppressWarnings(read_spec(spec_json(spec))))
   expect_error(parse_spec(path))
 })
+
+test_that("a spec's numbers and names survive saving", {
+  one_dyad <- matrix(1:2, nrow = 1)
+  pow <- 1 + .Machine$double.eps
+  spec <- ergm_spec(~ absdiff("x", pow = pow), list(x = 1:2))
+  path <- tempfile(fileext = ".json")
+  spec_json(spec, path)
+  expect_identical(spec$names, "absdiff1.x")
+  for (back in list(parse_spec(spec_json(spec)), read_spec(path))) {
+    expect_identical(back$definition, spec$definition)
+    expect_identical(back$names, spec$names)
+    expect_gt(change_stats(back, list(x = c(0, 2)), NULL, 2, one_dyad)[1], 2)
+  }
+  # 15 significant digits where they read back as the same double, else 17
+  powers <- ergm_spec(
+    ~ absdiff("x", pow = 1e-4) + absdiff("x", pow = 1 / 3), list(x = 1:2)
+  )
+  expect_identical(
+    vapply(parse_spec(powers$json)$definition$terms, `[[`, 0, "pow"),
+    c(1e-4, 1 / 3)
+  )
+  expect_match(powers$json, '"pow":0.0001}', fixed = TRUE)
+  expect_match(powers$json, '"pow":0.33333333333333331}', fixed = TRUE)
+})
+
+test_that("parse_spec() parses text only, read_spec() reads a file", {
+  spec <- ergm_spec(~edges, list())
+  path <- tempfile(fileext = ".json")
+  spec_json(spec, path)
+  # the path of a spec's file is text, and not JSON
+  expect_error(
+    parse_spec(path), "model spec: invalid JSON",
+    class = "ergmkit_error"
+  )
+  expect_identical(read_spec(path)$definition, spec$definition)
+  text <- spec_json(spec)
+  expect_identical(parse_spec(text)$definition, spec$definition)
+  expect_identical(
+    parse_spec(strsplit(text, "\n")[[1]])$definition, spec$definition
+  )
+  expect_error(
+    parse_spec(c("{", '"ergmkit": 1,')), "model spec: invalid JSON",
+    class = "ergmkit_error"
+  )
+})

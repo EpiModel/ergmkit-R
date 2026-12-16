@@ -76,9 +76,24 @@ node_pairs <- function(pairs, name) {
   c(pairs[, 1], pairs[, 2])
 }
 
-#' A list as JSON for the engine: numbers to 17 significant digits, so that
-#' each reads back as the same double
+#' A list as JSON for the engine: each number, or vector of numbers, in 15
+#' significant digits when that reads back as the same doubles, else in 17,
+#' which always does
 #' @noRd
 engine_json <- function(x) {
-  as.character(jsonlite::toJSON(x, auto_unbox = TRUE, digits = I(17)))
+  exact <- rapply(x, function(value) {
+    if (!is.double(value)) {
+      return(value)
+    }
+    written <- jsonlite::toJSON(value, auto_unbox = TRUE, digits = NA)
+    read_back <- as.numeric(unlist(jsonlite::parse_json(written)))
+    if (identical(read_back, as.numeric(value))) {
+      return(value)
+    }
+    jsonlite::toJSON(value, auto_unbox = TRUE, digits = I(17))
+  }, how = "replace")
+  as.character(jsonlite::toJSON(
+    exact,
+    auto_unbox = TRUE, digits = NA, json_verbatim = TRUE
+  ))
 }

@@ -117,9 +117,7 @@ ergm_spec <- function(formula, node_attributes, constraints = NULL) {
 #' @param json The definition as JSON, or `NULL` to write it.
 #' @noRd
 new_spec <- function(definition, attribute_levels, json = NULL) {
-  json <- json %||% as.character(
-    jsonlite::toJSON(definition, auto_unbox = TRUE, digits = NA)
-  )
+  json <- json %||% engine_json(definition)
   n_statistics <- engine_value(.Call(wrap__rs_spec_n_stats, json))
   statistic_names <- vapply(
     statistic_spellings(definition, attribute_levels), `[[`, "", 1
@@ -185,8 +183,10 @@ print.ergmkit_spec <- function(x, ...) {
 #' @param spec An `ergmkit_spec` ([ergm_spec()]).
 #' @param file A path: to write to (`NULL` to return the text), or to read
 #'   from.
-#' @param text JSON text: one string, or lines.
-#' @return `spec_json()`: the JSON text (invisibly when written to `file`).
+#' @param text JSON text: one string, or lines. Never a file name or a URL:
+#'   [read_spec()] reads a file.
+#' @return `spec_json()`: the JSON text (invisibly when written to `file`),
+#'   each number in it written to read back as the same double.
 #'   `read_spec()` and `parse_spec()`: an `ergmkit_spec`.
 #' @examples
 #' # the crate's reference example: every term, a numeric attribute, blocks()
@@ -217,7 +217,8 @@ read_spec <- function(file) {
 parse_spec <- function(text) {
   text <- paste(text, collapse = "\n")
   definition <- tryCatch(
-    jsonlite::fromJSON(text, simplifyVector = FALSE),
+    # text only: fromJSON() would read a short string as a file or a URL
+    jsonlite::parse_json(text, simplifyVector = FALSE),
     error = function(e) {
       stop(ergmkit_error("model spec: invalid JSON: ", conditionMessage(e)))
     }
