@@ -110,6 +110,7 @@ test_that("a missing string is no level, even beside a label \"NA\"", {
 })
 
 test_that("values of another type than the levels match their labels", {
+  # accepted values in the levels' order
   cases <- list(
     list(
       levels = 1:2,
@@ -131,8 +132,8 @@ test_that("values of another type than the levels match their labels", {
     list(
       levels = c(FALSE, TRUE),
       accepted = list(
-        c(TRUE, FALSE), c("TRUE", "FALSE"), factor(c("TRUE", "FALSE")),
-        c(1L, 0L)
+        c(FALSE, TRUE), c("FALSE", "TRUE"), factor(c("FALSE", "TRUE")),
+        c(0L, 1L)
       ),
       refused = list(c("1", "0"))
     ),
@@ -149,14 +150,17 @@ test_that("values of another type than the levels match their labels", {
       ergm_spec(~ nodefactor("g"), list(g = case$levels))
     })
     for (model_spec in list(spec, saved(spec))) {
+      # both nodes of the dyad in one level, so that swapped codes show
       for (values in case$accepted) {
-        expect_identical(
-          unname(
-            change_stats(model_spec, list(g = values), NULL, 2, one_dyad)
-          ),
-          matrix(c(1, 1), nrow = 1),
-          label = deparse1(values)
-        )
+        for (level in 1:2) {
+          expect_identical(
+            unname(change_stats(
+              model_spec, list(g = values[c(level, level)]), NULL, 2, one_dyad
+            )),
+            matrix(replace(c(0, 0), level, 2), nrow = 1),
+            label = paste(deparse1(values), "level", level)
+          )
+        }
       }
       for (values in case$refused) {
         expect_error(
@@ -167,6 +171,162 @@ test_that("values of another type than the levels match their labels", {
       }
     }
   }
+})
+
+test_that("a logical takes its own label, then its number's; a number too", {
+  change_of <- function(model_spec, values) {
+    n_nodes <- length(values)
+    dyads <- matrix(seq_len(n_nodes), ncol = 2, byrow = TRUE)
+    change_stats(model_spec, list(g = values), NULL, n_nodes, dyads)
+  }
+  # each dyad within one level; `as_labels`, the labels the values must take
+  cases <- list(
+    list(labels = c("1", "TRUE"), values = c(1, 1), as_labels = c("1", "1")),
+    list(
+      labels = c("1", "TRUE"), values = c(TRUE, TRUE),
+      as_labels = c("TRUE", "TRUE")
+    ),
+    list(
+      labels = c("0", "1", "FALSE", "TRUE"), values = c(1, 1, 0, 0),
+      as_labels = c("1", "1", "0", "0")
+    ),
+    list(
+      labels = c("0", "1", "FALSE", "TRUE"),
+      values = c(TRUE, TRUE, FALSE, FALSE),
+      as_labels = c("TRUE", "TRUE", "FALSE", "FALSE")
+    ),
+    list(
+      labels = c("0", "1"), values = c(TRUE, TRUE, FALSE, FALSE),
+      as_labels = c("1", "1", "0", "0")
+    ),
+    list(
+      labels = c("FALSE", "TRUE"), values = c(1, 1, 0, 0),
+      as_labels = c("TRUE", "TRUE", "FALSE", "FALSE")
+    )
+  )
+  for (case in cases) {
+    spec <- ergm_spec(~ nodefactor("g"), list(g = case$labels))
+    for (model_spec in list(spec, saved(spec))) {
+      expect_identical(
+        change_of(model_spec, case$values),
+        change_of(model_spec, case$as_labels),
+        label = deparse1(case[c("labels", "values")])
+      )
+    }
+  }
+})
+
+test_that("strings match in UTF-8 whatever their encoding, saved or not", {
+  # two texts, one byte sequence: `latin1` in Latin-1, `utf8` in UTF-8
+  latin1 <- iconv("\u00c3\u00a9", "UTF-8", "latin1")
+  utf8 <- "\u00e9"
+  expect_identical(charToRaw(latin1), charToRaw(utf8))
+  g <- c(latin1, utf8, "B")
+  spec <- ergm_spec(~ nodefactor("g"), list(g = g))
+  column <- function(value) match(paste0("nodefactor.g.", value), spec$names)
+  expected <- matrix(0, 2, 3)
+  expected[1, column(c(latin1, "B"))] <- 1
+  expected[2, column(c(utf8, "B"))] <- 1
+  dyads <- rbind(c(1, 3), c(2, 3))
+  with_na <- ergm_spec(~ nodefactor("g"), list(g = c(latin1, "NA")))
+  for (saving in c(FALSE, TRUE)) {
+    model_spec <- if (saving) saved(spec) else spec
+    for (values in list(g, factor(g))) {
+      expect_identical(
+        unname(change_stats(model_spec, list(g = values), NULL, 3, dyads)),
+        expected,
+        label = paste(class(values), if (saving) "saved")
+      )
+    }
+    model_spec <- if (saving) saved(with_na) else with_na
+    for (values in list(c(latin1, NA), factor(c(latin1, NA)))) {
+      expect_error(
+        change_stats(model_spec, list(g = values), NULL, 2, one_dyad),
+        "node 2 has the value NA, not one of the levels",
+        class = "ergmkit_error", label = class(values)
+      )
+    }
+    expect_identical(
+      unname(change_stats(
+        model_spec, list(g = c(latin1, "NA")), NULL, 2, one_dyad
+      )),
+      matrix(c(1, 1), nrow = 1)
+    )
+  }
+})
+
+test_that("a sync codes strings in UTF-8 whatever their encoding", {
+  latin1 <- iconv("\u00c3\u00a9", "UTF-8", "latin1")
+  g <- rep(c(latin1, "\u00e9", "B"), 10)
+  spec <- ergm_spec(~ edges + nodefactor("g"), list(g = g))
+  for (model_spec in list(spec, saved(spec))) {
+    synced <- function(values) {
+      model <- compile_stergm(
+        NULL, 30, model_spec, NULL, c(-2, 1.5, -1.5, 0.5), NULL,
+        list(g = enc2utf8(g)), stergm_control(exact = "types")
+      )
+      compiled_sync(model, 30, list(g = values), NULL)
+    }
+    reordered <- rev(g)
+    by_utf8 <- compiled_step(synced(enc2utf8(reordered)), 2, seed = 1)
+    for (values in list(reordered, factor(reordered))) {
+      expect_identical(
+        compiled_step(synced(values), 2, seed = 1), by_utf8,
+        label = class(values)
+      )
+    }
+  }
+})
+
+test_that("a number that writes a level's label: refused, matched read back", {
+  levels_g <- rep(c(0.3, 0.7), 10)
+  values <- replace(levels_g, 1, 0.1 + 0.2)
+  expect_false(values[1] == 0.3)
+  spec <- ergm_spec(~ edges + nodefactor("g"), list(g = levels_g))
+  compile <- function(model_spec, g) {
+    compile_stergm(
+      NULL, 20, model_spec, NULL, c(-2, 1, -1), NULL, list(g = g),
+      stergm_control(exact = "types")
+    )
+  }
+  refused <- "node 1 has the value 0.30000000000000004, not one of the levels"
+  expect_error(
+    change_stats(spec, list(g = values), NULL, 20, one_dyad), refused,
+    class = "ergmkit_error"
+  )
+  expect_error(compile(spec, values), refused, class = "ergmkit_error")
+  expect_error(
+    compiled_sync(compile(spec, levels_g), 20, list(g = values), NULL),
+    refused,
+    class = "ergmkit_error"
+  )
+  # read back, the spec has only the label "0.3", which 0.1 + 0.2 writes too
+  read_back <- saved(spec)
+  expect_identical(
+    change_stats(read_back, list(g = values), NULL, 20, one_dyad),
+    change_stats(read_back, list(g = levels_g), NULL, 20, one_dyad)
+  )
+  by_level <- compiled_step(compile(read_back, levels_g), 1, seed = 1)
+  expect_identical(
+    compiled_step(compile(read_back, values), 1, seed = 1), by_level
+  )
+  synced <- compiled_sync(
+    compile(read_back, levels_g), 20, list(g = values), NULL
+  )
+  expect_identical(compiled_step(synced, 1, seed = 1), by_level)
+  # a logical, as 1, against a level R writes "1"
+  spec <- ergm_spec(~ nodefactor("g"), list(g = c(1 + 2^-52, 2)))
+  expect_error(
+    change_stats(spec, list(g = c(TRUE, TRUE)), NULL, 2, one_dyad),
+    "node 1 has the value 1, not one of the levels",
+    class = "ergmkit_error"
+  )
+  expect_identical(
+    unname(change_stats(
+      saved(spec), list(g = c(TRUE, TRUE)), NULL, 2, one_dyad
+    )),
+    matrix(c(2, 0), nrow = 1)
+  )
 })
 
 test_that("a sync codes strings by label, saved or not; refused, it is void", {

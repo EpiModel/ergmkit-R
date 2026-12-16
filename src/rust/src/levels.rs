@@ -1,9 +1,12 @@
 //! The coding of attributes: raw R values to the codes of a categorical
-//! attribute's levels, as R's `match()` would, or to the values of a numeric
-//! one. Numbers and logicals match numeric or logical levels by value; every
-//! other value, and numbers and logicals against other levels, match the
-//! spec's labels, so that a spec read back, which has only labels, codes
-//! values alike.
+//! attribute's levels, or to the values of a numeric one. The rule is the
+//! package's (`spec_json()`'s help), not R's `match()`. Numbers and logicals
+//! match numeric or logical levels by value. Against labels only (string
+//! levels, or any spec read back): a string or a factor's label matches the
+//! level with that label; a number, the label R writes for it, or for 0 and 1
+//! the label `FALSE` or `TRUE` if none writes it; a logical, its text, else
+//! its number's label. Strings come in UTF-8, as the labels: the R side
+//! converts them.
 
 use crate::error;
 use ergmkit::{AttributeColumn, Columns, ModelSpec};
@@ -91,8 +94,8 @@ fn number_key(v: f64) -> u64 {
     if v == 0.0 { 0 } else { v.to_bits() }
 }
 
-/// The code of the integer `v` in dense levels (`Levels::Dense`), `u32::MAX`
-/// for no level.
+/// The code of the integer `v` in dense levels (`NumericLevels::Dense`),
+/// `u32::MAX` for no level.
 fn dense_code(min: i64, table: &[u32], v: i64) -> u32 {
     match v
         .checked_sub(min)
@@ -155,8 +158,8 @@ fn codes_of_texts(codes: &HashMap<String, u32>, v: f64) -> Vec<u32> {
     found
 }
 
-/// The code of the number `v` in dense levels (`Levels::Dense`), `u32::MAX`
-/// for no level.
+/// The code of the number `v` in dense levels (`NumericLevels::Dense`),
+/// `u32::MAX` for no level.
 fn dense_code_of_number(min: i64, table: &[u32], v: f64) -> u32 {
     whole_i64(v).map_or(u32::MAX, |v| dense_code(min, table, v))
 }
@@ -266,8 +269,8 @@ impl Levels {
     fn code_of_number(&self, v: f64) -> Option<u32> {
         match &self.values {
             Some(values) => values.code_of(v),
-            // as R's match(), a number against labels is its text, here in
-            // either notation; two labels for its two texts match neither
+            // a number against labels: the one R writes for it, in either
+            // notation; two labels for its two texts match neither
             None => match codes_of_texts(&self.labels, v)[..] {
                 [code] => Some(code),
                 // 0 and 1 as `FALSE` and `TRUE`, when no label writes them
@@ -337,8 +340,8 @@ impl Levels {
                     .map_err(|node| outside(node, &number_text(values[node])));
             }
         }
-        // as R's match(), a logical against labels is its text, or, as
-        // `TRUE == 1`, its number's
+        // a logical against labels: its text, or, as `TRUE == 1`, its
+        // number's label
         if let (None, Some(values)) = (&self.values, x.as_logical_slice()) {
             return values
                 .iter()

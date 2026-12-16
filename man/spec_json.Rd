@@ -36,16 +36,21 @@ A categorical attribute's levels are saved as their text, as R writes them
 (\code{as.character()}, 15 significant digits), a number's with \code{.} as decimal
 mark whatever \code{OutDec}, and no padding.
 
-Nodes' values match levels by label, so that a spec read back matches them
-as the spec did. A string or a factor's label must be a level's label,
-whatever the attribute's type: \code{"01"} is not the level \code{1}. A number
+Nodes' values match levels by label. A string or a factor's label must be
+a level's label, whatever the attribute's type: \code{"01"} is not the level
+\code{1}. Strings are compared in UTF-8, whatever their encoding. A number
 matches the level whose label R writes for it, in fixed or in scientific
 notation (\code{0.0001} or \code{1e-04}), and a number that two labels write is
 refused. A logical matches its text, \code{"TRUE"} or \code{"FALSE"}. As in R, \code{TRUE}
 is 1 and \code{FALSE} is 0: each matches the other's label when its own is not
-a level. Against the numeric or logical levels of a spec not read back,
-numbers and logicals match by value. A missing value matches no level, not
-even one labelled \code{"NA"}.
+a level. A missing value matches no level, not even one labelled \code{"NA"}.
+
+A spec not read back matches numbers and logicals against numeric or
+logical levels by value instead, exactly. Read back, a spec matches values
+as it did, with one exception: a number, or a logical as 0 or 1, that is
+not a level but that R writes as a level's label, in 15 significant
+digits, as \code{0.1 + 0.2} for the level \code{0.3}. The spec refuses it; read
+back, it matches that level.
 }
 \examples{
 # the crate's reference example: every term, a numeric attribute, blocks()

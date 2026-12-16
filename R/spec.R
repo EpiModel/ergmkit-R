@@ -179,16 +179,21 @@ print.ergmkit_spec <- function(x, ...) {
 #' (`as.character()`, 15 significant digits), a number's with `.` as decimal
 #' mark whatever `OutDec`, and no padding.
 #'
-#' Nodes' values match levels by label, so that a spec read back matches them
-#' as the spec did. A string or a factor's label must be a level's label,
-#' whatever the attribute's type: `"01"` is not the level `1`. A number
+#' Nodes' values match levels by label. A string or a factor's label must be
+#' a level's label, whatever the attribute's type: `"01"` is not the level
+#' `1`. Strings are compared in UTF-8, whatever their encoding. A number
 #' matches the level whose label R writes for it, in fixed or in scientific
 #' notation (`0.0001` or `1e-04`), and a number that two labels write is
 #' refused. A logical matches its text, `"TRUE"` or `"FALSE"`. As in R, `TRUE`
 #' is 1 and `FALSE` is 0: each matches the other's label when its own is not
-#' a level. Against the numeric or logical levels of a spec not read back,
-#' numbers and logicals match by value. A missing value matches no level, not
-#' even one labelled `"NA"`.
+#' a level. A missing value matches no level, not even one labelled `"NA"`.
+#'
+#' A spec not read back matches numbers and logicals against numeric or
+#' logical levels by value instead, exactly. Read back, a spec matches values
+#' as it did, with one exception: a number, or a logical as 0 or 1, that is
+#' not a level but that R writes as a level's label, in 15 significant
+#' digits, as `0.1 + 0.2` for the level `0.3`. The spec refuses it; read
+#' back, it matches that level.
 #'
 #' @inherit ergm_spec seealso
 #' @param spec An `ergmkit_spec` ([ergm_spec()]).
@@ -587,20 +592,35 @@ change_stats <- function(spec, node_attributes, edgelist, n_nodes, dyads) {
   )
 }
 
-#' The attributes a spec reads, in its order: `values`, their raw vectors in
-#' `node_attributes` (coded on the Rust side, as `match()` would), and
-#' `levels`, each categorical one's levels (`NULL` for a numeric one). Empty
-#' lists for no spec.
+#' The attributes a spec reads, in its order: `values`, their vectors in
+#' `node_attributes` with strings in UTF-8 (coded on the Rust side, by the
+#' rule [spec_json()] states), and `levels`, each categorical one's levels
+#' (`NULL` for a numeric one). Empty lists for no spec.
 #' @noRd
 spec_columns <- function(spec, node_attributes) {
   check_attribute_names(node_attributes)
   attribute_specs <- spec$definition$attributes
   list(
     values = lapply(attribute_specs, function(attribute) {
-      node_attributes[[attribute$name]]
+      utf8_values(node_attributes[[attribute$name]])
     }),
     levels = lapply(attribute_specs, function(attribute) {
       if (!isTRUE(attribute$numeric)) spec$levels[[attribute$name]]
     })
   )
+}
+
+#' An attribute's values with their strings, or a factor's labels, in UTF-8,
+#' as the spec's labels are: the Rust side compares their bytes. A missing
+#' string stays missing, and a vector already in UTF-8 is not copied.
+#' @noRd
+utf8_values <- function(values) {
+  if (is.character(values)) {
+    return(enc2utf8(values))
+  }
+  labels <- attr(values, "levels")
+  if (is.factor(values) && is.character(labels)) {
+    attr(values, "levels") <- enc2utf8(labels)
+  }
+  values
 }
