@@ -4,3 +4,4 @@
 ^\.lintr$
 ^AGENTS\.md$
 ^docs$
+^\.git$

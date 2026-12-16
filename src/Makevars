@@ -2,16 +2,25 @@
 # dependencies, including ergmkit, before linking the static library.
 # CARGO_BUILD_JOBS: 1 by default, for small machines.
 # Paths relative to src/, where R runs make: the checkout's may hold spaces.
+# The target is CARGO_BUILD_TARGET, or rustc's host, always given to Cargo: a
+# target in Cargo's configuration cannot move the archive elsewhere.
+# rustc's and cargo's versions go first to the install log: R CMD check reads it.
 TARGET_DIR = rust/target
-LIBDIR = $(TARGET_DIR)/release
-STATLIB = $(LIBDIR)/libergmkit_r.a
-PKG_LIBS = -L$(LIBDIR) -lergmkit_r -lm
+# the archive of this build, copied from Cargo's output, and the only one linked
+STATLIB = $(TARGET_DIR)/libergmkit_r.a
+PKG_LIBS = -L$(TARGET_DIR) -lergmkit_r -lm
 CARGO_BUILD_JOBS ?= 1
 
 $(SHLIB): cargo_build
 
 cargo_build:
-	cargo build --lib --release --locked --manifest-path=rust/Cargo.toml \
-	  --target-dir $(TARGET_DIR) -j $(CARGO_BUILD_JOBS)
+	"$${RUSTC:-rustc}" --version
+	cargo --version
+	rm -f $(STATLIB)
+	target="$${CARGO_BUILD_TARGET:-$$("$${RUSTC:-rustc}" -vV | sed -n 's/^host: //p')}" && \
+	  test -n "$$target" && \
+	  cargo build --lib --release --locked --manifest-path=rust/Cargo.toml \
+	    --target-dir $(TARGET_DIR) --target "$$target" -j $(CARGO_BUILD_JOBS) && \
+	  cp "$(TARGET_DIR)/$$target/release/libergmkit_r.a" $(STATLIB)
 
 .PHONY: cargo_build
