@@ -70,7 +70,9 @@ within a step.
 another network.
 }
 
-Any other term, argument or constraint is an error that names it.
+Any other term, argument or constraint is an error that names it. A
+formula or constraints formula with a missing side, or a sum missing an
+operand, is an error before anything in either formula is evaluated.
 }
 
 \examples{

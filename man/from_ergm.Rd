@@ -31,9 +31,9 @@ statistics; their level selections must pick the same levels on
 \code{node_attributes} as on the fit's network; and the spec's counts of edges
 and categories on the fit's network must be the fit's (\code{nw.stats}): an
 \code{ergmkit_error} otherwise (their arguments changed since the fit, or a
-level selection names a level the fit did not match). The fit's
-constraints are read as \code{\link[=ergm_spec]{ergm_spec()}} reads them, a proposal named on
-their left-hand side included.
+level selection names a level the fit did not match). The fit's formula
+and constraints are read as \code{\link[=ergm_spec]{ergm_spec()}} reads them, a proposal named on
+the constraints' left-hand side included.
 }
 \details{
 These checks are all that a fit allows: it keeps its formula, whose

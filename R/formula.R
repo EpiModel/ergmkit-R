@@ -65,16 +65,28 @@ rhs_terms <- function(formula) {
   split_sum(formula[[length(formula)]])
 }
 
-#' A constraints formula as a one-sided formula of its constraints, checked
-#' as ergm takes it: `~ constraints`, or `"proposal" ~ constraints`, whose
-#' left-hand side evaluates to the name of one of ergm's proposals. That name
-#' chooses ergm's sampler, not the engine's: it is dropped.
-#'
-#' @param constraints `NULL`, or a constraints formula.
+#' Stops unless `formula` is a model formula of sound structure: `~ terms` or
+#' `network ~ terms`, no side missing and no sum missing an operand. Nothing
+#' in it is evaluated.
 #' @noRd
-constraint_formula <- function(constraints) {
+check_model_formula <- function(formula) {
+  if (!is_formula(formula)) {
+    stop(ergmkit_error(
+      "`formula` must be a formula (`~ terms` or `network ~ terms`, no side ",
+      "missing), not ", deparse1(formula)
+    ))
+  }
+  rhs_terms(formula)
+  invisible(formula)
+}
+
+#' Stops unless `constraints` is `NULL` or a constraints formula of sound
+#' structure: `~ constraints` or `"proposal" ~ constraints`, no side missing
+#' and no sum missing an operand. Nothing in it is evaluated.
+#' @noRd
+check_constraints_formula <- function(constraints) {
   if (is.null(constraints)) {
-    return(NULL)
+    return(invisible(NULL))
   }
   if (!is_formula(constraints)) {
     stop(ergmkit_error(
@@ -82,6 +94,23 @@ constraint_formula <- function(constraints) {
       "`\"proposal\" ~ constraints`, no side missing), not ",
       deparse1(constraints)
     ))
+  }
+  rhs_terms(constraints)
+  invisible(constraints)
+}
+
+#' A constraints formula as a one-sided formula of its constraints, checked
+#' as ergm takes it: `~ constraints`, or `"proposal" ~ constraints`, whose
+#' left-hand side evaluates to the name of one of ergm's proposals. That name
+#' chooses ergm's sampler, not the engine's: it is dropped. The structure is
+#' checked before the proposal is evaluated.
+#'
+#' @param constraints `NULL`, or a constraints formula.
+#' @noRd
+constraint_formula <- function(constraints) {
+  check_constraints_formula(constraints)
+  if (is.null(constraints)) {
+    return(NULL)
   }
   if (length(constraints) == 2) {
     return(constraints)

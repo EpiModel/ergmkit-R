@@ -328,6 +328,75 @@ test_that("a constraint's left-hand side names ergm's proposal, then goes", {
   }
 })
 
+test_that("no proposal or term is evaluated before both structures pass", {
+  n_evaluated <- 0
+  mark <- function(x) {
+    n_evaluated <<- n_evaluated + 1
+    x
+  }
+  thrown <- function() stop("the proposal was evaluated")
+  missing_operand <- list(
+    function() ergm_spec(~edges, list(), mark("TNT") ~ `+`(., )),
+    function() ergm_spec(~edges, list(), thrown() ~ `+`(., )),
+    function() ergm_spec(~ nodefactor(mark("g")), list(g = 1:2), ~ `+`(., )),
+    function() ergm_spec(~ `+`(edges, ), list(), thrown() ~ .),
+    function() {
+      from_ergm(list(formula = ~edges, constraints = mark("TNT") ~ `+`(., )))
+    },
+    function() {
+      from_ergm(list(formula = ~edges, constraints = thrown() ~ `+`(., )))
+    },
+    function() {
+      from_ergm(list(formula = ~ `+`(edges, ), constraints = mark("TNT") ~ .))
+    }
+  )
+  for (convert in missing_operand) {
+    expect_error(
+      convert(), "a sum with a missing operand",
+      class = "ergmkit_error", label = deparse1(body(convert))
+    )
+  }
+  missing_side <- list(
+    function() ergm_spec(~edges, list(), `~`(thrown(), )),
+    function() from_ergm(list(formula = ~edges, constraints = `~`(thrown(), )))
+  )
+  for (convert in missing_side) {
+    expect_error(
+      convert(), "`constraints` must be NULL or a formula",
+      class = "ergmkit_error", label = deparse1(body(convert))
+    )
+  }
+  expect_identical(n_evaluated, 0)
+  # a valid conversion evaluates each of its expressions once
+  spec <- ergm_spec(
+    ~ nodefactor(mark("g")), blocks_attributes,
+    mark("TNT") ~ blocks(mark("g"), levels2 = 3)
+  )
+  expect_length(spec$definition$blocks, 1)
+  expect_identical(n_evaluated, 3)
+})
+
+test_that("from_ergm() evaluates a fit's proposal and blocks() once", {
+  skip_if_not_installed("ergm")
+  old <- options(ergm.loglik.warn_dyads = FALSE)
+  on.exit(options(old))
+  n_evaluated <- 0
+  mark <- function(x) {
+    n_evaluated <<- n_evaluated + 1
+    x
+  }
+  nw <- blocks_network(cbind(c(1, 2, 4), c(2, 5, 7)))
+  fit <- suppressMessages(ergm::ergm(nw ~ edges,
+    constraints = mark("TNT") ~ blocks(mark("g"), levels2 = 3)
+  ))
+  for (node_attributes in list(NULL, blocks_attributes)) {
+    n_evaluated <- 0
+    converted <- from_ergm(fit, node_attributes)
+    expect_length(converted$spec$definition$blocks, 1)
+    expect_identical(n_evaluated, 2, label = deparse1(node_attributes))
+  }
+})
+
 test_that("from_ergm() reads a fit's proposal as ergm_spec() does", {
   skip_if_not_installed("ergm")
   old <- options(ergm.loglik.warn_dyads = FALSE)

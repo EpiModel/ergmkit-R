@@ -35,7 +35,9 @@
 #' - **Networks:** undirected, not bipartite; [from_ergm()] refuses a fit on
 #'   another network.
 #'
-#' Any other term, argument or constraint is an error that names it.
+#' Any other term, argument or constraint is an error that names it. A
+#' formula or constraints formula with a missing side, or a sum missing an
+#' operand, is an error before anything in either formula is evaluated.
 #'
 #' @param formula An ergm formula, `~ terms` or `network ~ terms`: the
 #'   left-hand side is ignored.
@@ -69,12 +71,9 @@
 #' spec$names
 #' @export
 ergm_spec <- function(formula, node_attributes, constraints = NULL) {
-  if (!is_formula(formula)) {
-    stop(ergmkit_error(
-      "`formula` must be a formula (`~ terms` or `network ~ terms`, no side ",
-      "missing), not ", deparse1(formula)
-    ))
-  }
+  # both structures first: no term or proposal is evaluated for a malformed one
+  check_model_formula(formula)
+  check_constraints_formula(constraints)
   node_attributes <- node_attribute_list(node_attributes)
   env <- environment(formula) %||% parent.frame()
   levels_of <- attribute_levels_lookup(node_attributes)
@@ -438,9 +437,9 @@ label_spellings <- function(label) {
 #' `node_attributes` as on the fit's network; and the spec's counts of edges
 #' and categories on the fit's network must be the fit's (`nw.stats`): an
 #' `ergmkit_error` otherwise (their arguments changed since the fit, or a
-#' level selection names a level the fit did not match). The fit's
-#' constraints are read as [ergm_spec()] reads them, a proposal named on
-#' their left-hand side included.
+#' level selection names a level the fit did not match). The fit's formula
+#' and constraints are read as [ergm_spec()] reads them, a proposal named on
+#' the constraints' left-hand side included.
 #'
 #' These checks are all that a fit allows: it keeps its formula, whose
 #' arguments are evaluated again in the formula's environment, and not the
@@ -465,6 +464,9 @@ label_spellings <- function(label) {
 #'   as many dyads cannot be seen.
 #' @export
 from_ergm <- function(fit, node_attributes = NULL) {
+  # both structures first: no term or proposal is evaluated for a malformed one
+  check_model_formula(fit$formula)
+  check_constraints_formula(fit$constraints)
   constraints <- frozen_constraints(fit$constraints)
   check_fitted_network(fit, constraints, node_attributes)
   spec <- ergm_spec(
