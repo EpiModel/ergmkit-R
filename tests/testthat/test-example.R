@@ -71,7 +71,7 @@ test_that("the installed example is a copy of the crate's reference example", {
     ),
     stdout = TRUE, stderr = FALSE
   ))
-  skip_if(!is.null(attr(metadata, "status")), "cargo has not fetched ergmkit")
+  skip_if(!is.null(attr(metadata, "status")), "offline cargo metadata failed")
   packages <- jsonlite::fromJSON(
     paste(metadata, collapse = "\n"),
     simplifyVector = FALSE

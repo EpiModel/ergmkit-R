@@ -1,7 +1,5 @@
-# Builds the Rust crate in rust/ and links its static library. cargo fetches
-# its dependencies from crates.io (ergmkit, extendr-api, serde_json,
-# rand_xoshiro and theirs) at the versions of rust/Cargo.lock (--locked), and
-# is incremental, so it runs on every install.
+# Cargo builds incrementally, so every install can check the locked crates.io
+# dependencies, including ergmkit, before linking the static library.
 # CARGO_BUILD_JOBS: 1 by default, for small machines.
 # Paths relative to src/, where R runs make: the checkout's may hold spaces.
 TARGET_DIR = rust/target
