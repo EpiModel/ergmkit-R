@@ -1,0 +1,182 @@
+# R CMD check on Linux, macOS and Windows, and at the minimum R and Rust; the
+# project's lint, formatting and generated help; the README; EpiModel's case
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_BUILD_JOBS: 4
+  NOT_CRAN: true
+
+jobs:
+  check:
+    name: ${{ matrix.config.os }} (R ${{ matrix.config.r }}, Rust ${{ matrix.config.rust }})
+    runs-on: ${{ matrix.config.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        config:
+          - {os: ubuntu-latest, r: release, rust: stable}
+          - {os: ubuntu-latest, r: '4.4', rust: '1.85'}
+          - {os: macos-latest, r: release, rust: stable}
+          - {os: windows-latest, r: release, rust: stable, target: x86_64-pc-windows-gnu}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Rust
+        shell: bash
+        run: |
+          rustup toolchain install ${{ matrix.config.rust }} --profile minimal --no-self-update
+          rustup default ${{ matrix.config.rust }}
+          if [ -n "${{ matrix.config.target }}" ]; then
+            rustup target add ${{ matrix.config.target }}
+          fi
+          rustc --version
+          cargo --version
+
+      # the install then reads the locked crates from Cargo's cache, as on a
+      # machine that built the package once: they are not vendored
+      - name: Locked crates
+        shell: bash
+        run: cargo fetch --locked --manifest-path src/rust/Cargo.toml
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: ${{ matrix.config.r }}
+          use-public-rspm: true
+
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          extra-packages: any::rcmdcheck
+
+      - name: R CMD check
+        shell: Rscript {0}
+        env:
+          # CRAN's submission checks (name, URLs): not a check of the package
+          _R_CHECK_CRAN_INCOMING_: false
+        run: |
+          result <- rcmdcheck::rcmdcheck(
+            args = c("--no-manual", "--as-cran"), error_on = "error",
+            check_dir = "check"
+          )
+          # Rust's standard library links abort; any other warning fails
+          is_expected <- vapply(result$warnings, function(warning) {
+            symbols <- regmatches(
+              warning, gregexpr("Found .[[:alnum:]_]+.", warning)
+            )[[1]]
+            startsWith(warning, "checking compiled code") &&
+              length(symbols) > 0 && all(grepl("abort", symbols))
+          }, TRUE)
+          if (!all(is_expected)) {
+            stop("unexpected warnings:\n", paste(result$warnings[!is_expected], collapse = "\n"))
+          }
+
+      - name: Install log and tests
+        if: always()
+        shell: bash
+        run: |
+          cat check/*.Rcheck/00install.out || true
+          cat check/*.Rcheck/tests/testthat.Rout* || true
+
+  lint:
+    name: lint, formatting, generated help, README
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Rust formatting and Clippy
+        working-directory: src/rust
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy --no-self-update
+          rustup default stable
+          cargo fmt --check
+          cargo clippy --locked -- -D warnings
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+
+      # the package installed, for lintr to see its internal functions
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          extra-packages: any::lintr, any::styler, any::roxygen2, local::.
+
+      - name: Generated help
+        run: |
+          Rscript -e 'roxygen2::roxygenise(load_code = "installed")'
+          git diff --exit-code -- man NAMESPACE
+
+      - name: R lint and formatting
+        shell: Rscript {0}
+        run: |
+          lints <- c(lintr::lint_dir("R"), lintr::lint_dir("tests"))
+          print(lints)
+          files <- c(
+            list.files("R", "[.]R$", full.names = TRUE),
+            list.files("tests", "[.]R$", full.names = TRUE, recursive = TRUE)
+          )
+          restyled <- files[vapply(files, function(file) {
+            code <- readLines(file)
+            !identical(as.character(styler::style_text(code)), code)
+          }, TRUE)]
+          if (length(lints) || length(restyled)) {
+            stop(length(lints), " lints; styler would change: ", toString(restyled))
+          }
+
+      - name: README example
+        shell: Rscript {0}
+        run: |
+          readme <- readLines("README.md")
+          fences <- grep("^```", readme)
+          fences <- fences[fences > grep("^## Example", readme)][1:2]
+          eval(parse(text = readme[(fences[1] + 1):(fences[2] - 1)]))
+
+  integration:
+    name: integration with EpiModel
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+
+      # EpiModel for this job only: not a dependency of the package
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          extra-packages: any::EpiModel, local::.
+
+      - name: The netest() case, run and passed
+        shell: Rscript {0}
+        run: |
+          results <- as.data.frame(testthat::test_file(
+            "tests/testthat/test-coefficients.R",
+            package = "ergmkit", load_package = "installed"
+          ))
+          print(results[c("test", "nb", "failed", "skipped", "error")])
+          netest <- results$test == "netest() estimates map through the generic interface"
+          ran <- sum(netest) == 1 && !results$skipped[netest] &&
+            results$failed[netest] == 0 && !results$error[netest]
+          if (!ran || any(results$failed > 0 | results$error)) {
+            stop("the EpiModel case did not run and pass")
+          }

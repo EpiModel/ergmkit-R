@@ -25,7 +25,8 @@ remotes::install_github("EpiModel/ergmkit-R")
 or, from a clone, `R CMD INSTALL .` (or `R CMD build .` then install the tarball). `CARGO_BUILD_JOBS` sets
 cargo's jobs (1 by default). The library is built for `CARGO_BUILD_TARGET` if set, else for rustc's host; a
 `build.target` in cargo's configuration files is not used. Set `CARGO_BUILD_TARGET` when R runs on another target
-than rustc's host.
+than rustc's host. On Windows, the library is built for `x86_64-pc-windows-gnu`, Rtools' target, unless
+`CARGO_BUILD_TARGET` is set: the build needs Rtools and that Rust target (`rustup target add x86_64-pc-windows-gnu`).
 
 ## Example
 

@@ -292,7 +292,8 @@ test_that("n_nodes and n_steps are one whole number", {
       NULL, 50, formation, NULL, coef, NULL, x$node_attributes,
       n_steps = 0
     ),
-    "n_steps", class = "ergmkit_error"
+    "n_steps",
+    class = "ergmkit_error"
   )
   expect_length(attr(compiled_step(model, 2, seed = 1), "n_proposals"), 2)
   expect_length(attr(compiled_step(model, 2L, seed = 1), "n_proposals"), 2)
