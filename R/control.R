@@ -67,8 +67,7 @@ stergm_control <- function(min_proposals = 1000, max_proposals = 1e5,
       }
     ))
   }
-  is_one_string <- is.character(exact) && length(exact) == 1 && !is.na(exact)
-  if (!is.null(exact) && !is_one_string) {
+  if (!is.null(exact) && !is_one_string(exact)) {
     stop(ergmkit_error(
       "`exact` must be NULL or one string, not ", deparse1(exact)
     ))

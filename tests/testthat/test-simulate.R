@@ -34,6 +34,39 @@ test_that("exact draws are on target, by thinning and by types", {
   )
 })
 
+test_that("an exact draw takes one method, and never falls back to a chain", {
+  independent <- ergm_spec(~edges, list())
+  dependent <- ergm_spec(~ edges + concurrent, list())
+  draw <- function(spec, coef, ...) {
+    simulate_exact(20, spec, coef, list(), ..., seed = 1)
+  }
+  for (method in list(NULL, NA_character_, c("thinning", "types"), 1)) {
+    expect_error(
+      draw(independent, -1, method = method), "`method` must be one string",
+      class = "ergmkit_error"
+    )
+    expect_error(
+      draw(dependent, c(-3, 0), method = method),
+      "`method` must be one string",
+      class = "ergmkit_error"
+    )
+  }
+  by_thinning <- draw(independent, -1)
+  expect_identical(by_thinning, draw(independent, -1, method = "thinning"))
+  expect_null(attr(by_thinning, "n_proposals"))
+  expect_identical(ncol(draw(independent, -1, method = "types")), 2L)
+  for (method in c("thinning", "types")) {
+    expect_error(
+      draw(dependent, c(-3, 0), method = method), "dyad-independent",
+      class = "ergmkit_error"
+    )
+  }
+  expect_error(
+    draw(dependent, c(-3, 0)), "dyad-independent",
+    class = "ergmkit_error"
+  )
+})
+
 test_that("numeric attributes need thinning; blocks are never edges", {
   x <- test_network(n_nodes = 200)
   spec <- ergm_spec(~ edges + absdiff("age"), x$node_attributes)
