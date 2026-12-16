@@ -447,6 +447,47 @@ test_that("controls never drop or replace a setting silently", {
   )
 })
 
+test_that("inactive settings stay in a control, checked only when sent", {
+  x <- test_network(n_nodes = 50, n_edges = 0)
+  formation <- ergm_spec(~edges, x$node_attributes)
+  compile <- function(control) {
+    compile_stergm(
+      NULL, x$n_nodes, formation, NULL, -3, NULL,
+      x$node_attributes, control
+    )
+  }
+  tergm_control <- list(
+    MCMC.burnin.min = 1000, MCMC.burnin.max = 1e5, MCMC.burnin.pval = 2,
+    MCMC.burnin.add = 1
+  )
+  # with `per_node`, tergm's settings are kept but not sent
+  control <- as_stergm_control(tergm_control, per_node = 2)
+  expect_identical(control$p_value_threshold, 2)
+  expect_false(any(grepl("p_value_threshold", capture.output(print(control)))))
+  model <- compile(control)
+  expect_identical(
+    unclass(summary(model))[c("stopping_rule", "per_node")],
+    list(stopping_rule = "per_node", per_node = 2)
+  )
+  # without `per_node`, the same settings are sent and checked
+  expect_error(
+    compiled_set_control(model, as_stergm_control(tergm_control)),
+    "pval must be in",
+    class = "ergmkit_error"
+  )
+  # with `exact`, they are sent and checked, as `discordance_fraction` is
+  expect_error(
+    compile(stergm_control(exact = "thinning", p_value_threshold = 2)),
+    "pval must be in",
+    class = "ergmkit_error"
+  )
+  expect_error(
+    compile(stergm_control(exact = "thinning", discordance_fraction = 1)),
+    "discordance_fraction must be in",
+    class = "ergmkit_error"
+  )
+})
+
 test_that("seeds are u32 only, and errors come back as R conditions", {
   x <- test_network(n_nodes = 50, n_edges = 0)
   formation <- ergm_spec(~edges, x$node_attributes)

@@ -7,11 +7,18 @@
 #'
 #' A control is the crate's (`ergmkit::Control`). R checks that each setting
 #' is one value of the right type, and that the arguments go together; the
-#' engine checks their ranges and whether the sampler fits the model when a
-#' model is compiled or takes the control. Nothing is dropped or replaced
-#' silently: a `per_node` of `NA` (a calibration that found no number) is an
-#' error, not tergm's rule. The sampler is fixed when a model is compiled:
-#' [compiled_set_control()] refuses to change it.
+#' engine checks the ranges of the settings it receives, and whether the
+#' sampler fits the model, when a model is compiled or takes the control. No
+#' setting is replaced silently: a `per_node` of `NA` (a calibration that
+#' found no number) is an error, not tergm's rule. The sampler is fixed when a
+#' model is compiled: [compiled_set_control()] refuses to change it.
+#'
+#' A control keeps every setting, including those its sampler and stopping
+#' rule leave inactive, which are not an error. With `per_node`, tergm's four
+#' settings (`min_proposals` to `extra_proposals_factor`) are not sent to the
+#' engine, so their ranges go unchecked. With `exact`, they are sent and
+#' checked, but unused. `discordance_fraction` is always sent and checked, but
+#' only tergm's chain uses it.
 #'
 #' @param min_proposals,max_proposals tergm's `MCMC.burnin.min` and
 #'   `MCMC.burnin.max`, with its defaults: the bounds on the number of
@@ -37,8 +44,9 @@
 #' @param tergm_control A `tergm::control.simulate.formula.tergm()` list.
 #' @return An `ergmkit_control`, for [simulate_stergm()], [compile_stergm()]
 #'   and [compiled_set_control()]: the arguments by name. Its print says the
-#'   sampler in words. Edit it with `stergm_control()`, not by hand: a control
-#'   is checked again when used, and a name it does not know is an error.
+#'   sampler in words, with only the settings it uses. Edit it with
+#'   `stergm_control()`, not by hand: a control is checked again when used,
+#'   and a name it does not know is an error.
 #' @seealso Which sampler and stopping rule for which model, and why:
 #'   `r wiki_link("Choosing a sampler", "13-Choosing-a-sampler.md")` and
 #'   `r wiki_link("Stopping rules", "12-Stopping-rules.md")`, in ergmkit's
