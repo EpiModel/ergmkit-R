@@ -55,7 +55,8 @@ number holds for it only;
 \code{"dissolution: "}, then its statistic's name in the formation or
 persistence spec, the formation spec's without persistence; a name the
 spec repeats is followed by the statistic's position in it, as in
-\code{"formation: nodematch.g [statistic 2]"}), the
+\code{"formation: nodematch.g [statistic 2]"}, and by \code{" (2)"}, \code{" (3)"}...
+while that is another statistic's name or label), the
 reference's \code{mean} and \code{sd}, whether it is \code{tested}, and the
 replicates \code{needed} to resolve it (\code{NA} for a flow of mean 0), which
 test it only if it is eligible; only the tested flows decide the

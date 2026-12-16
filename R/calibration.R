@@ -51,7 +51,8 @@
 #'     `"dissolution: "`, then its statistic's name in the formation or
 #'     persistence spec, the formation spec's without persistence; a name the
 #'     spec repeats is followed by the statistic's position in it, as in
-#'     `"formation: nodematch.g [statistic 2]"`), the
+#'     `"formation: nodematch.g [statistic 2]"`, and by `" (2)"`, `" (3)"`...
+#'     while that is another statistic's name or label), the
 #'     reference's `mean` and `sd`, whether it is `tested`, and the
 #'     replicates `needed` to resolve it (`NA` for a flow of mean 0), which
 #'     test it only if it is eligible; only the tested flows decide the
@@ -137,8 +138,8 @@ calibrate_proposals <- function(model, replicates, reference,
 }
 
 #' The names of a calibration's flows, `"formation: <statistic>"` or
-#' `"dissolution: <statistic>"`, with the names of the model's specs; a name
-#' its spec repeats takes `[statistic <position>]`
+#' `"dissolution: <statistic>"`, with the labels of the model's specs'
+#' statistics (`statistic_labels()`)
 #'
 #' @param flows The engine's flows: their `direction` and the zero-based
 #'   `statistic_index` of their statistic in its spec.
@@ -146,21 +147,45 @@ calibrate_proposals <- function(model, replicates, reference,
 #' @noRd
 flow_names <- function(flows, model) {
   # without a persistence model, the dissolutions count formation statistics
-  statistic_names <- list(
-    formation = model$formation$names,
-    dissolution = (model$persistence %||% model$formation)$names
+  labels_by_direction <- list(
+    formation = statistic_labels(model$formation$names),
+    dissolution = statistic_labels(
+      (model$persistence %||% model$formation)$names
+    )
   )
   statistics <- vapply(seq_along(flows$direction), function(k) {
-    names_in_spec <- statistic_names[[flows$direction[k]]]
-    position <- flows$statistic_index[k] + 1
-    name <- names_in_spec[position]
-    # a name its spec repeats: the statistic's position tells the flows apart
-    if (sum(names_in_spec == name) > 1) {
-      name <- sprintf("%s [statistic %d]", name, position)
-    }
-    name
+    labels_by_direction[[flows$direction[k]]][flows$statistic_index[k] + 1]
   }, "")
   paste(flows$direction, statistics, sep = ": ")
+}
+
+#' A spec's statistics' labels, one per statistic, in order, all distinct: a
+#' name the spec has once is its label; a name it repeats takes the
+#' statistic's position, `"<name> [statistic <position>]"`, then `" (2)"`,
+#' `" (3)"`... while that label is another statistic's name or label
+#'
+#' @param statistic_names The spec's statistics' names.
+#' @noRd
+statistic_labels <- function(statistic_names) {
+  is_repeated <- statistic_names %in%
+    statistic_names[duplicated(statistic_names)]
+  spec_labels <- statistic_names
+  # the names kept as they are, reserved before any label is made
+  taken <- statistic_names[!is_repeated]
+  for (position in which(is_repeated)) {
+    by_position <- sprintf(
+      "%s [statistic %d]", statistic_names[position], position
+    )
+    label <- by_position
+    copy <- 1
+    while (label %in% taken) {
+      copy <- copy + 1
+      label <- sprintf("%s (%d)", by_position, copy)
+    }
+    spec_labels[position] <- label
+    taken <- c(taken, label)
+  }
+  spec_labels
 }
 
 #' @export
