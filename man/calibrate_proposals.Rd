@@ -63,7 +63,9 @@ recommendation;
 confidence interval of its difference with the reference's mean,
 relative to it (\code{NA} for a flow of mean 0), and whether it is
 \code{equivalent} (the interval within the margin);
-\item \code{settings}: the arguments.
+\item \code{settings}: a list of the calibration's settings, \code{ladder},
+\code{reference}, \code{replicates}, \code{margin}, \code{alpha} and \code{safety}, as given
+(not \code{seed}).
 }
 }
 \description{
@@ -110,9 +112,13 @@ calibration <- calibrate_proposals(model,
   ladder = c(0.25, 0.5, 1, 2, 4), margin = 0.1, seed = 2
 )
 calibration
-compiled_set_control(
-  model, stergm_control(per_node = calibration$recommended_per_node)
-)
+# without a recommendation (NA, which stergm_control() refuses), keep the
+# control
+if (!is.na(calibration$recommended_per_node)) {
+  compiled_set_control(
+    model, stergm_control(per_node = calibration$recommended_per_node)
+  )
+}
 }
 \seealso{
 How the calibration decides, and how to read its report:

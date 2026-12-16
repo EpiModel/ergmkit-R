@@ -36,6 +36,21 @@ The edges, a sorted two-column matrix.
 \description{
 Every dyad is an edge independently, with its probability under the model.
 }
+\details{
+By types, the levels of the attributes that the model reads may make at
+most 2,048 combinations: more is an \code{ergmkit_error}, and the draw by
+thinning has no such limit.
+}
+\examples{
+node_attributes <- list(race = rep(c("B", "H", "W"), length.out = 100))
+spec <- ergm_spec(~ edges + nodematch("race"), node_attributes)
+by_thinning <- simulate_exact(100, spec, c(-4, 1), node_attributes, seed = 1)
+head(by_thinning)
+by_types <- simulate_exact(100, spec, c(-4, 1), node_attributes, "types",
+  seed = 1
+)
+nrow(by_types)
+}
 \seealso{
 The two draws, and which is faster when:
 \href{https://github.com/EpiModel/ergmkit/blob/v0.1.0/docs/wiki/06-Exact-draws.md}{Exact draws}, in ergmkit's wiki.

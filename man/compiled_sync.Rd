@@ -32,6 +32,8 @@ refused sync leaves the model as it was.
 \description{
 One call per time step, with the whole population: the model takes its
 nodes, their attributes and the network as they are now, in any order, and
-keeps its coefficients and control. Nothing here is O(n) in R: the work is
-in Rust, on R's vectors as they are.
+keeps its coefficients and control. The network takes the edgelist's rows in
+their order (\code{\link[=compile_stergm]{compile_stergm()}} says how that order bears on seeded draws).
+In R, the edgelist's two columns are copied into one vector; the attributes
+go to Rust as they are, and the rest of the work is in Rust.
 }

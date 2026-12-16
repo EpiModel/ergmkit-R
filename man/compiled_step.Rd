@@ -16,12 +16,13 @@ compiled_step(model, n_steps = 1L, seed = NULL)
 from 0 to 2^32 - 1; anything else is an error.}
 }
 \value{
-The edges after the steps, a sorted two-column matrix, with the
-number of MH proposals of each step as attribute \code{n_proposals}: integers,
-or doubles, all together, if a step has more than 2147483647. A step by
-thinning (an exact draw, or a separable step's formation) whose rate of
-candidates overflows, the coefficients too large for the nodes, is an
-\code{ergmkit_error} naming the step: that step changes nothing, the steps
+The edges after the steps, a sorted two-column matrix (not the
+order the model keeps them in: see \code{\link[=compile_stergm]{compile_stergm()}} on seeded draws),
+with the number of MH proposals of each step as attribute \code{n_proposals}:
+integers, or doubles, all together, if a step has more than 2147483647.
+A step by thinning (an exact draw, or a separable step's formation) whose
+rate of candidates overflows, the coefficients too large for the nodes, is
+an \code{ergmkit_error} naming the step: that step changes nothing, the steps
 before it are kept.
 }
 \description{

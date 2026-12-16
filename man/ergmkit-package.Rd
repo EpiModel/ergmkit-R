@@ -31,8 +31,9 @@ passes the whole population and network now (\code{\link[=compiled_sync]{compile
 coefficients (\code{\link[=compiled_set_coefs]{compiled_set_coefs()}}). Attribute values go to Rust raw,
 coded there with the levels kept at compilation.
 The one-call simulations (\code{\link[=simulate_stergm]{simulate_stergm()}}, \code{\link[=simulate_exact]{simulate_exact()}}) compile
-a model, step it and drop it; a kept model runs their chains for the same
-inputs and seeds. Random numbers come from the engine's own generator,
+a model, step it and drop it; a kept model synced to the same inputs takes
+the same draws from the same seed (\code{\link[=compile_stergm]{compile_stergm()}} says what the order of
+the edges changes). Random numbers come from the engine's own generator,
 seeded from R's (\code{set.seed()} makes a run reproducible) unless \code{seed} is
 given.
 }
