@@ -19,9 +19,12 @@ it, rather than simulating a level that has no coefficient. A numeric
 term reads numbers or logicals, as ergm does, never a factor's codes.
 Each name once.}
 
-\item{constraints}{\code{NULL} or \code{~.} for none, or a one-sided formula of
-\code{blocks()} terms. Their \code{levels2} is checked even when \code{levels} selects
-no level.}
+\item{constraints}{\code{NULL} or \code{~.} for none, or a formula of \code{blocks()}
+terms; their \code{levels2} is checked even when \code{levels} selects no level.
+A left-hand side, which ergm takes as the name of one of its proposals
+(\code{"TNT" ~ blocks(...)}), must evaluate to one string: it chooses ergm's
+sampler when ergm fits or simulates, never the engine's
+(\code{\link[=stergm_control]{stergm_control()}} does), and is otherwise ignored.}
 }
 \value{
 An \code{ergmkit_spec}: \code{definition} (the spec, as a list), \code{json} (the

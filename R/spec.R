@@ -47,9 +47,12 @@
 #'   it, rather than simulating a level that has no coefficient. A numeric
 #'   term reads numbers or logicals, as ergm does, never a factor's codes.
 #'   Each name once.
-#' @param constraints `NULL` or `~.` for none, or a one-sided formula of
-#'   `blocks()` terms. Their `levels2` is checked even when `levels` selects
-#'   no level.
+#' @param constraints `NULL` or `~.` for none, or a formula of `blocks()`
+#'   terms; their `levels2` is checked even when `levels` selects no level.
+#'   A left-hand side, which ergm takes as the name of one of its proposals
+#'   (`"TNT" ~ blocks(...)`), must evaluate to one string: it chooses ergm's
+#'   sampler when ergm fits or simulates, never the engine's
+#'   ([stergm_control()] does), and is otherwise ignored.
 #' @return An `ergmkit_spec`: `definition` (the spec, as a list), `json` (the
 #'   same, as JSON), `names` (ergm's names of the statistics) and `levels`
 #'   (each categorical attribute's levels as values, to code the nodes).
@@ -67,7 +70,10 @@
 #' @export
 ergm_spec <- function(formula, node_attributes, constraints = NULL) {
   if (!is_formula(formula)) {
-    stop(ergmkit_error("`formula` must be a formula, not ", deparse1(formula)))
+    stop(ergmkit_error(
+      "`formula` must be a formula (`~ terms` or `network ~ terms`, no side ",
+      "missing), not ", deparse1(formula)
+    ))
   }
   node_attributes <- node_attribute_list(node_attributes)
   env <- environment(formula) %||% parent.frame()
@@ -432,7 +438,9 @@ label_spellings <- function(label) {
 #' `node_attributes` as on the fit's network; and the spec's counts of edges
 #' and categories on the fit's network must be the fit's (`nw.stats`): an
 #' `ergmkit_error` otherwise (their arguments changed since the fit, or a
-#' level selection names a level the fit did not match).
+#' level selection names a level the fit did not match). The fit's
+#' constraints are read as [ergm_spec()] reads them, a proposal named on
+#' their left-hand side included.
 #'
 #' These checks are all that a fit allows: it keeps its formula, whose
 #' arguments are evaluated again in the formula's environment, and not the

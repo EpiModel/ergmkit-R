@@ -30,25 +30,80 @@ check_attribute_names <- function(node_attributes) {
   invisible(node_attributes)
 }
 
-#' Whether `x` is a formula, a call of `~`, with one side (`~ terms`) or two
-#' (`network ~ terms`), as `n_sides` allows
+#' Whether `x` is the empty argument, as in a call written `f(a, )`
 #' @noRd
-is_formula <- function(x, n_sides = 1:2) {
-  is.call(x) && identical(x[[1]], as.name("~")) &&
-    (length(x) - 1) %in% n_sides
+is_missing_argument <- function(x) identical(x, quote(expr = ))
+
+#' Whether `x` is a formula, a call of `~` with one side (`~ terms`) or two
+#' (`network ~ terms`), and no side missing
+#' @noRd
+is_formula <- function(x) {
+  is.call(x) && identical(x[[1]], as.name("~")) && length(x) %in% 2:3 &&
+    # by position: `[` on a formula fails on a missing side
+    !any(vapply(
+      seq_along(x)[-1], function(side) is_missing_argument(x[[side]]),
+      logical(1)
+    ))
 }
 
-#' The terms of a formula's right-hand side
+#' The terms of a formula's right-hand side, split before any is evaluated:
+#' a sum with a missing operand is an error
 #' @noRd
 rhs_terms <- function(formula) {
   split_sum <- function(e) {
     if (is.call(e) && identical(e[[1]], as.name("+")) && length(e) == 3) {
+      if (is_missing_argument(e[[2]]) || is_missing_argument(e[[3]])) {
+        stop(ergmkit_error(
+          "a sum with a missing operand: ", deparse1(formula)
+        ))
+      }
       c(split_sum(e[[2]]), split_sum(e[[3]]))
     } else {
       list(e)
     }
   }
   split_sum(formula[[length(formula)]])
+}
+
+#' A constraints formula as a one-sided formula of its constraints, checked
+#' as ergm takes it: `~ constraints`, or `"proposal" ~ constraints`, whose
+#' left-hand side evaluates to the name of one of ergm's proposals. That name
+#' chooses ergm's sampler, not the engine's: it is dropped.
+#'
+#' @param constraints `NULL`, or a constraints formula.
+#' @noRd
+constraint_formula <- function(constraints) {
+  if (is.null(constraints)) {
+    return(NULL)
+  }
+  if (!is_formula(constraints)) {
+    stop(ergmkit_error(
+      "`constraints` must be NULL or a formula (`~ constraints` or ",
+      "`\"proposal\" ~ constraints`, no side missing), not ",
+      deparse1(constraints)
+    ))
+  }
+  if (length(constraints) == 2) {
+    return(constraints)
+  }
+  env <- environment(constraints)
+  proposal <- tryCatch(
+    eval(constraints[[2]], env %||% emptyenv()),
+    error = function(e) e
+  )
+  is_proposal_name <- is.character(proposal) && length(proposal) == 1 &&
+    !is.na(proposal)
+  if (!is_proposal_name) {
+    stop(ergmkit_error(
+      "`constraints`: a left-hand side must be one string, the name of ",
+      "ergm's proposal, not ", deparse1(constraints[[2]]),
+      if (inherits(proposal, "error")) {
+        paste0(" (", conditionMessage(proposal), ")")
+      }
+    ))
+  }
+  one_sided <- call("~", constraints[[3]])
+  if (is.null(env)) one_sided else stats::as.formula(one_sided, env = env)
 }
 
 #' The signatures of the supported ergm terms (ergm 4), to match their
@@ -365,18 +420,14 @@ numeric_label_positions <- function(labels, numeric_levels, unsupported) {
 #' compiles terms: `term` is the block's spec, `positions` its pairs of
 #' levels as positions among the attribute's levels
 #'
-#' @param constraints `NULL`, or a formula of `blocks()` terms.
+#' @param constraints `NULL`, or a formula of `blocks()` terms
+#'   (`constraint_formula()`).
 #' @param levels_of A function of an attribute's name, its levels.
 #' @noRd
 compile_blocks <- function(constraints, levels_of) {
+  constraints <- constraint_formula(constraints)
   if (is.null(constraints)) {
     return(list())
-  }
-  if (!is_formula(constraints, n_sides = 1)) {
-    stop(ergmkit_error(
-      "`constraints` must be NULL or a one-sided formula, not ",
-      deparse1(constraints)
-    ))
   }
   blocks <- list()
   for (constraint in rhs_terms(constraints)) {
@@ -467,9 +518,11 @@ attribute_levels_lookup <- function(node_attributes) {
 #' A constraints formula whose `blocks()` arguments are evaluated once, and
 #' written as values in its calls: every later reading selects the same pairs
 #'
-#' @param constraints `NULL`, or a formula of `blocks()` terms.
+#' @param constraints `NULL`, or a formula of `blocks()` terms
+#'   (`constraint_formula()`).
 #' @noRd
 frozen_constraints <- function(constraints) {
+  constraints <- constraint_formula(constraints)
   if (is.null(constraints)) {
     return(NULL)
   }

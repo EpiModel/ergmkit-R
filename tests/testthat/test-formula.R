@@ -242,15 +242,114 @@ test_that("a formula and its constraints have a formula's shape", {
   for (formula in list(nw ~ edges, quote(~edges))) {
     expect_identical(ergm_spec(formula, list()), edges_only)
   }
-  for (constraints in list(x ~ ., "~.", list(1), quote(.))) {
+  for (constraints in list("~.", list(1), quote(.))) {
     expect_error(
       ergm_spec(~edges, list(), constraints),
-      "`constraints` must be NULL or a one-sided formula",
+      "`constraints` must be NULL or a formula",
       class = "ergmkit_error", label = deparse1(constraints)
     )
   }
   for (constraints in list(NULL, ~., quote(~.))) {
     expect_identical(ergm_spec(~edges, list(), constraints), edges_only)
+  }
+})
+
+test_that("a missing side or operand is refused before a term is evaluated", {
+  evaluated <- function() stop("a term was evaluated")
+  # quoted calls, and formulas R builds with a missing side
+  for (formula in list(
+    quote(`~`(edges, )), quote(`~`(, edges)), quote(`~`(, )),
+    `~`(edges, ), `~`(, edges)
+  )) {
+    expect_error(
+      ergm_spec(formula, list()), "`formula` must be .*no side missing",
+      class = "ergmkit_error", label = deparse1(formula)
+    )
+  }
+  for (formula in list(
+    ~ `+`(edges, ), ~ `+`(, edges), ~ nodefactor(evaluated()) + `+`(edges, )
+  )) {
+    expect_error(
+      ergm_spec(formula, list()), "a sum with a missing operand",
+      class = "ergmkit_error", label = deparse1(formula)
+    )
+  }
+  for (constraints in list(
+    quote(`~`(., )), quote(`~`(, .)), `~`(., ), `~`(, .)
+  )) {
+    expect_error(
+      ergm_spec(~edges, list(), constraints),
+      "`constraints` must be NULL or a formula .*no side missing",
+      class = "ergmkit_error", label = deparse1(constraints)
+    )
+  }
+  for (constraints in list(
+    ~ `+`(., ), ~ blocks(evaluated()) + `+`(., ), "TNT" ~ `+`(., )
+  )) {
+    expect_error(
+      ergm_spec(~edges, list(), constraints), "a sum with a missing operand",
+      class = "ergmkit_error", label = deparse1(constraints)
+    )
+  }
+  expect_identical(
+    ergm_spec(quote(~ edges + isolates), list()),
+    ergm_spec(~ edges + isolates, list())
+  )
+})
+
+test_that("a constraint's left-hand side names ergm's proposal, then goes", {
+  spec_of <- function(constraints) {
+    ergm_spec(~edges, blocks_attributes, constraints)
+  }
+  proposal <- "TNT"
+  for (constraints in list("TNT" ~ ., proposal ~ ., quote("TNT" ~ .))) {
+    expect_identical(
+      spec_of(constraints), spec_of(NULL),
+      label = deparse1(constraints)
+    )
+  }
+  b_b <- spec_of(~ blocks("g", levels2 = 3))
+  expect_length(b_b$definition$blocks, 1)
+  for (constraints in list(
+    "TNT" ~ blocks("g", levels2 = 3), "TNT" ~ . + blocks("g", levels2 = 3),
+    proposal ~ blocks("g", levels2 = 3)
+  )) {
+    expect_identical(spec_of(constraints), b_b, label = deparse1(constraints))
+  }
+  for (constraints in list(
+    undefined_proposal ~ ., 1 ~ ., c("TNT", "x") ~ ., NA_character_ ~ .,
+    blocks_attributes ~ blocks("g", levels2 = 3)
+  )) {
+    expect_error(
+      spec_of(constraints),
+      "a left-hand side must be one string, the name of ergm's proposal",
+      class = "ergmkit_error", label = deparse1(constraints)
+    )
+  }
+})
+
+test_that("from_ergm() reads a fit's proposal as ergm_spec() does", {
+  skip_if_not_installed("ergm")
+  old <- options(ergm.loglik.warn_dyads = FALSE)
+  on.exit(options(old))
+  nw <- blocks_network(cbind(c(1, 2, 4), c(2, 5, 7)))
+  for (constraints in list(
+    list(with_proposal = "TNT" ~ ., without = ~.),
+    list(
+      with_proposal = "TNT" ~ blocks("g", levels2 = 3),
+      without = ~ blocks("g", levels2 = 3)
+    )
+  )) {
+    label <- deparse1(constraints$with_proposal)
+    fit <- suppressMessages(
+      ergm::ergm(nw ~ edges, constraints = constraints$with_proposal)
+    )
+    direct <- ergm_spec(fit$formula, fit$network, fit$constraints)
+    expect_identical(from_ergm(fit)$spec, direct, label = label)
+    expect_identical(
+      ergm_spec(fit$formula, fit$network, constraints$without), direct,
+      label = label
+    )
   }
 })
 
