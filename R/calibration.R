@@ -49,12 +49,15 @@
 #'   - `candidates`: a data frame, per candidate, `per_node` and `passes`;
 #'   - `flows`: a data frame, per flow, its `name` (`"formation: "` or
 #'     `"dissolution: "`, then its statistic's name in the formation or
-#'     persistence spec, the formation spec's without persistence), the
+#'     persistence spec, the formation spec's without persistence; a name the
+#'     spec repeats is followed by the statistic's position in it, as in
+#'     `"formation: nodematch.g [statistic 2]"`), the
 #'     reference's `mean` and `sd`, whether it is `tested`, and the
 #'     replicates `needed` to resolve it (`NA` for a flow of mean 0), which
 #'     test it only if it is eligible; only the tested flows decide the
 #'     recommendation;
-#'   - `comparisons`: a data frame, per candidate and flow, the candidate's
+#'   - `comparisons`: a data frame, per candidate and flow (for each
+#'     candidate, the flows in the order of `flows`), the candidate's
 #'     `mean`, the `lower` and `upper` bounds of the (1 - 2 `alpha`)
 #'     confidence interval of its difference with the reference's mean,
 #'     relative to it (`NA` for a flow of mean 0), and whether it is
@@ -134,7 +137,8 @@ calibrate_proposals <- function(model, replicates, reference,
 }
 
 #' The names of a calibration's flows, `"formation: <statistic>"` or
-#' `"dissolution: <statistic>"`, with the names of the model's specs
+#' `"dissolution: <statistic>"`, with the names of the model's specs; a name
+#' its spec repeats takes `[statistic <position>]`
 #'
 #' @param flows The engine's flows: their `direction` and the zero-based
 #'   `statistic_index` of their statistic in its spec.
@@ -147,7 +151,14 @@ flow_names <- function(flows, model) {
     dissolution = (model$persistence %||% model$formation)$names
   )
   statistics <- vapply(seq_along(flows$direction), function(k) {
-    statistic_names[[flows$direction[k]]][flows$statistic_index[k] + 1]
+    names_in_spec <- statistic_names[[flows$direction[k]]]
+    position <- flows$statistic_index[k] + 1
+    name <- names_in_spec[position]
+    # a name its spec repeats: the statistic's position tells the flows apart
+    if (sum(names_in_spec == name) > 1) {
+      name <- sprintf("%s [statistic %d]", name, position)
+    }
+    name
   }, "")
   paste(flows$direction, statistics, sep = ": ")
 }
@@ -180,8 +191,9 @@ print.ergmkit_calibration <- function(x, ...) {
     settings$replicates, settings$reference, 100 * settings$margin,
     settings$alpha
   ))
-  tested_flows <- x$flows$name[x$flows$tested]
-  tested <- x$comparisons[x$comparisons$flow %in% tested_flows, ]
+  # by position, not name: the comparisons list every flow, in order, for
+  # each candidate
+  tested <- x$comparisons[rep_len(x$flows$tested, nrow(x$comparisons)), ]
   farthest <- do.call(rbind, lapply(
     split(tested, tested$per_node),
     function(rows) {

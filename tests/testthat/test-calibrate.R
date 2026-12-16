@@ -231,6 +231,35 @@ test_that("a separable step's shared dissolutions keep their own names", {
   expect_true(all(shared_lines %in% capture.output(print(calibration))))
 })
 
+test_that("flows of a name their spec repeats are told apart by position", {
+  node_attributes <- list(g = rep(c("a", "b"), each = 5))
+  formation <- ergm_spec(
+    ~ nodematch("g", levels = 1) + nodematch("g", levels = 2), node_attributes
+  )
+  expect_identical(formation$names, c("nodematch.g", "nodematch.g"))
+  model <- compile_stergm(NULL, 10, formation, NULL, c(0, -3), NULL,
+    node_attributes,
+    control = stergm_control(per_node = 8)
+  )
+  calibration <- calibrate_proposals(model,
+    replicates = 100, reference = 8, ladder = c(1, 2), margin = 0.5,
+    seed = 2
+  )
+  flows <- calibration$flows
+  repeated <- paste0("nodematch.g [statistic ", 1:2, "]")
+  expect_identical(
+    flows$name,
+    c(paste("formation:", repeated), paste("dissolution:", repeated))
+  )
+  expect_identical(flows$tested, c(TRUE, FALSE, FALSE, FALSE))
+  expect_identical(calibration$comparisons$flow, rep(flows$name, 2))
+  printed <- capture.output(print(calibration))
+  farthest <- "formation: nodematch.g [statistic 1] "
+  expect_identical(sum(grepl(farthest, printed, fixed = TRUE)), 2L)
+  untested <- "^  formation: nodematch.g \\[statistic 2\\] \\(needs [0-9,]+ "
+  expect_true(any(grepl(paste0(untested, "replicates\\)$"), printed)))
+})
+
 ## A report as calibrate_proposals() returns it, for its print
 calibration_report <- function(sampler, flows) {
   structure(
@@ -283,6 +312,19 @@ test_that("a separable step's dissolutions print as shared, never as noisy", {
   chain <- capture.output(print(calibration_report("chain", flows)))
   expect_true(any(chain == "  dissolution: edges (needs 9,000 replicates)"))
   expect_true(any(chain == "  dissolution: nodematch.race (mean 0)"))
+})
+
+test_that("a report prints its tested flows by position, not by name", {
+  flows <- data.frame(
+    name = rep("formation: nodematch.g", 2), mean = c(3, 0.6),
+    sd = c(1.4, 0.7), tested = c(TRUE, FALSE), needed = c(42, 331)
+  )
+  calibration <- calibration_report("chain", flows)
+  calibration$comparisons$lower <- c(-0.1, -0.9)
+  calibration$comparisons$upper <- c(0.1, 0.2)
+  printed <- capture.output(print(calibration))
+  expect_true(any(grepl("-10\\.0% \\+10\\.0%$", printed)))
+  expect_false(any(grepl("-90.0%", printed, fixed = TRUE)))
 })
 
 test_that("a shared dissolution too noisy to resolve prints as shared", {
