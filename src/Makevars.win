@@ -7,7 +7,8 @@ TARGET_DIR = rust/target
 # the archive of this build, copied from Cargo's output, and the only one linked
 STATLIB = $(TARGET_DIR)/libergmkit_r.a
 # with the Windows libraries that Rust's standard library calls
-PKG_LIBS = -L$(TARGET_DIR) -lergmkit_r -lws2_32 -ladvapi32 -luserenv -lbcrypt -lntdll
+PKG_LIBS = -L$(TARGET_DIR) -lergmkit_r -lws2_32 -ladvapi32 -luserenv -lbcrypt \
+  -lntdll -lsynchronization
 CARGO_BUILD_JOBS ?= 1
 # for a GNU host toolchain: Rtools' gcc, where Cargo looks for
 # x86_64-w64-mingw32-gcc, and an empty libgcc_eh, which Rtools lacks

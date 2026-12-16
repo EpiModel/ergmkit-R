@@ -274,8 +274,10 @@ test_that("n_nodes and n_steps are one whole number", {
     with_nodes$compile_stergm(Inf), "got Inf$",
     class = "ergmkit_error"
   )
+  # a power of 2 is exact everywhere: R parses a literal like 1e300 a few
+  # units off where long double is double (macOS on arm64)
   expect_error(
-    with_nodes$compile_stergm(-1e300), "got -1e\\+300$",
+    with_nodes$compile_stergm(-2^1000), "got -1\\.0715086071862673e\\+301$",
     class = "ergmkit_error"
   )
 
