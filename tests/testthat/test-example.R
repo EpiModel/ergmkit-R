@@ -56,13 +56,30 @@ test_that("a simulation from the example spec runs", {
 })
 
 test_that("the installed example is a copy of the crate's reference example", {
-  crate <- test_path(
-    "..", "..", "src", "rust", "ergmkit", "examples", "spec-example.json"
-  )
+  manifest <- test_path("..", "..", "src", "rust", "Cargo.toml")
   skip_if_not(
-    file.exists(crate),
-    "the crate's sources are not here (tests run from a built package)"
+    file.exists(manifest),
+    "the package's sources are not here (tests run from a built package)"
+  )
+  skip_if_not(nzchar(Sys.which("cargo")), "cargo is not on the PATH")
+  # the crate's sources that cargo fetched, at the version of Cargo.lock
+  metadata <- suppressWarnings(system2(
+    "cargo",
+    c(
+      "metadata", "--format-version", "1", "--locked", "--offline",
+      "--manifest-path", shQuote(manifest)
+    ),
+    stdout = TRUE, stderr = FALSE
+  ))
+  skip_if(!is.null(attr(metadata, "status")), "cargo has not fetched ergmkit")
+  packages <- jsonlite::fromJSON(
+    paste(metadata, collapse = "\n"),
+    simplifyVector = FALSE
+  )$packages
+  crate <- Filter(function(package) package$name == "ergmkit", packages)[[1]]
+  example <- file.path(
+    dirname(crate$manifest_path), "examples", "spec-example.json"
   )
   installed <- system.file("extdata", "spec-example.json", package = "ergmkit")
-  expect_identical(readLines(installed), readLines(crate))
+  expect_identical(readLines(installed), readLines(example))
 })

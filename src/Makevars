@@ -1,8 +1,7 @@
-# Builds the Rust crate in rust/ (which depends on the ergmkit crate, a git
-# subtree in rust/ergmkit, so a tarball is self-contained) and links its
-# static library. cargo fetches the crates.io dependencies (extendr-api,
-# serde_json, rand_xoshiro and the crate's own) and is incremental, so it runs
-# on every install.
+# Builds the Rust crate in rust/ and links its static library. cargo fetches
+# its dependencies from crates.io (ergmkit, extendr-api, serde_json,
+# rand_xoshiro and theirs) at the versions of rust/Cargo.lock (--locked), and
+# is incremental, so it runs on every install.
 # CARGO_BUILD_JOBS: 1 by default, for small machines.
 # Paths relative to src/, where R runs make: the checkout's may hold spaces.
 TARGET_DIR = rust/target
@@ -14,7 +13,7 @@ CARGO_BUILD_JOBS ?= 1
 $(SHLIB): cargo_build
 
 cargo_build:
-	cargo build --lib --release --manifest-path=rust/Cargo.toml \
+	cargo build --lib --release --locked --manifest-path=rust/Cargo.toml \
 	  --target-dir $(TARGET_DIR) -j $(CARGO_BUILD_JOBS)
 
 .PHONY: cargo_build

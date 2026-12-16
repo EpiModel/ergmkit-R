@@ -13,12 +13,12 @@ crate-type = ["staticlib"]
 
 [dependencies]
 extendr-api = "0.9"
-ergmkit = { path = "ergmkit", features = ["serde"] }
+ergmkit = { version = "0.1.0", features = ["serde"] }
 # the generator of the seeded runs (ergmkit takes any rand::Rng)
 rand_xoshiro = "0.8"
 serde_json = "1"
 
-# clippy's lints beyond its defaults, as the crate in ergmkit/ has them
+# clippy's lints beyond its defaults, as the ergmkit crate has them
 [lints.clippy]
 similar_names = "warn"
 
@@ -26,7 +26,5 @@ similar_names = "warn"
 codegen-units = 1
 lto = "fat"
 
-# its own workspace (built by R CMD INSTALL); the crate (a git subtree) is a
-# dependency, not a member, so it keeps its own lints and profiles
+# its own workspace (built by R CMD INSTALL), not part of any enclosing one
 [workspace]
-exclude = ["ergmkit"]
