@@ -78,12 +78,14 @@ node_pairs <- function(pairs, name) {
 
 #' A list as JSON for the engine: each number, or vector of numbers, in 15
 #' significant digits when that reads back as the same doubles, else in 17,
-#' which always does
+#' which always does. Only these numbers are written verbatim: every string is
+#' text, even one of class `json`.
 #' @noRd
 engine_json <- function(x) {
   exact <- rapply(x, function(value) {
     if (!is.double(value)) {
-      return(value)
+      # a caller's json string is text: verbatim is for the numbers made here
+      return(if (inherits(value, "json")) unclass(value) else value)
     }
     written <- jsonlite::toJSON(value, auto_unbox = TRUE, digits = NA)
     read_back <- as.numeric(unlist(jsonlite::parse_json(written)))

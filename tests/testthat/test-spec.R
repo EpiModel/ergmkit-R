@@ -257,6 +257,41 @@ test_that("a spec's numbers and names survive saving", {
   expect_match(powers$json, '"pow":0.33333333333333331}', fixed = TRUE)
 })
 
+test_that("a caller's string of class json is text in the JSON", {
+  one_dyad <- matrix(1:2, nrow = 1)
+  # the string `"x"`, quotes included, names another attribute than `x`
+  key <- jsonlite::toJSON("x", auto_unbox = TRUE)
+  node_attributes <- list('"x"' = 1:2, x = 3:4)
+  spec <- ergm_spec(~ nodecov(key) + nodecov("x"), node_attributes)
+  for (model_spec in list(spec, parse_spec(spec_json(spec)))) {
+    expect_identical(model_spec$names, c('nodecov."x"', "nodecov.x"))
+    expect_identical(
+      vapply(jsonlite::parse_json(model_spec$json)$terms, `[[`, "", "attr"),
+      c('"x"', "x")
+    )
+    expect_identical(
+      unname(change_stats(model_spec, node_attributes, NULL, 2, one_dyad)),
+      matrix(c(3, 7), nrow = 1)
+    )
+  }
+  # a sampler's quoted text is no method
+  quoted <- jsonlite::toJSON("types", auto_unbox = TRUE)
+  edges_only <- ergm_spec(~edges, list())
+  expect_error(
+    compile_stergm(
+      NULL, 6, edges_only, NULL, -1, NULL, list(),
+      stergm_control(exact = quoted)
+    ),
+    'unknown variant `"types"`',
+    fixed = TRUE, class = "ergmkit_error"
+  )
+  expect_error(
+    simulate_exact(6, edges_only, -1, list(), method = quoted, seed = 1),
+    'unknown variant `"types"`',
+    fixed = TRUE, class = "ergmkit_error"
+  )
+})
+
 test_that("parse_spec() parses text only, read_spec() reads a file", {
   spec <- ergm_spec(~edges, list())
   path <- tempfile(fileext = ".json")
