@@ -329,6 +329,59 @@ test_that("a number that writes a level's label: refused, matched read back", {
   )
 })
 
+test_that("a date matches by number before saving, and as text after", {
+  dates <- as.Date(c("2020-01-01", "2020-01-02"))
+  spec <- ergm_spec(~ nodefactor("g"), list(g = dates))
+  expect_identical(
+    unlist(saved(spec)$definition$attributes[[1]]$levels),
+    c("2020-01-01", "2020-01-02")
+  )
+  first <- matrix(c(2, 0), nrow = 1)
+  change_of <- function(model_spec, values) {
+    unname(change_stats(model_spec, list(g = values), NULL, 2, one_dyad))
+  }
+  expect_identical(change_of(spec, dates[c(1, 1)]), first)
+  for (model_spec in list(spec, saved(spec))) {
+    expect_identical(change_of(model_spec, rep("2020-01-01", 2)), first)
+  }
+  expect_error(
+    change_of(saved(spec), dates[c(1, 1)]),
+    "node 1 has the value 18262, not one of the levels",
+    class = "ergmkit_error"
+  )
+})
+
+test_that("attributes already in UTF-8 reach the engine uncopied", {
+  skip_if_not(capabilities("profmem"))
+  g <- factor(rep(c("A", "B"), 10))
+  spec <- ergm_spec(~ edges + nodefactor("g"), list(g = g))
+  model <- compile_stergm(
+    NULL, 20, spec, NULL, c(-2, 1, 1), NULL, list(g = g),
+    stergm_control(exact = "types")
+  )
+  copies_of <- function(values, call) {
+    tracemem(values)
+    on.exit(untracemem(values))
+    sum(grepl("^tracemem\\[", capture.output(invisible(call(values)))))
+  }
+  for (values in list(g, as.character(g))) {
+    expect_identical(
+      copies_of(values, function(x) {
+        compiled_sync(model, 20, list(g = x), NULL)
+      }),
+      0L,
+      label = class(values)
+    )
+    expect_identical(
+      copies_of(values, function(x) {
+        change_stats(spec, list(g = x), NULL, 20, one_dyad)
+      }),
+      0L,
+      label = class(values)
+    )
+  }
+})
+
 test_that("a sync codes strings by label, saved or not; refused, it is void", {
   g <- rep(1:2, 10)
   spec <- ergm_spec(~ edges + nodefactor("g"), list(g = g))

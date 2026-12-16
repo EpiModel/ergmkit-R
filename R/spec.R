@@ -175,9 +175,10 @@ print.ergmkit_spec <- function(x, ...) {
 #' `system.file("extdata", "spec-example.json", package = "ergmkit")`: every
 #' term, a numeric attribute and blocks.
 #'
-#' A categorical attribute's levels are saved as their text, as R writes them
-#' (`as.character()`, 15 significant digits), a number's with `.` as decimal
-#' mark whatever `OutDec`, and no padding.
+#' A categorical attribute's levels are saved as their labels only: their
+#' text, as R writes them (`as.character()`, 15 significant digits for
+#' numbers), a number's with `.` as decimal mark whatever `OutDec`, and no
+#' padding.
 #'
 #' Nodes' values match levels by label. A string or a factor's label must be
 #' a level's label, whatever the attribute's type: `"01"` is not the level
@@ -189,11 +190,14 @@ print.ergmkit_spec <- function(x, ...) {
 #' a level. A missing value matches no level, not even one labelled `"NA"`.
 #'
 #' A spec not read back matches numbers and logicals against numeric or
-#' logical levels by value instead, exactly. Read back, a spec matches values
-#' as it did, with one exception: a number, or a logical as 0 or 1, that is
-#' not a level but that R writes as a level's label, in 15 significant
-#' digits, as `0.1 + 0.2` for the level `0.3`. The spec refuses it; read
-#' back, it matches that level.
+#' logical levels by value instead, exactly. Read back, it matches strings,
+#' factors, and numbers and logicals without a class as it did, but for a
+#' number, or a logical as 0 or 1, that is not a level but that R writes as a
+#' level's label, as `0.1 + 0.2` for the level `0.3`: the spec refuses it,
+#' and read back matches it to that level. A number with a class that writes
+#' it otherwise, such as a date (`"2020-01-01"`), matches its level by number
+#' before saving, and only as that text after: give such values as text,
+#' which matches both.
 #'
 #' @inherit ergm_spec seealso
 #' @param spec An `ergmkit_spec` ([ergm_spec()]).
@@ -612,7 +616,7 @@ spec_columns <- function(spec, node_attributes) {
 
 #' An attribute's values with their strings, or a factor's labels, in UTF-8,
 #' as the spec's labels are: the Rust side compares their bytes. A missing
-#' string stays missing, and a vector already in UTF-8 is not copied.
+#' string stays missing, and nothing is copied when no string changes.
 #' @noRd
 utf8_values <- function(values) {
   if (is.character(values)) {
@@ -620,7 +624,11 @@ utf8_values <- function(values) {
   }
   labels <- attr(values, "levels")
   if (is.factor(values) && is.character(labels)) {
-    attr(values, "levels") <- enc2utf8(labels)
+    converted <- enc2utf8(labels)
+    # by encoding: identical() takes one text in two encodings as equal
+    if (!identical(Encoding(labels), Encoding(converted))) {
+      attr(values, "levels") <- converted
+    }
   }
   values
 }

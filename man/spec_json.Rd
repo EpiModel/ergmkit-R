@@ -32,9 +32,10 @@ package installs a copy of the crate's reference example,
 term, a numeric attribute and blocks.
 }
 \details{
-A categorical attribute's levels are saved as their text, as R writes them
-(\code{as.character()}, 15 significant digits), a number's with \code{.} as decimal
-mark whatever \code{OutDec}, and no padding.
+A categorical attribute's levels are saved as their labels only: their
+text, as R writes them (\code{as.character()}, 15 significant digits for
+numbers), a number's with \code{.} as decimal mark whatever \code{OutDec}, and no
+padding.
 
 Nodes' values match levels by label. A string or a factor's label must be
 a level's label, whatever the attribute's type: \code{"01"} is not the level
@@ -46,11 +47,14 @@ is 1 and \code{FALSE} is 0: each matches the other's label when its own is not
 a level. A missing value matches no level, not even one labelled \code{"NA"}.
 
 A spec not read back matches numbers and logicals against numeric or
-logical levels by value instead, exactly. Read back, a spec matches values
-as it did, with one exception: a number, or a logical as 0 or 1, that is
-not a level but that R writes as a level's label, in 15 significant
-digits, as \code{0.1 + 0.2} for the level \code{0.3}. The spec refuses it; read
-back, it matches that level.
+logical levels by value instead, exactly. Read back, it matches strings,
+factors, and numbers and logicals without a class as it did, but for a
+number, or a logical as 0 or 1, that is not a level but that R writes as a
+level's label, as \code{0.1 + 0.2} for the level \code{0.3}: the spec refuses it,
+and read back matches it to that level. A number with a class that writes
+it otherwise, such as a date (\code{"2020-01-01"}), matches its level by number
+before saving, and only as that text after: give such values as text,
+which matches both.
 }
 \examples{
 # the crate's reference example: every term, a numeric attribute, blocks()
