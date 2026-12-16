@@ -1,11 +1,12 @@
 # Working on ergmkit-R
 
 ergmkit-R is the R binding of the Rust crate ergmkit. Its own code is `R/`, `src/rust/src/` (the extendr glue),
-`tests/`, `man/` and the build files. `src/rust/ergmkit/` is the crate, a git subtree of
-github.com/EpiModel/ergmkit: never edit it by hand (see "The crate's subtree" below).
+`tests/`, `man/` and the build files. The crate is a dependency from crates.io, developed in its own repository,
+github.com/EpiModel/ergmkit (see "The crate's version" below).
 
 The binding follows the crate's conventions. For the Rust glue, they are in
-[src/rust/ergmkit/AGENTS.md](src/rust/ergmkit/AGENTS.md); this file states them for the R side.
+[the crate's AGENTS.md](https://github.com/EpiModel/ergmkit/blob/v0.1.0/AGENTS.md); this file states them for the
+R side.
 
 ## Names
 
@@ -34,7 +35,8 @@ The binding follows the crate's conventions. For the Rust glue, they are in
 12. An abbreviation is spelled out at first use; the package doc (`?ergmkit`) spells out those of the domain.
 13. The help pages document the R interface: arguments, return values, R behaviour and errors, with a sentence on
     what a function does. The engine's method (its algorithms, statistics and choices) is described once, in the
-    crate's wiki, and linked by URL pinned to the vendored commit; neither the help pages nor the README repeat it.
+    crate's wiki, and linked by URL pinned to the tag of the crate's version; neither the help pages nor the README
+    repeat it.
 
 ## Design
 
@@ -54,7 +56,7 @@ The binding follows the crate's conventions. For the Rust glue, they are in
     changed file. Rust keeps rustfmt's defaults and passes `cargo clippy -- -D warnings`; every
     `#[allow(...)]` gives its `reason`.
 21. A change that should not change the draws shows it: `tests/testthat/test-reference.R` pins reference
-    draws of every entry point, and a rename or a subtree pull passes it unchanged. A change that alters a
+    draws of every entry point, and a rename or a new crate version passes it unchanged. A change that alters a
     draw on purpose records the new values and says why.
 
 ## Layout
@@ -62,26 +64,33 @@ The binding follows the crate's conventions. For the Rust glue, they are in
 | | |
 |---|---|
 | `R/` | specs (`spec.R`) from formulas (`formula.R`); controls (`control.R`); compiled models (`compiled.R`), their calibration (`calibration.R`) and one-call simulations (`simulate.R`); the calls to Rust (`engine.R`); the package doc and the links to the crate's docs (`ergmkit-package.R`) |
-| `inst/extdata/` | `spec-example.json`, a copy of the crate's reference example of the model spec |
+| `inst/extdata/` | `spec-example.json`, a copy of the crate's reference example of the model spec (its `examples/spec-example.json`) |
 | `src/rust/src/` | the glue (extendr): attributes coded (`levels.rs`), the other inputs (`input.rs`), specs (`spec.rs`), compiled models (`compiled.rs`) |
-| `src/rust/ergmkit/` | the ergmkit crate, a git subtree (squashed), so a tarball is self-contained |
+| `src/rust/Cargo.toml`, `Cargo.lock` | the glue's dependencies, the ergmkit crate among them, built at the versions of the lockfile (`--locked`) |
 | `tests/testthat/` | against ergm: names and change statistics of every term; draws, steps, inputs; pinned reference draws |
 | `docs/` | setting up an EpiModelHIV-p project, and its benchmark |
 
-## The crate's subtree
+## The crate's version
 
-The crate is updated from, and its changes go back to, its own repository (remote `ergmkit` =
-`git@github.com:EpiModel/ergmkit.git`):
+The crate is changed, released and published to crates.io from its own repository; the package builds on a
+released version. To move to a new one:
 
-```sh
-git subtree pull --prefix=src/rust/ergmkit ergmkit main --squash
-git subtree push --prefix=src/rust/ergmkit ergmkit main     # changes to the crate made here
+1. set it in `src/rust/Cargo.toml` and run `cargo update -p ergmkit` in `src/rust/`, so that `Cargo.lock` holds it;
+2. set `ergmkit_tag` in `R/ergmkit-package.R` to its tag, regenerate `man/`, and update the same tag in the links
+   of `README.md`, `docs/` and this file, and the version in the README's link to docs.rs;
+3. copy the crate's `examples/spec-example.json` to `inst/extdata/` if it changed (`test-example.R` checks it);
+4. the pinned reference draws must still pass (rule 21).
+
+To work against crate changes not yet released, point the dependency at them in `src/rust/Cargo.toml` for the
+time of the work, with a `[patch.crates-io]` section or a `git` dependency on the crate's branch, and update
+`Cargo.lock`:
+
+```toml
+[patch.crates-io]
+ergmkit = { path = "../../../ergmkit" }    # a clone of the crate, on its branch
 ```
 
-Commit changes to the crate separately from the package's, and fix the glue in a separate commit. After a pull,
-set `ergmkit_commit` in `R/ergmkit-package.R` to the pulled commit (the squash commit's `git-subtree-split`),
-regenerate `man/`, and update the same commit in the links of `README.md` and `docs/`; the pinned reference
-draws must still pass.
+Such a change never reaches `main`: the crate's release comes first, then the move to its version.
 
 ## Checks
 

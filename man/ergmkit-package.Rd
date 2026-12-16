@@ -58,8 +58,8 @@ probability, which tergm's discordTNT proposal builds on.
 
 \seealso{
 The engine's method, from its concepts to its samplers:
-\href{https://github.com/EpiModel/ergmkit/blob/5649e703372d7cf694c3435899084377fb71e026/docs/wiki/Home.md}{ergmkit's wiki}, at the commit this package
-vendors.
+\href{https://github.com/EpiModel/ergmkit/blob/v0.1.0/docs/wiki/Home.md}{ergmkit's wiki}, at the version this package
+builds on.
 }
 \author{
 \strong{Maintainer}: Adrien Le Guillou \email{git@aleguillou.org} (\href{https://orcid.org/0000-0002-4791-418X}{ORCID})

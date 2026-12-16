@@ -1,1 +1,2 @@
-# rustfmt's defaults (the crate in ergmkit/ has its own rustfmt.toml).
+# rustfmt's defaults, as the ergmkit crate's; the file keeps a parent
+# directory's settings out.

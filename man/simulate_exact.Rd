@@ -38,5 +38,5 @@ Every dyad is an edge independently, with its probability under the model.
 }
 \seealso{
 The two draws, and which is faster when:
-\href{https://github.com/EpiModel/ergmkit/blob/5649e703372d7cf694c3435899084377fb71e026/docs/wiki/06-Exact-draws.md}{Exact draws}, in ergmkit's wiki.
+\href{https://github.com/EpiModel/ergmkit/blob/v0.1.0/docs/wiki/06-Exact-draws.md}{Exact draws}, in ergmkit's wiki.
 }
