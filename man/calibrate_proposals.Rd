@@ -116,6 +116,6 @@ compiled_set_control(
 }
 \seealso{
 How the calibration decides, and how to read its report:
-\href{https://github.com/EpiModel/ergmkit/blob/5649e703372d7cf694c3435899084377fb71e026/docs/wiki/12-Stopping-rules.md#what-it-does}{Stopping rules}, in
+\href{https://github.com/EpiModel/ergmkit/blob/v0.1.0/docs/wiki/12-Stopping-rules.md#what-it-does}{Stopping rules}, in
 ergmkit's wiki.
 }

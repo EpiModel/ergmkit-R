@@ -14,8 +14,9 @@ draws from dyad-independent ERGMs, from ergm formulas and fits, with the engine'
 
 ## Install
 
-Needs R >= 4.4 and cargo (rustc >= 1.85); cargo fetches the crates.io dependencies (extendr-api, serde_json,
-rand_xoshiro and the crate's own) at the first build.
+Needs R >= 4.4 and cargo (rustc >= 1.85); at the first build, cargo fetches the crate
+[ergmkit](https://crates.io/crates/ergmkit) from crates.io with the other dependencies (extendr-api, serde_json,
+rand_xoshiro and theirs), at the versions of `src/rust/Cargo.lock`.
 
 ```r
 remotes::install_github("EpiModel/ergmkit-R")
@@ -51,18 +52,19 @@ nrow(edgelist)
 
 - **The R interface:** the help pages, from `?ergmkit`. `?ergm_spec` says which terms, attributes and constraints
   are supported; `?stergm_control` which arguments pick which sampler.
-- **The engine's method**, in ergmkit's wiki at the commit this package vendors:
-  [Choosing a sampler](https://github.com/EpiModel/ergmkit/blob/5649e703372d7cf694c3435899084377fb71e026/docs/wiki/13-Choosing-a-sampler.md)
+- **The engine's method**, in ergmkit's wiki at the version this package builds on:
+  [Choosing a sampler](https://github.com/EpiModel/ergmkit/blob/v0.1.0/docs/wiki/13-Choosing-a-sampler.md)
   (which sampler for which model, and why),
-  [Stopping rules](https://github.com/EpiModel/ergmkit/blob/5649e703372d7cf694c3435899084377fb71e026/docs/wiki/12-Stopping-rules.md)
+  [Stopping rules](https://github.com/EpiModel/ergmkit/blob/v0.1.0/docs/wiki/12-Stopping-rules.md)
   (how many proposals, and how the calibration measures them),
-  [Exact draws](https://github.com/EpiModel/ergmkit/blob/5649e703372d7cf694c3435899084377fb71e026/docs/wiki/06-Exact-draws.md),
-  and the [wiki's home](https://github.com/EpiModel/ergmkit/blob/5649e703372d7cf694c3435899084377fb71e026/docs/wiki/Home.md)
+  [Exact draws](https://github.com/EpiModel/ergmkit/blob/v0.1.0/docs/wiki/06-Exact-draws.md),
+  and the [wiki's home](https://github.com/EpiModel/ergmkit/blob/v0.1.0/docs/wiki/Home.md)
   for the rest. The format of the JSON model spec is in
-  [ergmkit's README](https://github.com/EpiModel/ergmkit/blob/5649e703372d7cf694c3435899084377fb71e026/README.md#the-model-spec-json).
+  [ergmkit's README](https://github.com/EpiModel/ergmkit/blob/v0.1.0/README.md#the-model-spec-json).
 - **EpiModel:** the modules that step EpiModel's networks with this package are in EpiModelHIV-p (branch
   `4.0.x-ergmkit`, `R/mod.ergmkit.R`). [docs/epimodelhiv-project.md](docs/epimodelhiv-project.md) says how to set
   up an EpiModelHIV-p project with them; [docs/benchmark-epimodelhiv.md](docs/benchmark-epimodelhiv.md) compares
   their run time with tergm's.
-- **Working on the package:** [AGENTS.md](AGENTS.md) gives its layout, the subtree of the crate, its rules and its
-  checks.
+- **Working on the package:** [AGENTS.md](AGENTS.md) gives its layout, how the crate's version is updated, its rules
+  and its checks. The crate's API, which the glue in `src/rust/src/` calls, is on
+  [docs.rs](https://docs.rs/ergmkit/0.1.0/ergmkit/).

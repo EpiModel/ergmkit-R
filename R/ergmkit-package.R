@@ -41,18 +41,18 @@
 #'   probability, which tergm's discordTNT proposal builds on.
 #'
 #' @seealso The engine's method, from its concepts to its samplers:
-#'   `r wiki_link("ergmkit's wiki", "Home.md")`, at the commit this package
-#'   vendors.
+#'   `r wiki_link("ergmkit's wiki", "Home.md")`, at the version this package
+#'   builds on.
 #' @keywords internal
 #' @useDynLib ergmkit, .registration = TRUE
 "_PACKAGE"
 
-#' The commit of ergmkit vendored in `src/rust/ergmkit`, to which the help
-#' pages link the crate's docs; updated with each subtree pull
+#' The tag of the ergmkit version this package builds on (the one in
+#' `src/rust/Cargo.lock`), to which the help pages link the crate's docs
 #' @noRd
-ergmkit_commit <- "5649e703372d7cf694c3435899084377fb71e026"
+ergmkit_tag <- "v0.1.0"
 
-#' A markdown link to a file of ergmkit's repository at `ergmkit_commit`, for
+#' A markdown link to a file of ergmkit's repository at `ergmkit_tag`, for
 #' the help pages (inline R code in roxygen)
 #'
 #' @param text The link's text.
@@ -61,7 +61,7 @@ ergmkit_commit <- "5649e703372d7cf694c3435899084377fb71e026"
 ergmkit_link <- function(text, path) {
   sprintf(
     "[%s](https://github.com/EpiModel/ergmkit/blob/%s/%s)",
-    text, ergmkit_commit, path
+    text, ergmkit_tag, path
   )
 }
 
