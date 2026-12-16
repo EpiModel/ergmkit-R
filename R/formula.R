@@ -30,6 +30,14 @@ check_attribute_names <- function(node_attributes) {
   invisible(node_attributes)
 }
 
+#' Whether `x` is a formula, a call of `~`, with one side (`~ terms`) or two
+#' (`network ~ terms`), as `n_sides` allows
+#' @noRd
+is_formula <- function(x, n_sides = 1:2) {
+  is.call(x) && identical(x[[1]], as.name("~")) &&
+    (length(x) - 1) %in% n_sides
+}
+
 #' The terms of a formula's right-hand side
 #' @noRd
 rhs_terms <- function(formula) {
@@ -364,10 +372,17 @@ compile_blocks <- function(constraints, levels_of) {
   if (is.null(constraints)) {
     return(list())
   }
+  if (!is_formula(constraints, n_sides = 1)) {
+    stop(ergmkit_error(
+      "`constraints` must be NULL or a one-sided formula, not ",
+      deparse1(constraints)
+    ))
+  }
   blocks <- list()
   for (constraint in rhs_terms(constraints)) {
+    # `.` alone is no constraint; `.()` is a call, refused below
+    if (identical(constraint, as.name("."))) next
     name <- call_name(constraint)
-    if (identical(name, ".")) next
     unsupported <- function(why = "") {
       stop(ergmkit_error("unsupported constraint: ", deparse1(constraint), why))
     }
@@ -384,11 +399,11 @@ compile_blocks <- function(constraints, levels_of) {
       levels_of(attribute),
       function(why) stop(ergmkit_error("blocks(): levels", why))
     )
-    if (!length(selected)) next
-    # the pairs of selected levels (row <= col, by col), as ergm lists them
+    # the pairs of selected levels (row <= col, by col), as ergm lists them;
+    # none for no level, and `levels2` is still checked against them
     level_pairs <- do.call(rbind, lapply(seq_along(selected), function(j) {
       cbind(seq_len(j), j)
-    }))
+    })) %||% matrix(integer(), ncol = 2)
     # omitted, no pair; NULL, every pair
     levels2 <- if ("levels2" %in% names(arguments)) {
       arguments[["levels2"]]

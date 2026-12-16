@@ -37,7 +37,8 @@
 #'
 #' Any other term, argument or constraint is an error that names it.
 #'
-#' @param formula An ergm formula; its left-hand side, if any, is ignored.
+#' @param formula An ergm formula, `~ terms` or `network ~ terms`: the
+#'   left-hand side is ignored.
 #' @param node_attributes The nodes' attributes: a named list, a data frame,
 #'   or a `network` or `networkLite` object. They give the levels of each
 #'   categorical attribute: its sorted unique values, as ergm takes them. Give
@@ -46,8 +47,9 @@
 #'   it, rather than simulating a level that has no coefficient. A numeric
 #'   term reads numbers or logicals, as ergm does, never a factor's codes.
 #'   Each name once.
-#' @param constraints `NULL` or `~.` for none, or a formula of `blocks()`
-#'   terms.
+#' @param constraints `NULL` or `~.` for none, or a one-sided formula of
+#'   `blocks()` terms. Their `levels2` is checked even when `levels` selects
+#'   no level.
 #' @return An `ergmkit_spec`: `definition` (the spec, as a list), `json` (the
 #'   same, as JSON), `names` (ergm's names of the statistics) and `levels`
 #'   (each categorical attribute's levels as values, to code the nodes).
@@ -64,6 +66,9 @@
 #' spec$names
 #' @export
 ergm_spec <- function(formula, node_attributes, constraints = NULL) {
+  if (!is_formula(formula)) {
+    stop(ergmkit_error("`formula` must be a formula, not ", deparse1(formula)))
+  }
   node_attributes <- node_attribute_list(node_attributes)
   env <- environment(formula) %||% parent.frame()
   levels_of <- attribute_levels_lookup(node_attributes)

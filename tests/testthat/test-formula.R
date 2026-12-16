@@ -231,6 +231,78 @@ test_that("from_ergm() refuses blocks that select other pairs than the fit", {
   )
 })
 
+test_that("a formula and its constraints have a formula's shape", {
+  for (formula in list(list(quote(edges)), "edges", quote(edges), 1)) {
+    expect_error(
+      ergm_spec(formula, list()), "`formula` must be a formula",
+      class = "ergmkit_error", label = deparse1(formula)
+    )
+  }
+  edges_only <- ergm_spec(~edges, list())
+  for (formula in list(nw ~ edges, quote(~edges))) {
+    expect_identical(ergm_spec(formula, list()), edges_only)
+  }
+  for (constraints in list(x ~ ., "~.", list(1), quote(.))) {
+    expect_error(
+      ergm_spec(~edges, list(), constraints),
+      "`constraints` must be NULL or a one-sided formula",
+      class = "ergmkit_error", label = deparse1(constraints)
+    )
+  }
+  for (constraints in list(NULL, ~., quote(~.))) {
+    expect_identical(ergm_spec(~edges, list(), constraints), edges_only)
+  }
+})
+
+test_that("`.` alone is no constraint, and a call of `.` is refused", {
+  blocks_of <- function(constraints) {
+    ergm_spec(~edges, blocks_attributes, constraints)$definition$blocks
+  }
+  a_a <- list(list(attr = "g", pairs = list(list("A", "A"))))
+  expect_identical(blocks_of(~ . + blocks("g", levels2 = 1)), a_a)
+  for (constraints in list(~ .(bogus = 1), ~ .(), ~ . + .(1))) {
+    expect_error(
+      blocks_of(constraints), "unsupported constraint: \\.\\(",
+      class = "ergmkit_error", label = deparse1(constraints)
+    )
+  }
+})
+
+test_that("blocks() checks levels2 even when levels selects no level", {
+  blocks_of <- function(constraints) {
+    ergm_spec(~edges, blocks_attributes, constraints)$definition$blocks
+  }
+  for (constraints in list(
+    ~ blocks("g", levels = FALSE),
+    ~ blocks("g", levels = FALSE, levels2 = NULL),
+    ~ blocks("g", levels = FALSE, levels2 = TRUE),
+    ~ blocks("g", levels = FALSE, levels2 = FALSE),
+    ~ blocks("g", levels = character(), levels2 = NULL)
+  )) {
+    expect_null(blocks_of(constraints), label = deparse1(constraints))
+  }
+  for (constraints in list(
+    ~ blocks("g", levels = FALSE, levels2 = "invalid"),
+    ~ blocks("g", levels = FALSE, levels2 = I(1)),
+    ~ blocks("g", levels = FALSE, levels2 = matrix(TRUE))
+  )) {
+    expect_error(
+      blocks_of(constraints), "levels2: NULL, logicals or positions",
+      class = "ergmkit_error", label = deparse1(constraints)
+    )
+  }
+  for (constraints in list(
+    ~ blocks("g", levels = FALSE, levels2 = 1),
+    ~ blocks("g", levels = FALSE, levels2 = -1),
+    ~ blocks("g", levels = FALSE, levels2 = c(TRUE, TRUE))
+  )) {
+    expect_error(
+      blocks_of(constraints), "blocks\\(\\): levels2",
+      class = "ergmkit_error", label = deparse1(constraints)
+    )
+  }
+})
+
 test_that("a JSON text that is not a spec is an ergmkit_error", {
   for (text in c("1", '{"attributes":[1]}', "[]", '{"ergmkit":1}')) {
     expect_error(parse_spec(text), "model spec",

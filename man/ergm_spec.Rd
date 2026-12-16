@@ -7,7 +7,8 @@
 ergm_spec(formula, node_attributes, constraints = NULL)
 }
 \arguments{
-\item{formula}{An ergm formula; its left-hand side, if any, is ignored.}
+\item{formula}{An ergm formula, \code{~ terms} or \code{network ~ terms}: the
+left-hand side is ignored.}
 
 \item{node_attributes}{The nodes' attributes: a named list, a data frame,
 or a \code{network} or \code{networkLite} object. They give the levels of each
@@ -18,8 +19,9 @@ it, rather than simulating a level that has no coefficient. A numeric
 term reads numbers or logicals, as ergm does, never a factor's codes.
 Each name once.}
 
-\item{constraints}{\code{NULL} or \code{~.} for none, or a formula of \code{blocks()}
-terms.}
+\item{constraints}{\code{NULL} or \code{~.} for none, or a one-sided formula of
+\code{blocks()} terms. Their \code{levels2} is checked even when \code{levels} selects
+no level.}
 }
 \value{
 An \code{ergmkit_spec}: \code{definition} (the spec, as a list), \code{json} (the
