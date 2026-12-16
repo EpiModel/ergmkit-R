@@ -43,7 +43,8 @@
 #'   categorical attribute: its sorted unique values, as ergm takes them. Give
 #'   the fit's network ([from_ergm()] does): the levels are then the fit's,
 #'   and a compiled model refuses a value outside them, with an error naming
-#'   it, rather than simulating a level that has no coefficient. A numeric
+#'   it, rather than simulating a level that has no coefficient ([spec_json()]
+#'   says how values match levels). A numeric
 #'   term reads numbers or logicals, as ergm does, never a factor's codes.
 #'   Each name once.
 #' @param constraints `NULL` or `~.` for none, or a formula of `blocks()`
@@ -176,10 +177,18 @@ print.ergmkit_spec <- function(x, ...) {
 #'
 #' A categorical attribute's levels are saved as their text, as R writes them
 #' (`as.character()`, 15 significant digits), a number's with `.` as decimal
-#' mark whatever `OutDec`, and no padding. A spec read back matches a
-#' number to the level written as R writes that number, in fixed or in
-#' scientific notation (`0.0001` or `1e-04`), and refuses a number that two
-#' levels write.
+#' mark whatever `OutDec`, and no padding.
+#'
+#' Nodes' values match levels by label, so that a spec read back matches them
+#' as the spec did. A string or a factor's label must be a level's label,
+#' whatever the attribute's type: `"01"` is not the level `1`. A number
+#' matches the level whose label R writes for it, in fixed or in scientific
+#' notation (`0.0001` or `1e-04`), and a number that two labels write is
+#' refused. A logical matches its text, `"TRUE"` or `"FALSE"`. As in R, `TRUE`
+#' is 1 and `FALSE` is 0: each matches the other's label when its own is not
+#' a level. Against the numeric or logical levels of a spec not read back,
+#' numbers and logicals match by value. A missing value matches no level, not
+#' even one labelled `"NA"`.
 #'
 #' @inherit ergm_spec seealso
 #' @param spec An `ergmkit_spec` ([ergm_spec()]).

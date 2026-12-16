@@ -1,6 +1,9 @@
 //! The coding of attributes: raw R values to the codes of a categorical
 //! attribute's levels, as R's `match()` would, or to the values of a numeric
-//! one.
+//! one. Numbers and logicals match numeric or logical levels by value; every
+//! other value, and numbers and logicals against other levels, match the
+//! spec's labels, so that a spec read back, which has only labels, codes
+//! values alike.
 
 use crate::error;
 use ergmkit::{AttributeColumn, Columns, ModelSpec};
@@ -61,17 +64,26 @@ pub(crate) fn numbers(x: &Robj) -> Option<Vec<f64>> {
     })
 }
 
-/// The levels of a categorical attribute as R values, to code raw values as
-/// R's `match()` would.
+/// The levels of a categorical attribute, to code raw values: numbers and
+/// logicals by value against numeric or logical levels, every other value by
+/// the spec's labels.
 #[derive(Debug)]
-pub(crate) enum Levels {
+pub(crate) struct Levels {
+    /// The code of each of the spec's labels.
+    labels: HashMap<String, u32>,
+    /// Numeric or logical levels by value; `None` for strings or a factor.
+    values: Option<NumericLevels>,
+}
+
+/// Numeric or logical levels (`TRUE` as 1), to code numbers and logicals by
+/// value.
+#[derive(Debug)]
+enum NumericLevels {
     /// Integer levels in `min..min + table.len()`: the code of `v` is
     /// `table[v - min]` (`u32::MAX` for no level).
     Dense { min: i64, table: Vec<u32> },
     /// Other numeric levels, by value.
-    Numbers(HashMap<u64, u32>),
-    /// String levels, by label.
-    Strings(HashMap<String, u32>),
+    Sparse(HashMap<u64, u32>),
 }
 
 /// A number as a key: its bits, with -0 as 0.
@@ -166,22 +178,9 @@ fn dense_codes<T: Copy>(
     Ok(codes)
 }
 
-impl Levels {
-    /// The levels of a vector of R values (numbers or strings), in code order.
-    pub(crate) fn new(name: &str, levels: &Robj) -> Result<Levels> {
-        if let Some(strings) = levels.as_str_iter() {
-            return Ok(Levels::Strings(
-                strings
-                    .enumerate()
-                    .map(|(code, s)| (s.to_owned(), code as u32))
-                    .collect(),
-            ));
-        }
-        let values = numbers(levels).ok_or_else(|| {
-            error(format!(
-                "attribute `{name}`: levels neither numbers nor strings"
-            ))
-        })?;
+impl NumericLevels {
+    /// The levels of `values`, in code order.
+    fn new(values: &[f64]) -> NumericLevels {
         let is_integral = values.iter().all(|&x| whole_i64(x).is_some());
         let (min, max) = values
             .iter()
@@ -193,41 +192,98 @@ impl Levels {
             for (code, &x) in values.iter().enumerate() {
                 table[(x - min) as usize] = code as u32;
             }
-            return Ok(Levels::Dense {
+            return NumericLevels::Dense {
                 min: min as i64,
                 table,
-            });
+            };
         }
-        Ok(Levels::Numbers(
+        NumericLevels::Sparse(
             values
                 .iter()
                 .enumerate()
                 .map(|(code, &x)| (number_key(x), code as u32))
                 .collect(),
-        ))
+        )
+    }
+
+    /// The code of the number `v`, if it is a level.
+    fn code_of(&self, v: f64) -> Option<u32> {
+        match self {
+            NumericLevels::Dense { min, table } => {
+                Some(dense_code_of_number(*min, table, v)).filter(|&code| code != u32::MAX)
+            }
+            NumericLevels::Sparse(codes) => codes.get(&number_key(v)).copied(),
+        }
+    }
+}
+
+/// The text of the logical equal to `v`, as R's `TRUE == 1`: `FALSE` for 0,
+/// `TRUE` for 1, none otherwise.
+fn logical_text(v: f64) -> Option<&'static str> {
+    if v == 0.0 {
+        Some("FALSE")
+    } else if v == 1.0 {
+        Some("TRUE")
+    } else {
+        None
+    }
+}
+
+/// A string as an error message shows it: quoted, or `NA` for a missing one.
+fn string_text(s: &str) -> String {
+    if s.is_na() {
+        "NA".to_owned()
+    } else {
+        format!("\"{s}\"")
+    }
+}
+
+impl Levels {
+    /// The levels of an attribute: the spec's labels, and R's levels
+    /// (numbers, strings, logicals or a factor), both in code order.
+    pub(crate) fn new(name: &str, labels: &[String], levels: &Robj) -> Result<Levels> {
+        let values = if levels.as_str_iter().is_some() {
+            None
+        } else {
+            let values = numbers(levels).ok_or_else(|| {
+                error(format!(
+                    "attribute `{name}`: levels neither numbers nor strings"
+                ))
+            })?;
+            Some(NumericLevels::new(&values))
+        };
+        Ok(Levels {
+            labels: labels
+                .iter()
+                .enumerate()
+                .map(|(code, label)| (label.clone(), code as u32))
+                .collect(),
+            values,
+        })
     }
 
     /// The code of a number, if it is a level.
     fn code_of_number(&self, v: f64) -> Option<u32> {
-        match self {
-            Levels::Dense { min, table } => {
-                Some(dense_code_of_number(*min, table, v)).filter(|&code| code != u32::MAX)
-            }
-            Levels::Numbers(codes) => codes.get(&number_key(v)).copied(),
-            // as R's match(), a number against strings is its text, here in
+        match &self.values {
+            Some(values) => values.code_of(v),
+            // as R's match(), a number against labels is its text, here in
             // either notation; two labels for its two texts match neither
-            Levels::Strings(codes) => match codes_of_texts(codes, v)[..] {
+            None => match codes_of_texts(&self.labels, v)[..] {
                 [code] => Some(code),
+                // 0 and 1 as `FALSE` and `TRUE`, when no label writes them
+                [] => logical_text(v).and_then(|text| self.labels.get(text).copied()),
                 _ => None,
             },
         }
     }
 
-    /// The code of a string, if it is a level.
+    /// The code of a string (a value, a factor's label or a logical's text),
+    /// if it is a label: a missing one is none, even with a label `"NA"`.
     fn code_of_string(&self, s: &str) -> Option<u32> {
-        match self {
-            Levels::Strings(codes) => codes.get(s).copied(),
-            _ => s.parse::<f64>().ok().and_then(|v| self.code_of_number(v)),
+        if s.is_na() {
+            None
+        } else {
+            self.labels.get(s).copied()
         }
     }
 
@@ -255,8 +311,9 @@ impl Levels {
                 .iter()
                 .enumerate()
                 .map(|(node, &f)| {
-                    usize::try_from(f - 1)
-                        .ok()
+                    // a missing code (`i32::MIN`) is no level
+                    f.checked_sub(1)
+                        .and_then(|f| usize::try_from(f).ok())
                         .and_then(|f| label_codes.get(f).copied().flatten())
                         .ok_or_else(|| outside(node, &factor_label(x, f)))
                 })
@@ -264,7 +321,7 @@ impl Levels {
         }
         // integers and doubles against integer levels: a table lookup per
         // value, without the general path's conversions
-        if let Levels::Dense { min, table } = self {
+        if let Some(NumericLevels::Dense { min, table }) = &self.values {
             if let Some(values) = x.as_integer_slice() {
                 return dense_codes(values, |v| {
                     if v == i32::MIN {
@@ -280,8 +337,9 @@ impl Levels {
                     .map_err(|node| outside(node, &number_text(values[node])));
             }
         }
-        // as R's match(), a logical against strings is its text
-        if let (Levels::Strings(_), Some(values)) = (self, x.as_logical_slice()) {
+        // as R's match(), a logical against labels is its text, or, as
+        // `TRUE == 1`, its number's
+        if let (None, Some(values)) = (&self.values, x.as_logical_slice()) {
             return values
                 .iter()
                 .enumerate()
@@ -293,8 +351,11 @@ impl Levels {
                     } else {
                         Some("FALSE")
                     };
-                    text.and_then(|text| self.code_of_string(text))
-                        .ok_or_else(|| outside(node, text.unwrap_or("NA")))
+                    text.and_then(|text| {
+                        self.code_of_string(text)
+                            .or_else(|| self.code_of_number(f64::from(u8::from(v.is_true()))))
+                    })
+                    .ok_or_else(|| outside(node, text.unwrap_or("NA")))
                 })
                 .collect();
         }
@@ -303,7 +364,7 @@ impl Levels {
                 .enumerate()
                 .map(|(node, s)| {
                     self.code_of_string(s)
-                        .ok_or_else(|| outside(node, &format!("\"{s}\"")))
+                        .ok_or_else(|| outside(node, &string_text(s)))
                 })
                 .collect();
         }
@@ -316,8 +377,8 @@ impl Levels {
             .iter()
             .enumerate()
             .map(|(node, &v)| {
-                self.code_of_number(v).ok_or_else(|| match self {
-                    Levels::Strings(codes) if codes_of_texts(codes, v).len() > 1 => {
+                self.code_of_number(v).ok_or_else(|| match self.values {
+                    None if codes_of_texts(&self.labels, v).len() > 1 => {
                         let [fixed, scientific] = r_texts(v);
                         error(format!(
                             "attribute `{name}`: node {} has the value {}, which the levels \"{fixed}\" and \"{scientific}\" both write: give the value as one of these strings",
@@ -336,11 +397,10 @@ impl Levels {
 fn factor_label(x: &Robj, f: i32) -> String {
     x.get_attrib("levels")
         .and_then(|labels| {
-            labels
-                .as_str_iter()
-                .and_then(|mut labels| labels.nth(usize::try_from(f - 1).ok()?))
+            let index = usize::try_from(f.checked_sub(1)?).ok()?;
+            labels.as_str_iter()?.nth(index)
         })
-        .map_or_else(|| "NA".to_owned(), |s| format!("\"{s}\""))
+        .map_or_else(|| "NA".to_owned(), string_text)
 }
 
 /// A column of R values: coded with `levels` if categorical, as numbers if
@@ -385,7 +445,7 @@ pub(crate) fn spec_levels(spec: &ModelSpec, levels: &List) -> Result<Vec<Option<
                     attribute.levels.len()
                 )));
             }
-            Levels::new(&attribute.name, &given).map(Some)
+            Levels::new(&attribute.name, &attribute.levels, &given).map(Some)
         })
         .collect()
 }
