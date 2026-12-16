@@ -49,8 +49,8 @@ simulate_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
 #' @param coef Its coefficients, one per statistic ([spec_coefs()]): numbers,
 #'   an integer or double vector without a class.
 #' @param method `"thinning"` (by Poisson thinning, any attributes) or
-#'   `"types"` (by node types, categorical attributes only). Anything else,
-#'   `NULL` included, is an `ergmkit_error`.
+#'   `"types"` (by node types, categorical attributes only). Omitting `method`
+#'   selects `"thinning"`; explicitly passing `NULL` raises an `ergmkit_error`.
 #' @return The edges, a sorted two-column matrix.
 #' @seealso The two draws, and which is faster when:
 #'   `r wiki_link("Exact draws", "06-Exact-draws.md")`, in ergmkit's wiki.

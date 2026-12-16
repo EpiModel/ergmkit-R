@@ -44,9 +44,11 @@
 #' @param tergm_control A `tergm::control.simulate.formula.tergm()` list.
 #' @return An `ergmkit_control`, for [simulate_stergm()], [compile_stergm()]
 #'   and [compiled_set_control()]: the arguments by name. Its print says the
-#'   sampler in words, with only the settings it uses. Edit it with
-#'   `stergm_control()`, not by hand: a control is checked again when used,
-#'   and a name it does not know is an error.
+#'   sampler in words and, for chain and separable steps, the configured
+#'   stopping rule. A separable step draws a dyad-independent formation model
+#'   exactly, and then ignores that rule. Edit it with `stergm_control()`, not
+#'   by hand: a control is checked again when used, and a name it does not
+#'   know is an error.
 #' @seealso Which sampler and stopping rule for which model, and why:
 #'   `r wiki_link("Choosing a sampler", "13-Choosing-a-sampler.md")` and
 #'   `r wiki_link("Stopping rules", "12-Stopping-rules.md")`, in ergmkit's
@@ -79,6 +81,10 @@ stergm_control <- function(min_proposals = 1000, max_proposals = 1e5,
     stop(ergmkit_error(
       "`exact` must be NULL or one string, not ", deparse1(exact)
     ))
+  }
+  if (!is.null(exact)) {
+    # without class or names: the JSON writer refuses some classes (noquote)
+    exact <- as.character(unclass(exact))
   }
   if (!(isTRUE(separable) || isFALSE(separable))) {
     stop(ergmkit_error("`separable` must be TRUE or FALSE"))

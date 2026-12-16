@@ -67,6 +67,35 @@ test_that("an exact draw takes one method, and never falls back to a chain", {
   )
 })
 
+test_that("a method is sent as a plain string; the engine names a wrong one", {
+  spec <- ergm_spec(~edges, list())
+  draw <- function(method) {
+    simulate_exact(20, spec, -1, list(), method = method, seed = 1)
+  }
+  by_thinning <- draw("thinning")
+  by_types <- draw("types")
+  expect_identical(draw(noquote("thinning")), by_thinning)
+  expect_identical(draw(I("thinning")), by_thinning)
+  expect_identical(draw(c(name = "types")), by_types)
+  expect_identical(
+    draw(structure("types", class = c("glue", "character"))), by_types
+  )
+  expect_identical(stergm_control(exact = noquote("types"))$exact, "types")
+  for (method in list("bogus", noquote("bogus"))) {
+    expect_error(
+      draw(method), "unknown variant `bogus`",
+      class = "ergmkit_error"
+    )
+    expect_error(
+      compile_stergm(
+        NULL, 20, spec, NULL, -1, NULL, list(), stergm_control(exact = method)
+      ),
+      "unknown variant `bogus`",
+      class = "ergmkit_error"
+    )
+  }
+})
+
 test_that("numeric attributes need thinning; blocks are never edges", {
   x <- test_network(n_nodes = 200)
   spec <- ergm_spec(~ edges + absdiff("age"), x$node_attributes)

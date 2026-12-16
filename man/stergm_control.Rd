@@ -57,9 +57,11 @@ proposals, so it goes without \code{per_node} and \code{separable}.}
 \value{
 An \code{ergmkit_control}, for \code{\link[=simulate_stergm]{simulate_stergm()}}, \code{\link[=compile_stergm]{compile_stergm()}}
 and \code{\link[=compiled_set_control]{compiled_set_control()}}: the arguments by name. Its print says the
-sampler in words, with only the settings it uses. Edit it with
-\code{stergm_control()}, not by hand: a control is checked again when used,
-and a name it does not know is an error.
+sampler in words and, for chain and separable steps, the configured
+stopping rule. A separable step draws a dyad-independent formation model
+exactly, and then ignores that rule. Edit it with \code{stergm_control()}, not
+by hand: a control is checked again when used, and a name it does not
+know is an error.
 }
 \description{
 How a time step is drawn: its sampler (tergm's chain, the separable step or

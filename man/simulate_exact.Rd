@@ -25,8 +25,8 @@ an integer or double vector without a class.}
 with those of every spec.}
 
 \item{method}{\code{"thinning"} (by Poisson thinning, any attributes) or
-\code{"types"} (by node types, categorical attributes only). Anything else,
-\code{NULL} included, is an \code{ergmkit_error}.}
+\code{"types"} (by node types, categorical attributes only). Omitting \code{method}
+selects \code{"thinning"}; explicitly passing \code{NULL} raises an \code{ergmkit_error}.}
 
 \item{seed}{\code{NULL} to seed the engine from R's generator, or a whole number
 from 0 to 2^32 - 1; anything else is an error.}
