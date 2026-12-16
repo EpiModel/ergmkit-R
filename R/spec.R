@@ -434,6 +434,15 @@ label_spellings <- function(label) {
 #' `ergmkit_error` otherwise (their arguments changed since the fit, or a
 #' level selection names a level the fit did not match).
 #'
+#' These checks are all that a fit allows: it keeps its formula, whose
+#' arguments are evaluated again in the formula's environment, and not the
+#' values they had, such as the levels a selection picked. A selection read
+#' from a variable that changed since the fit is seen only when it changes a
+#' statistic's name or its count on the fit's network: a pooled
+#' `nodematch(levels = )` (one statistic, `nodematch.<attr>`) that now picks
+#' other levels with the same count goes unseen. Write such selections as
+#' values in the formula, or keep the variables they read unchanged.
+#'
 #' @param fit An `ergm` object.
 #' @param node_attributes The nodes' attributes, as in [ergm_spec()]; by
 #'   default those of the fit's network.
