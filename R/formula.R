@@ -47,7 +47,8 @@ is_formula <- function(x) {
 }
 
 #' The terms of a formula's right-hand side, split before any is evaluated:
-#' a sum with a missing operand is an error
+#' a sum with a missing operand is an error, also within parentheses, though
+#' a term in parentheses stays one term
 #' @noRd
 rhs_terms <- function(formula) {
   split_sum <- function(e) {
@@ -57,10 +58,13 @@ rhs_terms <- function(formula) {
           "a sum with a missing operand: ", deparse1(formula)
         ))
       }
-      c(split_sum(e[[2]]), split_sum(e[[3]]))
-    } else {
-      list(e)
+      return(c(split_sum(e[[2]]), split_sum(e[[3]])))
     }
+    is_group <- is.call(e) && identical(e[[1]], as.name("(")) &&
+      length(e) == 2 && !is_missing_argument(e[[2]])
+    # the group's sums are checked; the group itself stays as written
+    if (is_group) split_sum(e[[2]])
+    list(e)
   }
   split_sum(formula[[length(formula)]])
 }

@@ -376,6 +376,72 @@ test_that("no proposal or term is evaluated before both structures pass", {
   expect_identical(n_evaluated, 3)
 })
 
+test_that("a missing operand in parentheses is refused before anything runs", {
+  marks <- new.env()
+  marks$count <- 0
+  mark <- function(x) {
+    marks$count <- marks$count + 1
+    x
+  }
+  model <- ~ nodefactor(mark("g"))
+  # right and left operands missing, then within nested groups
+  constraints <- list(
+    mark("TNT") ~ (`+`(., )),
+    mark("TNT") ~ (`+`(, .)),
+    mark("TNT") ~ . + ((blocks(mark("g")) + (`+`(., ))))
+  )
+  formulas <- list(
+    ~ nodefactor(mark("g")) + (`+`(edges, )),
+    ~ nodefactor(mark("g")) + (`+`(, edges)),
+    ~ nodefactor(mark("g")) + ((edges + (`+`(isolates, ))))
+  )
+  refuses <- function(convert, malformed) {
+    expect_error(
+      convert(), "a sum with a missing operand",
+      class = "ergmkit_error", label = deparse1(malformed)
+    )
+  }
+  for (malformed in constraints) {
+    refuses(function() ergm_spec(model, list(g = 1:2), malformed), malformed)
+    refuses(function() {
+      from_ergm(list(formula = model, constraints = malformed))
+    }, malformed)
+  }
+  for (malformed in formulas) {
+    refuses(function() {
+      ergm_spec(malformed, list(g = 1:2), mark("TNT") ~ .)
+    }, malformed)
+    refuses(function() {
+      from_ergm(list(formula = malformed, constraints = mark("TNT") ~ .))
+    }, malformed)
+  }
+  expect_identical(marks$count, 0)
+  # a group without a missing operand stays one term, refused as before
+  expect_error(
+    ergm_spec(~ edges + (isolates), list()), "unsupported term: (isolates)",
+    fixed = TRUE, class = "ergmkit_error"
+  )
+  expect_error(
+    ergm_spec(~edges, blocks_attributes, ~ (blocks("g", levels2 = 3))),
+    "unsupported constraint: (blocks(",
+    fixed = TRUE, class = "ergmkit_error"
+  )
+  skip_if_not_installed("ergm")
+  nw <- blocks_network(cbind(c(1, 2, 4), c(2, 5, 7)))
+  fit <- suppressMessages(ergm::ergm(nw ~ edges))
+  for (malformed in constraints) {
+    with_malformed <- fit
+    with_malformed$constraints <- malformed
+    refuses(function() from_ergm(with_malformed), malformed)
+  }
+  for (malformed in formulas) {
+    with_malformed <- fit
+    with_malformed$formula <- malformed
+    refuses(function() from_ergm(with_malformed), malformed)
+  }
+  expect_identical(marks$count, 0)
+})
+
 test_that("from_ergm() evaluates a fit's proposal and blocks() once", {
   skip_if_not_installed("ergm")
   old <- options(ergm.loglik.warn_dyads = FALSE)
