@@ -72,16 +72,34 @@ jobs:
             args = c("--no-manual", "--as-cran"), error_on = "error",
             check_dir = "check"
           )
-          # Rust's standard library links abort; any other warning fails
-          is_expected <- vapply(result$warnings, function(warning) {
-            symbols <- regmatches(
-              warning, gregexpr("Found .[[:alnum:]_]+.", warning)
-            )[[1]]
+          # Rust's standard library links abort: the one warning allowed finds
+          # abort alone, called from the Rust archive alone
+          is_rust_abort <- function(warning) {
+            lines <- strsplit(warning, "\n", fixed = TRUE)[[1]]
+            end <- match("", lines, nomatch = length(lines) + 1) - 1
+            findings <- lines[seq_len(end)][-(1:2)]
+            is_abort <- findings %in% sprintf(
+              "  Found %s, possibly from %s (C)",
+              sQuote(c("abort", "_abort")), sQuote("abort")
+            )
+            objects <- unlist(strsplit(
+              sub("^ *(Objects?:)? *", "", findings[!is_abort]), ", *"
+            ))
+            quotes <- strsplit(sQuote(""), "")[[1]]
+            rust_archive <- paste0(
+              "^", quotes[1], "rust/target/([^/]+/release/)?libergmkit_r[.]a",
+              quotes[2], "$"
+            )
             startsWith(warning, "checking compiled code") &&
-              length(symbols) > 0 && all(grepl("abort", symbols))
-          }, TRUE)
+              grepl("^File ", lines[2]) && any(is_abort) &&
+              length(objects) > 0 && all(grepl(rust_archive, objects))
+          }
+          is_expected <- vapply(result$warnings, is_rust_abort, TRUE)
           if (!all(is_expected)) {
-            stop("unexpected warnings:\n", paste(result$warnings[!is_expected], collapse = "\n"))
+            stop(
+              "unexpected warnings:\n",
+              paste(result$warnings[!is_expected], collapse = "\n")
+            )
           }
 
       - name: Install log and tests
@@ -119,6 +137,8 @@ jobs:
       - name: Generated help
         run: |
           Rscript -e 'roxygen2::roxygenise(load_code = "installed")'
+          # a new page is untracked: marked for addition, it shows in the diff
+          git add -N -- man NAMESPACE
           git diff --exit-code -- man NAMESPACE
 
       - name: R lint and formatting
