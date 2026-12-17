@@ -27,7 +27,10 @@ cargo's jobs (1 by default). The library is built for rustc's host, or for `CARG
 triple, or `host-tuple` for the host. Another form, such as a custom target's JSON file, is refused before building,
 and a `build.target` in cargo's configuration files is not used. Set `CARGO_BUILD_TARGET` when R runs on another
 target than rustc's host. On Windows, the library is built for `x86_64-pc-windows-gnu`, Rtools' target, unless
-`CARGO_BUILD_TARGET` is set: the build needs Rtools and that Rust target (`rustup target add x86_64-pc-windows-gnu`).
+`CARGO_BUILD_TARGET` is set, and the build needs Rtools and that Rust target
+(`rustup target add x86_64-pc-windows-gnu`). There, `CARGO_BUILD_TARGET` must be a GNU triple, whose archive Rtools
+links, ending in `-windows-gnu` or `-windows-gnullvm`, or `host-tuple` on such a host; another target, such as
+MSVC's, is refused before building. The package's checks build `x86_64-pc-windows-gnu` only.
 
 ## Example
 
