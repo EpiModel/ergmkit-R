@@ -259,6 +259,20 @@ level_labels <- function(levels) {
   trimws(as.character(levels))
 }
 
+#' The labels a spec saves for a number, in fixed then in scientific notation:
+#' on Windows, the engine matches numbers with these (`levels.rs`), as R's
+#' printf there writes large numbers with other digits than the exact ones
+#'
+#' @param number One number.
+#' @noRd
+number_labels <- function(number) {
+  vapply(c(999, -9), function(scipen) {
+    old <- options(scipen = scipen)
+    on.exit(options(old))
+    level_labels(number)
+  }, "")
+}
+
 #' Select levels by position or by label
 #'
 #' `NULL` keeps every level. Logical vectors select by position; positive

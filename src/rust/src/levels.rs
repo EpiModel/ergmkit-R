@@ -143,14 +143,53 @@ fn r_texts(v: f64) -> [String; 2] {
     ]
 }
 
-/// The codes of the string levels written as R writes the number `v`, in
-/// either notation: none, one, or two when two labels are its two texts.
-fn codes_of_texts(codes: &HashMap<String, u32>, v: f64) -> Vec<u32> {
-    // NA and NaN have no digits: they are no level
-    if v.is_nan() {
-        return Vec::new();
+/// The two texts R writes for numbers: `r_texts()`, except on Windows, where
+/// R's printf (trio) writes large numbers with other digits than the exact
+/// ones, so R writes them (`number_labels()`), once per number.
+struct NumberTexts {
+    /// R's texts by number key, on Windows only.
+    from_r: Option<HashMap<u64, [String; 2]>>,
+}
+
+impl NumberTexts {
+    fn new() -> NumberTexts {
+        NumberTexts {
+            from_r: cfg!(windows).then(HashMap::new),
+        }
     }
-    let mut found: Vec<u32> = r_texts(v)
+
+    /// The texts R writes for `v`, in fixed and in scientific notation.
+    fn of(&mut self, v: f64) -> Result<[String; 2]> {
+        let Some(known) = &mut self.from_r else {
+            return Ok(r_texts(v));
+        };
+        if let Some(texts) = known.get(&number_key(v)) {
+            return Ok(texts.clone());
+        }
+        let texts = texts_from_r(v)?;
+        known.insert(number_key(v), texts.clone());
+        Ok(texts)
+    }
+}
+
+/// The texts R writes for `v`, in fixed and in scientific notation, as R
+/// gives them (`number_labels()`).
+fn texts_from_r(v: f64) -> Result<[String; 2]> {
+    let written = find_namespace("ergmkit")?
+        .find_function(sym!(number_labels))?
+        .as_function()
+        .ok_or_else(|| error("number_labels() is not a function"))?
+        .call(pairlist!(v))?;
+    match written.as_str_vector().as_deref() {
+        Some([fixed, scientific]) => Ok([(*fixed).to_owned(), (*scientific).to_owned()]),
+        _ => Err(error("number_labels() did not give two strings")),
+    }
+}
+
+/// The codes of the string levels written as R writes a number, in either
+/// notation (`texts`): none, one, or two when two labels are its two texts.
+fn codes_of_texts(codes: &HashMap<String, u32>, texts: &[String; 2]) -> Vec<u32> {
+    let mut found: Vec<u32> = texts
         .iter()
         .filter_map(|text| codes.get(text).copied())
         .collect();
@@ -266,18 +305,20 @@ impl Levels {
     }
 
     /// The code of a number, if it is a level.
-    fn code_of_number(&self, v: f64) -> Option<u32> {
-        match &self.values {
+    fn code_of_number(&self, v: f64, texts: &mut NumberTexts) -> Result<Option<u32>> {
+        Ok(match &self.values {
             Some(values) => values.code_of(v),
+            // NA and NaN have no digits: they are no level
+            None if v.is_nan() => None,
             // a number against labels: the one R writes for it, in either
             // notation; two labels for its two texts match neither
-            None => match codes_of_texts(&self.labels, v)[..] {
+            None => match codes_of_texts(&self.labels, &texts.of(v)?)[..] {
                 [code] => Some(code),
                 // 0 and 1 as `FALSE` and `TRUE`, when no label writes them
                 [] => logical_text(v).and_then(|text| self.labels.get(text).copied()),
                 _ => None,
             },
-        }
+        })
     }
 
     /// The code of a string (a value, a factor's label or a logical's text),
@@ -343,6 +384,7 @@ impl Levels {
         // a logical against labels: its text, or, as `TRUE == 1`, its
         // number's label
         if let (None, Some(values)) = (&self.values, x.as_logical_slice()) {
+            let mut texts = NumberTexts::new();
             return values
                 .iter()
                 .enumerate()
@@ -354,11 +396,13 @@ impl Levels {
                     } else {
                         Some("FALSE")
                     };
-                    text.and_then(|text| {
-                        self.code_of_string(text)
-                            .or_else(|| self.code_of_number(f64::from(u8::from(v.is_true()))))
-                    })
-                    .ok_or_else(|| outside(node, text.unwrap_or("NA")))
+                    let code = match text.map(|text| self.code_of_string(text)) {
+                        Some(None) => {
+                            self.code_of_number(f64::from(u8::from(v.is_true())), &mut texts)?
+                        }
+                        code => code.flatten(),
+                    };
+                    code.ok_or_else(|| outside(node, text.unwrap_or("NA")))
                 })
                 .collect();
         }
@@ -376,21 +420,26 @@ impl Levels {
                 "attribute `{name}`: neither numbers, strings, logicals nor a factor"
             ))
         })?;
+        let mut texts = NumberTexts::new();
         values
             .iter()
             .enumerate()
             .map(|(node, &v)| {
-                self.code_of_number(v).ok_or_else(|| match self.values {
-                    None if codes_of_texts(&self.labels, v).len() > 1 => {
-                        let [fixed, scientific] = r_texts(v);
-                        error(format!(
+                if let Some(code) = self.code_of_number(v, &mut texts)? {
+                    return Ok(code);
+                }
+                if self.values.is_none() && !v.is_nan() {
+                    let written = texts.of(v)?;
+                    if codes_of_texts(&self.labels, &written).len() > 1 {
+                        let [fixed, scientific] = written;
+                        return Err(error(format!(
                             "attribute `{name}`: node {} has the value {}, which the levels \"{fixed}\" and \"{scientific}\" both write: give the value as one of these strings",
                             node + 1,
                             number_text(v)
-                        ))
+                        )));
                     }
-                    _ => outside(node, &number_text(v)),
-                })
+                }
+                Err(outside(node, &number_text(v)))
             })
             .collect()
     }
