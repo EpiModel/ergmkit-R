@@ -628,16 +628,17 @@ test_that("labels that fail to be written leave the model and the options", {
   local_mocked_bindings(is_windows = function() TRUE)
   spec <- saved(ergm_spec(~ edges + nodefactor("g"), list(g = rep(1:2, 10))))
   model <- compile_on_labels(spec, rep(1:2, 10))
-  options_after <- local({
+  options_around <- local({
     old <- options(scipen = 3, OutDec = ",")
     on.exit(options(old))
+    before <- options("scipen", "OutDec")
     local_mocked_bindings(level_labels = function(levels) stop("no labels"))
     expect_error(
       compiled_sync(model, 20, list(g = rep(2:1, 10)), NULL), "no labels"
     )
-    options("scipen", "OutDec")
+    list(before = before, after = options("scipen", "OutDec"))
   })
-  expect_identical(options_after, list(scipen = 3L, OutDec = ","))
+  expect_identical(options_around$after, options_around$before)
   untouched <- compile_on_labels(spec, rep(1:2, 10))
   expect_identical(
     compiled_step(model, 2, seed = 1), compiled_step(untouched, 2, seed = 1)
