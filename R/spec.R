@@ -199,6 +199,15 @@ print.ergmkit_spec <- function(x, ...) {
 #' before saving, and only as that text after: give such values as text,
 #' which matches both.
 #'
+#' A number's label is written as the platform writes it: on Windows, R
+#' writes large numbers in fixed notation with other last digits than on Linux
+#' and macOS (`1e23` under `scipen = 100` as `99999999999999991618642`, not
+#' `99999999999999991611392`). A spec read back on another platform than the
+#' one that saved it can then refuse such a number or, if it has a level for
+#' each spelling, match it to the other spelling's level, without an error.
+#' Scientific labels (`1e+23`) are the same everywhere. To name a category
+#' identically on every platform, give its value as its label's exact string.
+#'
 #' @inherit ergm_spec seealso
 #' @param spec An `ergmkit_spec` ([ergm_spec()]).
 #' @param file A path: to write to (`NULL` to return the text), or to read
@@ -586,7 +595,8 @@ change_stats <- function(spec, node_attributes, edgelist, n_nodes, dyads) {
   columns <- spec_columns(spec, node_attributes)
   change <- engine_value(.Call(
     wrap__rs_change_stats, n_nodes, node_pairs(edgelist, "edgelist"),
-    spec$json, columns$values, columns$levels, node_pairs(dyads, "dyads")
+    spec$json, columns$values, columns$levels, columns$number_labels,
+    node_pairs(dyads, "dyads")
   ))
   # both dimensions given: a spec without terms still has one row per dyad
   matrix(
@@ -598,20 +608,52 @@ change_stats <- function(spec, node_attributes, edgelist, n_nodes, dyads) {
 
 #' The attributes a spec reads, in its order: `values`, their vectors in
 #' `node_attributes` with strings in UTF-8 (coded on the Rust side, by the
-#' rule [spec_json()] states), and `levels`, each categorical one's levels
-#' (`NULL` for a numeric one). Empty lists for no spec.
+#' rule [spec_json()] states), `levels`, each categorical one's levels
+#' (`NULL` for a numeric one), and `number_labels`, each one's
+#' `number_labels_for()`. Empty lists for no spec.
 #' @noRd
 spec_columns <- function(spec, node_attributes) {
   check_attribute_names(node_attributes)
   attribute_specs <- spec$definition$attributes
+  attribute_values <- lapply(attribute_specs, function(attribute) {
+    utf8_values(node_attributes[[attribute$name]])
+  })
+  attribute_levels <- lapply(attribute_specs, function(attribute) {
+    if (!isTRUE(attribute$numeric)) spec$levels[[attribute$name]]
+  })
   list(
-    values = lapply(attribute_specs, function(attribute) {
-      utf8_values(node_attributes[[attribute$name]])
-    }),
-    levels = lapply(attribute_specs, function(attribute) {
-      if (!isTRUE(attribute$numeric)) spec$levels[[attribute$name]]
-    })
+    values = attribute_values, levels = attribute_levels,
+    number_labels = Map(number_labels_for, attribute_values, attribute_levels)
   )
+}
+
+#' Whether R runs on Windows, where the engine matches numbers to labels by
+#' R's own text of them (`number_labels_for()`)
+#' @noRd
+is_windows <- function() {
+  identical(.Platform$OS.type, "windows")
+}
+
+#' The labels R writes for the distinct numbers of an attribute's values, by
+#' which the engine matches them to the attribute's labels on Windows: R's
+#' printf there writes large numbers with other digits than the exact ones,
+#' the engine's elsewhere. They are written here, before the native call, so
+#' that the engine runs no R code
+#'
+#' @param values An attribute's values.
+#' @param levels Its levels: labels, numbers, or `NULL` for a numeric one.
+#' @return The list of `number_labels()`, or `NULL` elsewhere than on Windows,
+#'   for levels that are not labels, and for values that are not numbers or
+#'   logicals.
+#' @noRd
+number_labels_for <- function(values, levels) {
+  is_number <- typeof(values) %in% c("double", "integer", "logical") &&
+    !is.factor(values)
+  if (!is_windows() || !is.character(levels) || !is_number) {
+    return(NULL)
+  }
+  numbers <- unique(as.double(unclass(values)))
+  number_labels(numbers[!is.na(numbers)])
 }
 
 #' An attribute's values with their strings, or a factor's labels, in UTF-8,

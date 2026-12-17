@@ -55,6 +55,15 @@ and read back matches it to that level. A number with a class that writes
 it otherwise, such as a date (\code{"2020-01-01"}), matches its level by number
 before saving, and only as that text after: give such values as text,
 which matches both.
+
+A number's label is written as the platform writes it: on Windows, R
+writes large numbers in fixed notation with other last digits than on Linux
+and macOS (\code{1e23} under \code{scipen = 100} as \code{99999999999999991618642}, not
+\code{99999999999999991611392}). A spec read back on another platform than the
+one that saved it can then refuse such a number or, if it has a level for
+each spelling, match it to the other spelling's level, without an error.
+Scientific labels (\code{1e+23}) are the same everywhere. To name a category
+identically on every platform, give its value as its label's exact string.
 }
 \examples{
 # the crate's reference example: every term, a numeric attribute, blocks()

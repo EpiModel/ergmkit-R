@@ -24,9 +24,11 @@ compile_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
     wrap__rs_compile, n_nodes, node_pairs(edgelist, "edgelist"),
     formation$json, coef_formation,
     formation_columns$values, formation_columns$levels,
+    formation_columns$number_labels,
     persistence$json,
     coef_persistence,
     persistence_columns$values, persistence_columns$levels,
+    persistence_columns$number_labels,
     engine_json(engine_control(control))
   ))
   structure(
@@ -62,12 +64,18 @@ compile_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
 #' @export
 compiled_sync <- function(model, n_nodes, node_attributes, edgelist) {
   check_attribute_names(node_attributes)
+  number_labels <- NULL
   if (is.list(node_attributes)) {
     node_attributes <- lapply(node_attributes, utf8_values)
+    # the engine codes with persistence's levels an attribute both specs read
+    levels_of <- c(model$persistence$levels, model$formation$levels)
+    number_labels <- Map(function(values, name) {
+      number_labels_for(values, levels_of[[name]])
+    }, node_attributes, names(node_attributes))
   }
   engine_value(.Call(
     wrap__rs_compiled_sync, model$pointer, n_nodes, node_attributes,
-    node_pairs(edgelist, "edgelist")
+    number_labels, node_pairs(edgelist, "edgelist")
   ))
   invisible(model)
 }

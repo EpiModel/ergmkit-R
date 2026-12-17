@@ -259,18 +259,21 @@ level_labels <- function(levels) {
   trimws(as.character(levels))
 }
 
-#' The labels a spec saves for a number, in fixed then in scientific notation:
-#' on Windows, the engine matches numbers with these (`levels.rs`), as R's
-#' printf there writes large numbers with other digits than the exact ones
+#' The labels a spec saves for numbers, in fixed and in scientific notation
 #'
-#' @param number One number.
+#' @param numbers Numbers, none missing.
+#' @return A list: `numbers`, and their labels, `fixed` and `scientific`.
 #' @noRd
-number_labels <- function(number) {
-  vapply(c(999, -9), function(scipen) {
+number_labels <- function(numbers) {
+  written_with <- function(scipen) {
     old <- options(scipen = scipen)
     on.exit(options(old))
-    level_labels(number)
-  }, "")
+    level_labels(numbers)
+  }
+  list(
+    numbers = numbers, fixed = written_with(999),
+    scientific = written_with(-9)
+  )
 }
 
 #' Select levels by position or by label
