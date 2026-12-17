@@ -108,9 +108,9 @@ control <- control_msm(
   fine.
 - **Restarts** (`control_msm(start = )` with a `netsim` object) go through `initialize_msm_ergmkit()` too: it
   calls `reinit_msm()`, and the models are compiled again at the first step after the restart, since a saved
-  model cannot be restored. As every step first syncs its kept model to the network (`compiled_sync()`), a model
-  compiled again from that network steps as the kept one would from the same seed, which the engine draws from
-  R's generator.
+  model cannot be restored. With the same model, attributes, coefficients, controls, edgelist in the same row
+  order and step seed, recompiling gives the same step as syncing a kept model (`compiled_sync()`). This does
+  not guarantee that a restart reproduces the uninterrupted run.
 
 ## 5. The sampler
 

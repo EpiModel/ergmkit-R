@@ -47,18 +47,21 @@ compile_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
 #'
 #' One call per time step, with the whole population: the model takes its
 #' nodes, their attributes and the network as they are now, in any order, and
-#' keeps its coefficients and control. The network takes the edgelist's rows in
-#' their order ([compile_stergm()] says how that order bears on seeded draws).
-#' In R, the edgelist's two columns are copied into one vector; the attributes
-#' go to Rust as they are, and the rest of the work is in Rust.
+#' keeps its coefficients and control. The work is in Rust. In R, strings are
+#' put in UTF-8 first (`enc2utf8()`, which copies a vector only when one of
+#' its strings is in another encoding).
 #'
 #' @inheritParams compiled_step
 #' @param n_nodes The number of nodes now: one whole number from 2 to
 #'   2147483647.
 #' @param node_attributes The nodes' attributes now: a named list with every
 #'   attribute of the specs, raw values (as for [ergm_spec()]), one per node.
+#'   On Windows, numbers matched against labels ([spec_json()]) are written by
+#'   R, once per distinct number.
 #' @param edgelist The network now: a two-column matrix of 1-based positions
-#'   (row k of `node_attributes`), whole numbers; or `NULL`.
+#'   (row k of `node_attributes`), whole numbers; or `NULL`. The network takes
+#'   its rows in their order ([compile_stergm()] says how that order bears on
+#'   seeded draws); R copies its two columns into one vector.
 #' @return `model`, invisibly (it is updated in place). An `ergmkit_error`
 #'   if `n_nodes` is not one whole number, or is under 2; an attribute is
 #'   missing, given twice or does not have `n_nodes` values; a numeric
