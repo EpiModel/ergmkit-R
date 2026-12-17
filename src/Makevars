@@ -2,23 +2,34 @@
 # dependencies, including ergmkit, before linking the static library.
 # CARGO_BUILD_JOBS: 1 by default, for small machines.
 # Paths relative to src/, where R runs make: the checkout's may hold spaces.
-# The target is CARGO_BUILD_TARGET, or rustc's host, always given to Cargo: a
-# target in Cargo's configuration cannot move the archive elsewhere.
+# The target is rustc's host, or CARGO_BUILD_TARGET: a target triple, or
+# host-tuple for the host; another form, as a target's JSON file, is refused.
+# It is always given to Cargo: a target in Cargo's configuration cannot move
+# the archive elsewhere.
 # rustc's and cargo's versions go first to the install log: R CMD check reads it.
 TARGET_DIR = rust/target
-# the archive of this build, copied from Cargo's output, and the only one linked
+# the archive of this build, copied from Cargo's output and linked by its path,
+# so that no library search can find another
 STATLIB = $(TARGET_DIR)/libergmkit_r.a
-PKG_LIBS = -L$(TARGET_DIR) -lergmkit_r -lm
+PKG_LIBS = $(STATLIB) -lm
 CARGO_BUILD_JOBS ?= 1
 
 $(SHLIB): cargo_build
 
 cargo_build:
+	rm -f $(STATLIB)
 	"$${RUSTC:-rustc}" --version
 	cargo --version
-	rm -f $(STATLIB)
-	target="$${CARGO_BUILD_TARGET:-$$("$${RUSTC:-rustc}" -vV | sed -n 's/^host: //p')}" && \
-	  test -n "$$target" && \
+	host="$$("$${RUSTC:-rustc}" -vV | sed -n 's/^host: //p')" && \
+	  target="$${CARGO_BUILD_TARGET:-$$host}" && \
+	  if test "$$target" = host-tuple; then target="$$host"; fi && \
+	  case "$$target" in \
+	    "") echo "no target: rustc -vV gives no host" >&2; exit 1;; \
+	    *[!A-Za-z0-9._-]* | *.json) \
+	      echo "CARGO_BUILD_TARGET must be a target triple or host-tuple," \
+	        "not '$$target'" >&2; \
+	      exit 1;; \
+	  esac && \
 	  cargo build --lib --release --locked --manifest-path=rust/Cargo.toml \
 	    --target-dir $(TARGET_DIR) --target "$$target" -j $(CARGO_BUILD_JOBS) && \
 	  cp "$(TARGET_DIR)/$$target/release/libergmkit_r.a" $(STATLIB)
