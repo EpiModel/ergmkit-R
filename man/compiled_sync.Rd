@@ -32,6 +32,7 @@ refused sync leaves the model as it was.
 \description{
 One call per time step, with the whole population: the model takes its
 nodes, their attributes and the network as they are now, in any order, and
-keeps its coefficients and control. Nothing here is O(n) in R: the work is
-in Rust, on R's vectors as they are.
+keeps its coefficients and control. The work is in Rust. In R, strings are
+put in UTF-8 first (\code{enc2utf8()}, which copies a vector only when one of
+its strings is in another encoding).
 }

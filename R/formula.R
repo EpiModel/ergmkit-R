@@ -246,7 +246,7 @@ attribute_name <- function(attribute, unsupported) {
 
 #' The labels of levels, as a spec saves them: R's text of each, a number's
 #' with `.` as decimal mark and no padding, the text the engine matches
-#' numbers against
+#' values against
 #'
 #' @param levels An attribute's levels, or some of them.
 #' @noRd
