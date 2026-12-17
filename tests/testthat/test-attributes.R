@@ -469,6 +469,73 @@ test_that("a number two labels write is refused; their strings are not", {
   }
 })
 
+test_that("a large number matches its label in either notation, saved or not", {
+  for (value in c(1e23, 2^70, -1.2345678901234567e22)) {
+    node_attributes <- list(g = c(value, 1))
+    for (scipen in c(0, 100)) {
+      spec <- local({
+        old <- options(scipen = scipen)
+        on.exit(options(old))
+        ergm_spec(~ nodefactor("g"), node_attributes)
+      })
+      saved_labels <- unlist(spec$definition$attributes[[1]]$levels)
+      expect_identical(any(grepl("e", saved_labels)), scipen == 0)
+      # a refusal as its message, so that a failure shows the labels
+      read_back <- tryCatch(
+        change_stats(saved(spec), node_attributes, NULL, 2, one_dyad),
+        ergmkit_error = conditionMessage
+      )
+      expect_identical(
+        read_back, change_stats(spec, node_attributes, NULL, 2, one_dyad),
+        label = paste("read back, labels", toString(saved_labels))
+      )
+    }
+  }
+})
+
+test_that("a compiled model syncs a large number by its label, saved or not", {
+  node_attributes <- list(g = rep(c(1e23, 1), 10))
+  spec <- local({
+    old <- options(scipen = 100)
+    on.exit(options(old))
+    ergm_spec(~ edges + nodefactor("g"), node_attributes)
+  })
+  steps <- lapply(list(spec, saved(spec)), function(model_spec) {
+    model <- compile_stergm(
+      NULL, 20, model_spec, NULL, c(-2, 1, -1), NULL, node_attributes,
+      stergm_control(exact = "types")
+    )
+    compiled_step(compiled_sync(model, 20, node_attributes, NULL), 2, seed = 1)
+  })
+  expect_identical(steps[[2]], steps[[1]])
+})
+
+test_that("a large number two labels write is refused; their strings are not", {
+  written_with <- function(scipen) {
+    old <- options(scipen = scipen)
+    on.exit(options(old))
+    trimws(as.character(1e23))
+  }
+  labels <- c(written_with(999), written_with(-9))
+  spec <- ergm_spec(~ nodefactor("g"), list(g = labels))
+  for (model_spec in list(spec, saved(spec))) {
+    expect_error(
+      change_stats(model_spec, list(g = rep(1e23, 2)), NULL, 2, one_dyad),
+      "both write",
+      class = "ergmkit_error"
+    )
+    for (label in labels) {
+      stats <- change_stats(
+        model_spec, list(g = rep(label, 2)), NULL, 2, one_dyad
+      )
+      expect_identical(
+        stats[1, ], 2 * (colnames(stats) == paste0("nodefactor.g.", label)),
+        label = label, ignore_attr = TRUE
+      )
+    }
+  }
+})
+
 test_that("numbers beyond the signed 64-bit range are not other levels", {
   limit <- 2^63
   cases <- list(
