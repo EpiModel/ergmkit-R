@@ -27,11 +27,10 @@ not the timings of a release.
   per node on the main network (see below). ergmkit is 2.1x faster at 10k and 1.45x at 100k.
 - **Whole steps:** the times include EpiModelHIV-p's epidemic modules, which are the same in every run. The gain
   on the network steps alone is larger.
-- **Noise:** about 2% between repeated runs (4 tergm runs at each size); each ergmkit setting ran once. The
-  settings differ by more than that. At 10k, `calibrated` (250 ms) takes 9% more than `thinning` (229 ms), and the
-  one-off network's draw, by types or by thinning, is all that tells these settings apart; `thinning` and `default`
-  are within the noise. At 100k, `default` (1408 ms) takes 3% less than `thinning` and 4% less than `calibrated`,
-  which are within the noise of each other.
+- **Run-to-run variation:** about 2% in the repeated tergm runs (four at each size). Each ergmkit setting ran
+  once, so its variability is unknown. At 10k, `calibrated` took 9.2% longer than `thinning` (250 vs 229 ms);
+  these settings differ only in the one-off draw. `default` took 1.7% longer than `thinning`. At 100k, `default`
+  took 3.2% less time than `thinning` and 4.3% less than `calibrated`; the latter two differed by 1.2%.
 - **Mean / step** excludes initialization (2 s at 10k, 7-8 s at 100k). It is stable over time: 12y and 25y agree
   within 1%.
 
@@ -71,8 +70,9 @@ control_msm(..., set.control.tergm = control.simulate.formula.tergm(MCMC.burnin.
 | thinning | as calibrated, with `exact = "thinning"` on the one-off network |
 | default | `NULL`: tergm's chain and its adaptive number of proposals, and an exact draw by thinning for the one-off network |
 
-`per_node` 1 and 0.5 are `calibrate_netest(fit, separable = TRUE)`'s recommendations for the template's main
-and casual fits, at 10k and at 100k ([epimodelhiv-project.md, section 5](epimodelhiv-project.md#5-the-sampler)).
+`per_node` 1 and 0.5 are the inputs these runs were timed with, kept as they were. They are not the guide's
+recommendation: its calibration of the template's fits gives 2 per node for main, in both modes, and 0.5 for
+casual in the separable step ([epimodelhiv-project.md, section 5](epimodelhiv-project.md#5-the-sampler)).
 
 ## How it was run
 

@@ -43,7 +43,8 @@ the development version, pinned as for the other GitHub packages:
 
 ```r
 remotes::install_github("EpiModel/ergmkit-R@v0.1.0")  # a release, by its tag
-remotes::install_github("EpiModel/ergmkit-R@<sha>")   # a commit of the development version
+# or, instead, a commit of the development version:
+# remotes::install_github("EpiModel/ergmkit-R@<sha>")
 ```
 
 `CARGO_BUILD_JOBS` sets the number of cargo jobs (1 by default). With 1 job on a 2-core laptop, the install

@@ -21,8 +21,8 @@ rand_xoshiro and theirs), at the versions of `src/rust/Cargo.lock`.
 ```r
 # a release, by its tag: 0.1.0
 remotes::install_github("EpiModel/ergmkit-R@v0.1.0")
-# the development version, from main
-remotes::install_github("EpiModel/ergmkit-R")
+# or, instead, the development version, from main:
+# remotes::install_github("EpiModel/ergmkit-R")
 ```
 
 or, from a clone, `R CMD INSTALL .` (or `R CMD build .` then install the tarball). `CARGO_BUILD_JOBS` sets
