@@ -5,8 +5,16 @@
 #' control now ([compiled_sync()], [compiled_set_coefs()],
 #' [compiled_set_control()]). What is fixed at compilation: the terms, the
 #' attributes and their levels, the sampler, and which coefficients are -Inf.
-#' A kept model runs the chains of [simulate_stergm()] for the same inputs and
-#' seeds.
+#'
+#' The same inputs and seed give the same draws: from [simulate_stergm()],
+#' from a model compiled on these inputs, and from a kept model synced to them
+#' ([compiled_sync()]). The order of the edgelist's rows is one of these
+#' inputs, as the draws of tergm's chain and of the separable step depend on
+#' the order of the network's edges. A kept model steps on with the network in
+#' its own order, whereas [compiled_step()] returns the edges sorted: a model
+#' compiled, or synced, from those edges, as after a restart, is the same model
+#' on the same network, but a seed may give it other draws than the kept model
+#' stepping on without a sync.
 #'
 #' @inheritParams simulate_stergm
 #' @return An `ergmkit_compiled`: an external pointer to the compiled model
@@ -51,8 +59,12 @@ compile_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
 #'   2147483647.
 #' @param node_attributes The nodes' attributes now: a named list with every
 #'   attribute of the specs, raw values (as for [ergm_spec()]), one per node.
+#'   On Windows, numbers matched against labels ([spec_json()]) are written by
+#'   R, once per distinct number.
 #' @param edgelist The network now: a two-column matrix of 1-based positions
-#'   (row k of `node_attributes`), whole numbers; or `NULL`.
+#'   (row k of `node_attributes`), whole numbers; or `NULL`. The network takes
+#'   its rows in their order ([compile_stergm()] says how that order bears on
+#'   seeded draws); R copies its two columns into one vector.
 #' @return `model`, invisibly (it is updated in place). An `ergmkit_error`
 #'   if `n_nodes` is not one whole number, or is under 2; an attribute is
 #'   missing, given twice (two names of one text, whatever their encodings)
@@ -113,12 +125,13 @@ compiled_set_coefs <- function(model, coef_formation, coef_persistence = NULL) {
 #'
 #' @param model An `ergmkit_compiled` ([compile_stergm()]).
 #' @inheritParams simulate_stergm
-#' @return The edges after the steps, a sorted two-column matrix, with the
-#'   number of MH proposals of each step as attribute `n_proposals`: integers,
-#'   or doubles, all together, if a step has more than 2147483647. A step by
-#'   thinning (an exact draw, or a separable step's formation) whose rate of
-#'   candidates overflows, the coefficients too large for the nodes, is an
-#'   `ergmkit_error` naming the step: that step changes nothing, the steps
+#' @return The edges after the steps, a sorted two-column matrix (not the
+#'   order the model keeps them in: see [compile_stergm()] on seeded draws),
+#'   with the number of MH proposals of each step as attribute `n_proposals`:
+#'   integers, or doubles, all together, if a step has more than 2147483647.
+#'   A step by thinning (an exact draw, or a separable step's formation) whose
+#'   rate of candidates overflows, the coefficients too large for the nodes, is
+#'   an `ergmkit_error` naming the step: that step changes nothing, the steps
 #'   before it are kept.
 #' @export
 compiled_step <- function(model, n_steps = 1L, seed = NULL) {

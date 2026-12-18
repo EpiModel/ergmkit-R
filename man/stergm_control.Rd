@@ -50,7 +50,9 @@ exactly: it needs a dyad-independent persistence model.}
 \item{exact}{\code{NULL}, or \code{"thinning"} or \code{"types"} for an exact draw from
 the formation model at every step (as \code{\link[=simulate_exact]{simulate_exact()}}): it needs no
 persistence model and a dyad-independent formation model. It makes no
-proposals, so it goes without \code{per_node} and \code{separable}.}
+proposals, so it goes without \code{per_node} and \code{separable}. \code{"types"}
+takes categorical attributes whose levels make at most 2,048
+combinations; \code{"thinning"} takes any attributes.}
 
 \item{tergm_control}{A \code{tergm::control.simulate.formula.tergm()} list.}
 }
