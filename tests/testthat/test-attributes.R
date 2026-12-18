@@ -606,13 +606,21 @@ test_that("a masked .getNamespace does not change how numbers match labels", {
   swapped <- compiled_step(compile_on_labels(spec, rep(2:1, 10)), 2, seed = 1)
   local({
     workspace <- globalenv()
-    workspace[[".getNamespace"]] <- function(...) {
+    binding <- ".getNamespace"
+    had_binding <- exists(binding, envir = workspace, inherits = FALSE)
+    previous <- if (had_binding) get(binding, envir = workspace)
+    assign(binding, function(...) {
       list2env(
         list(number_labels = function(v) c("1", "1e+00")),
         parent = baseenv()
       )
-    }
-    on.exit(rm(".getNamespace", envir = workspace))
+    }, envir = workspace)
+    # the workspace's own binding back, or none, as before the test
+    on.exit(if (had_binding) {
+      assign(binding, previous, envir = workspace)
+    } else {
+      rm(list = binding, envir = workspace)
+    })
     expect_identical(
       unname(change_stats(spec, list(g = c(2, 2)), NULL, 2, one_dyad)),
       matrix(c(1, 0, 2), nrow = 1)
