@@ -15,46 +15,79 @@ and exact draws from dyad-independent ERGMs, from ergm formulas and fits.
 - **Exact draws** from dyad-independent ERGMs, by thinning or by node types (`simulate_exact()`).
 - **The number of proposals per node** a model's steps need, measured once (`calibrate_proposals()`).
 
+## Quick start
+
+Ten seeded time steps of a STERGM on 100 nodes:
+
+```r
+library(ergmkit)
+node_attributes <- list(race = rep(c("B", "H", "W"), length.out = 100))
+formation <- ergm_spec(~ edges + nodematch("race"), node_attributes)
+persistence <- ergm_spec(~edges, node_attributes)
+edgelist <- simulate_stergm(NULL, 100, formation, persistence,
+  coef_formation = c(-5, 1), coef_persistence = 3,
+  node_attributes = node_attributes, n_steps = 10, seed = 1
+)
+nrow(edgelist)
+```
+
+More in the [README](https://github.com/EpiModel/ergmkit-R/blob/v0.1.0/README.md) and the help pages, from
+`?ergmkit`. The engine's method is in
+[ergmkit's wiki](https://github.com/EpiModel/ergmkit/blob/v0.1.0/docs/wiki/Home.md), at the version this package
+builds on.
+
 ## Requirements
 
 R 4.4 or later, and cargo with rustc 1.85 or later. The first build downloads the crates of `src/rust/Cargo.lock`
 from crates.io: they are not vendored. On Windows, the build needs Rtools and Rust's `x86_64-pc-windows-gnu`
-target.
+target, the only Windows target verified to link and install.
 
 ## From the development versions
 
-The package was developed in a private repository before this release. Its development builds were numbered 0.1.0
-until 9 December 2026, the earlier ones with a `compiled_sync()` that took the nodes' ids, then 0.2.0 (commit
-1b51c1f), with `compiled_sync(model, n_nodes, node_attributes, edgelist)`. This release has that signature: it is
-newer than both, but numbered below 0.2.0.
+Development builds before this release were numbered 0.1.0 until 9 December 2026: the earliest exported no
+`compiled_sync()`, later ones had a `compiled_sync()` that took the nodes' ids, and the last took their number.
+Then came 0.2.0 (commit 1b51c1f), with `compiled_sync(model, n_nodes, node_attributes, edgelist)`. This release
+has that signature: it is newer than all of them, but numbered below 0.2.0.
 
 - **A version requirement cannot tell them apart:** `ergmkit (>= 0.2.0)` refuses this release, and
-  `(>= 0.1.0)` accepts the builds that took ids. Check the signature instead, as in
-  `"n_nodes" %in% names(formals(ergmkit::compiled_sync))`.
+  `(>= 0.1.0)` accepts the old builds. Check the export, then its signature, instead:
+
+  ```r
+  "compiled_sync" %in% getNamespaceExports("ergmkit") &&
+    "n_nodes" %in% names(formals(ergmkit::compiled_sync))
+  ```
 - **To replace an installed 0.2.0,** install the release over it,
   `remotes::install_github("EpiModel/ergmkit-R@v0.1.0", force = TRUE)`, or `renv::install()` it, then
   `renv::snapshot()`, in an renv project. `packageVersion("ergmkit")` then says 0.1.0.
 
-Changes since the development version 0.2.0:
+Changes since the development build 0.2.0 at `6af520c`:
 
 - **Draws.** The pinned reference draws are unchanged. Draws differ where a number used to reach the engine
   inexactly: a `per_node` at a rounding boundary (5.5 / 6 proposals per node on 6 nodes now makes 6 proposals, as
   the engine's rule says, not 5) or an `absdiff()` power that 15 significant digits wrote wrongly. Specs and
   controls now carry every number exactly, and a saved spec keeps its text wherever it was exact.
-- **Inputs now refused:**
-  - `simulate_exact(method = NULL)`, which ran tergm's chain;
-  - a missing string or factor label for a categorical attribute, which matched a level labelled `"NA"`;
-  - a string or factor label that is not a level's label, as `"01"` for the level `1` or `"1"` for `TRUE`, which
-    matched before a spec was saved;
-  - malformed formulas and constraints: a list for a formula, a call of `.`, and `blocks()` arguments that went
-    unchecked when `levels` selected nothing.
-- **Inputs now accepted:** in a saved spec, 0 and 1 for a logical attribute's levels, and logicals for levels 0
-  and 1, as before saving.
+- **Categorical attributes** code values by one rule, before and after a spec is saved (`?spec_json`). A string
+  or a factor's label matches the level with that label, compared in UTF-8 whatever its encoding. Against
+  character levels, or any spec read back, a number takes the level R writes for it, else, for 0 and 1, the level
+  `"FALSE"` or `"TRUE"`; a logical takes its own text, else its number's label. A level's own label always comes
+  first. Numbers and logicals still match numeric or logical levels by value before saving.
+  - **Now refused:** a string or factor label that is not a level's label, as `"01"` for the level `1` or `"1"`
+    for `TRUE`, which matched before saving; a missing string or factor label, which matched a level `"NA"`.
+  - **Now matched:** `1` to the character level `"TRUE"` when no level is `"1"`, and `TRUE` to the level `"1"`
+    when none is `"TRUE"`, saved or not; the string `"TRUE"` to a logical level before saving; and, in a saved
+    spec, 0 and 1 to a logical attribute's levels, and logicals to the levels 0 and 1.
+- **Formulas and constraints:**
+  - **now refused:** a list for a formula, a formula or constraint with a missing side or a sum with a missing
+    operand, a call of `.`, and `blocks()` arguments that went unchecked when `levels` selected nothing;
+  - **now accepted:** a constraints formula whose left-hand side names one of ergm's proposals, as ergm accepts
+    it; that side must be one string.
+- **`simulate_exact(method = NULL)`** is refused: it ran tergm's chain.
 - **`parse_spec()`** parses text only; `read_spec()` reads files.
 - **`calibrate_proposals()`** tells apart the flows of a statistic name that their spec repeats, by position, as in
   `"formation: nodematch.g [statistic 2]"`.
-- **Build:** the library Cargo has just built is the one linked, for `CARGO_BUILD_TARGET` if set, else rustc's
-  host. Windows builds for `x86_64-pc-windows-gnu`.
+- **Build:** the library Cargo has just built is the one linked, for rustc's host, or for `CARGO_BUILD_TARGET`: a
+  target triple, or `host-tuple`; another form is refused before building. Windows builds for
+  `x86_64-pc-windows-gnu`.
 - **Help:**
   - what seeded draws guarantee: a model compiled again from a step's sorted edges is the same model, but may
     draw otherwise than the kept one;
@@ -65,11 +98,17 @@ Changes since the development version 0.2.0:
 
 ## Known limitations
 
-- On Windows, a saved spec may not match a number beyond 2^53 whose level was written in fixed notation, as
-  `1e23` under `scipen = 100` (#64).
-- A numeric level and a distinct double with the same 15-digit label, as 0.3 and `0.1 + 0.2`, match after saving
-  but not before (#65).
-- `from_ergm()` cannot see a pooled `nodematch(levels = )` that reads a variable changed since the fit, if it now
-  picks other levels with the same count (#45).
+- **Labels of numbers are the platform's:** on Windows, R writes large numbers in fixed notation with other last
+  digits than on Linux and macOS (`1e23` under `scipen = 100`). A spec read back on another platform than the one
+  that saved it can refuse such a number, or match it to the level of its other spelling, without an error.
+  Scientific labels (`1e+23`) are the same everywhere; to name a category identically on every platform, give its
+  value as its label's exact string.
+- **A number that is not a level but writes a level's 15-digit label,** as `0.1 + 0.2` for the level `0.3`, is
+  refused before saving and matches that level after (#65). A number with a class that R writes otherwise, such as
+  a date, matches its level by number before saving and only as its text after.
+- **`from_ergm()`** sees a level selection read from a variable changed since the fit only when the change alters
+  a statistic's name or its count on the fit's network: a pooled `nodematch(levels = )` that now picks other
+  levels with the same count goes unseen, as does a `blocks()` change that fixes as many dyads (#45).
 - `R CMD check` warns that the library calls `abort`, which Rust's standard library brings.
+- Windows on ARM is not verified.
 - The package is not on CRAN.
