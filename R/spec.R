@@ -43,7 +43,8 @@
 #'   categorical attribute: its sorted unique values, as ergm takes them. Give
 #'   the fit's network ([from_ergm()] does): the levels are then the fit's,
 #'   and a compiled model refuses a value outside them, with an error naming
-#'   it, rather than simulating a level that has no coefficient. A numeric
+#'   it, rather than simulating a level that has no coefficient ([spec_json()]
+#'   says how values match levels). A numeric
 #'   term reads numbers or logicals, as ergm does, never a factor's codes.
 #'   Each name once.
 #' @param constraints `NULL` or `~.` for none, or a formula of `blocks()`
@@ -174,12 +175,29 @@ print.ergmkit_spec <- function(x, ...) {
 #' `system.file("extdata", "spec-example.json", package = "ergmkit")`: every
 #' term, a numeric attribute and blocks.
 #'
-#' A categorical attribute's levels are saved as their text, as R writes them
-#' (`as.character()`, 15 significant digits), a number's with `.` as decimal
-#' mark whatever `OutDec`, and no padding. A spec read back matches a
-#' number to the level written as R writes that number, in fixed or in
-#' scientific notation (`0.0001` or `1e-04`), and refuses a number that two
-#' levels write.
+#' A categorical attribute's levels are saved as their labels only: their
+#' text, as R writes them (`as.character()`, 15 significant digits for
+#' numbers), a number's with `.` as decimal mark whatever `OutDec`, and no
+#' padding.
+#'
+#' Nodes' values match levels by label. A string or a factor's label must be
+#' a level's label, whatever the attribute's type: `"01"` is not the level
+#' `1`. Strings are compared in UTF-8, whatever their encoding. A number
+#' matches the level whose label R writes for it, in fixed or in scientific
+#' notation (`0.0001` or `1e-04`), and a number that two labels write is
+#' refused. A logical matches its text, `"TRUE"` or `"FALSE"`. As in R, `TRUE`
+#' is 1 and `FALSE` is 0: each matches the other's label when its own is not
+#' a level. A missing value matches no level, not even one labelled `"NA"`.
+#'
+#' A spec not read back matches numbers and logicals against numeric or
+#' logical levels by value instead, exactly. Read back, it matches strings,
+#' factors, and numbers and logicals without a class as it did, but for a
+#' number, or a logical as 0 or 1, that is not a level but that R writes as a
+#' level's label, as `0.1 + 0.2` for the level `0.3`: the spec refuses it,
+#' and read back matches it to that level. A number with a class that writes
+#' it otherwise, such as a date (`"2020-01-01"`), matches its level by number
+#' before saving, and only as that text after: give such values as text,
+#' which matches both.
 #'
 #' @inherit ergm_spec seealso
 #' @param spec An `ergmkit_spec` ([ergm_spec()]).
@@ -578,20 +596,39 @@ change_stats <- function(spec, node_attributes, edgelist, n_nodes, dyads) {
   )
 }
 
-#' The attributes a spec reads, in its order: `values`, their raw vectors in
-#' `node_attributes` (coded on the Rust side, as `match()` would), and
-#' `levels`, each categorical one's levels (`NULL` for a numeric one). Empty
-#' lists for no spec.
+#' The attributes a spec reads, in its order: `values`, their vectors in
+#' `node_attributes` with strings in UTF-8 (coded on the Rust side, by the
+#' rule [spec_json()] states), and `levels`, each categorical one's levels
+#' (`NULL` for a numeric one). Empty lists for no spec.
 #' @noRd
 spec_columns <- function(spec, node_attributes) {
   check_attribute_names(node_attributes)
   attribute_specs <- spec$definition$attributes
   list(
     values = lapply(attribute_specs, function(attribute) {
-      node_attributes[[attribute$name]]
+      utf8_values(node_attributes[[attribute$name]])
     }),
     levels = lapply(attribute_specs, function(attribute) {
       if (!isTRUE(attribute$numeric)) spec$levels[[attribute$name]]
     })
   )
+}
+
+#' An attribute's values with their strings, or a factor's labels, in UTF-8,
+#' as the spec's labels are: the Rust side compares their bytes. A missing
+#' string stays missing, and nothing is copied when no string changes.
+#' @noRd
+utf8_values <- function(values) {
+  if (is.character(values)) {
+    return(enc2utf8(values))
+  }
+  labels <- attr(values, "levels")
+  if (is.factor(values) && is.character(labels)) {
+    converted <- enc2utf8(labels)
+    # by encoding: identical() takes one text in two encodings as equal
+    if (!identical(Encoding(labels), Encoding(converted))) {
+      attr(values, "levels") <- converted
+    }
+  }
+  values
 }

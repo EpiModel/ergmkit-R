@@ -32,12 +32,29 @@ package installs a copy of the crate's reference example,
 term, a numeric attribute and blocks.
 }
 \details{
-A categorical attribute's levels are saved as their text, as R writes them
-(\code{as.character()}, 15 significant digits), a number's with \code{.} as decimal
-mark whatever \code{OutDec}, and no padding. A spec read back matches a
-number to the level written as R writes that number, in fixed or in
-scientific notation (\code{0.0001} or \code{1e-04}), and refuses a number that two
-levels write.
+A categorical attribute's levels are saved as their labels only: their
+text, as R writes them (\code{as.character()}, 15 significant digits for
+numbers), a number's with \code{.} as decimal mark whatever \code{OutDec}, and no
+padding.
+
+Nodes' values match levels by label. A string or a factor's label must be
+a level's label, whatever the attribute's type: \code{"01"} is not the level
+\code{1}. Strings are compared in UTF-8, whatever their encoding. A number
+matches the level whose label R writes for it, in fixed or in scientific
+notation (\code{0.0001} or \code{1e-04}), and a number that two labels write is
+refused. A logical matches its text, \code{"TRUE"} or \code{"FALSE"}. As in R, \code{TRUE}
+is 1 and \code{FALSE} is 0: each matches the other's label when its own is not
+a level. A missing value matches no level, not even one labelled \code{"NA"}.
+
+A spec not read back matches numbers and logicals against numeric or
+logical levels by value instead, exactly. Read back, it matches strings,
+factors, and numbers and logicals without a class as it did, but for a
+number, or a logical as 0 or 1, that is not a level but that R writes as a
+level's label, as \code{0.1 + 0.2} for the level \code{0.3}: the spec refuses it,
+and read back matches it to that level. A number with a class that writes
+it otherwise, such as a date (\code{"2020-01-01"}), matches its level by number
+before saving, and only as that text after: give such values as text,
+which matches both.
 }
 \examples{
 # the crate's reference example: every term, a numeric attribute, blocks()

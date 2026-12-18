@@ -4,9 +4,9 @@
 //! an ergm formula). The step's control and a calibration's settings come as
 //! JSON too, and a calibration's report goes back as JSON: the crate's own
 //! formats, read and checked by the crate. Networks come as 1-based edgelists
-//! and go back sorted. Attributes come as R vectors, raw, with each
-//! categorical attribute's levels as R values: they are coded here, as R's
-//! `match()` would, so that no call allocates codes on the R side.
+//! and go back sorted. Attributes come as R vectors, raw but for strings in
+//! UTF-8, with each categorical attribute's levels as R values: they are coded
+//! here (`levels`), so that no call allocates codes on the R side.
 //!
 //! - `levels`: the coding of attributes;
 //! - `input`: the other inputs (specs, controls, seeds, edgelists);

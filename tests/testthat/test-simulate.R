@@ -546,9 +546,7 @@ test_that("seeds are u32 only, and errors come back as R conditions", {
   expect_error(compiled_set_coefs(model, c(-3, 1)), "coefficients")
 })
 
-## Raw attributes are coded on the Rust side as match() would: the same chain
-## whatever the vectors' type, and an error naming the node for a value
-## outside the levels.
+## A value outside the levels is an error naming its node.
 test_that("attributes are coded the same whatever their type", {
   set.seed(5)
   n_nodes <- 300
