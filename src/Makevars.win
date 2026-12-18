@@ -1,6 +1,5 @@
-# Windows: the library for x86_64-pc-windows-gnu, the target of R's toolchain
-# (Rtools), or for CARGO_BUILD_TARGET: a GNU Windows triple, whose archive
-# Rtools links, or host-tuple on such a host; another, as MSVC's, is refused.
+# Windows: x86_64-pc-windows-gnu, the only target verified to link and install,
+# or CARGO_BUILD_TARGET, a GNU triple or host-tuple matching R and Rtools.
 # CARGO_BUILD_JOBS: 1 by default, for small machines.
 # Paths relative to src/, where R runs make: the checkout's may hold spaces.
 # rustc's and cargo's versions go first to the install log: R CMD check reads it.
