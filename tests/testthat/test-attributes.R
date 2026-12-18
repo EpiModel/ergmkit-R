@@ -469,6 +469,190 @@ test_that("a number two labels write is refused; their strings are not", {
   }
 })
 
+test_that("a large number matches its label in either notation, saved or not", {
+  for (value in c(1e23, 2^70, -1.2345678901234567e22)) {
+    node_attributes <- list(g = rep(value, 2))
+    for (scipen in c(0, 100)) {
+      spec <- local({
+        old <- options(scipen = scipen)
+        on.exit(options(old))
+        ergm_spec(~ nodefactor("g"), list(g = c(value, 1)))
+      })
+      saved_labels <- unlist(spec$definition$attributes[[1]]$levels)
+      expect_identical(any(grepl("e", saved_labels)), scipen == 0)
+      # a refusal as its message, so that a failure shows the labels
+      read_back <- tryCatch(
+        change_stats(saved(spec), node_attributes, NULL, 2, one_dyad),
+        ergmkit_error = conditionMessage
+      )
+      expect_identical(
+        read_back, change_stats(spec, node_attributes, NULL, 2, one_dyad),
+        label = paste("read back, labels", toString(saved_labels))
+      )
+    }
+  }
+})
+
+test_that("a compiled model syncs a large number by its label, saved or not", {
+  node_attributes <- list(g = rep(c(1e23, 1), 10))
+  spec <- local({
+    old <- options(scipen = 100)
+    on.exit(options(old))
+    ergm_spec(~ edges + nodefactor("g"), node_attributes)
+  })
+  steps <- lapply(list(spec, saved(spec)), function(model_spec) {
+    model <- compile_stergm(
+      NULL, 20, model_spec, NULL, c(-2, 1, -1), NULL, node_attributes,
+      stergm_control(exact = "types")
+    )
+    compiled_step(compiled_sync(model, 20, node_attributes, NULL), 2, seed = 1)
+  })
+  expect_identical(steps[[2]], steps[[1]])
+})
+
+test_that("a large number two labels write is refused; their strings are not", {
+  written_with <- function(scipen) {
+    old <- options(scipen = scipen)
+    on.exit(options(old))
+    trimws(as.character(1e23))
+  }
+  labels <- c(written_with(999), written_with(-9))
+  spec <- ergm_spec(~ nodefactor("g"), list(g = labels))
+  for (model_spec in list(spec, saved(spec))) {
+    expect_error(
+      change_stats(model_spec, list(g = rep(1e23, 2)), NULL, 2, one_dyad),
+      "both write",
+      class = "ergmkit_error"
+    )
+    for (label in labels) {
+      stats <- change_stats(
+        model_spec, list(g = rep(label, 2)), NULL, 2, one_dyad
+      )
+      expect_identical(
+        stats[1, ], 2 * (colnames(stats) == paste0("nodefactor.g.", label)),
+        label = label, ignore_attr = TRUE
+      )
+    }
+  }
+})
+
+test_that("a large number takes the label R writes for it here, of two", {
+  # 1e23's fixed label on Linux and macOS, then on Windows
+  spellings <- c("99999999999999991611392", "99999999999999991618642")
+  written <- local({
+    old <- options(scipen = 999)
+    on.exit(options(old))
+    trimws(as.character(1e23))
+  })
+  expect_true(written %in% spellings)
+  spec <- ergm_spec(~ nodefactor("g"), list(g = spellings))
+  for (model_spec in list(spec, saved(spec))) {
+    stats <- change_stats(
+      model_spec, list(g = rep(1e23, 2)), NULL, 2, one_dyad
+    )
+    expect_identical(
+      stats[1, ], 2 * (colnames(stats) == paste0("nodefactor.g.", written)),
+      ignore_attr = TRUE
+    )
+  }
+})
+
+compile_on_labels <- function(model_spec, g) {
+  compile_stergm(
+    NULL, 20, model_spec, NULL, c(-2, 1, -1), NULL, list(g = g),
+    stergm_control(exact = "types")
+  )
+}
+
+test_that("on Windows, numbers match the labels R writes before the call", {
+  writes_number_labels <- number_labels
+  local_mocked_bindings(
+    is_windows = function() TRUE,
+    number_labels = function(numbers) {
+      labels <- writes_number_labels(numbers)
+      labels$fixed[numbers == 1e23] <- "99999999999999991618642"
+      labels
+    }
+  )
+  spellings <- c("99999999999999991611392", "99999999999999991618642")
+  spec <- ergm_spec(~ nodefactor("g"), list(g = spellings))
+  for (model_spec in list(spec, saved(spec))) {
+    expect_identical(
+      unname(change_stats(
+        model_spec, list(g = rep(1e23, 2)), NULL, 2, one_dyad
+      )),
+      matrix(c(0, 2), nrow = 1)
+    )
+  }
+  spec <- ergm_spec(~ edges + nodefactor("g"), list(g = rep(spellings, 10)))
+  by_label <- compiled_step(
+    compile_on_labels(spec, rep(spellings[2], 20)), 2,
+    seed = 1
+  )
+  for (model_spec in list(spec, saved(spec))) {
+    model <- compile_on_labels(model_spec, rep(1e23, 20))
+    expect_identical(compiled_step(model, 2, seed = 1), by_label)
+    synced <- compiled_sync(
+      compile_on_labels(model_spec, rep(spellings, 10)), 20,
+      list(g = rep(1e23, 20)), NULL
+    )
+    expect_identical(compiled_step(synced, 2, seed = 1), by_label)
+  }
+})
+
+test_that("a masked .getNamespace does not change how numbers match labels", {
+  local_mocked_bindings(is_windows = function() TRUE)
+  spec <- saved(ergm_spec(~ edges + nodefactor("g"), list(g = rep(1:2, 10))))
+  swapped <- compiled_step(compile_on_labels(spec, rep(2:1, 10)), 2, seed = 1)
+  local({
+    workspace <- globalenv()
+    binding <- ".getNamespace"
+    had_binding <- exists(binding, envir = workspace, inherits = FALSE)
+    previous <- if (had_binding) get(binding, envir = workspace)
+    assign(binding, function(...) {
+      list2env(
+        list(number_labels = function(v) c("1", "1e+00")),
+        parent = baseenv()
+      )
+    }, envir = workspace)
+    # the workspace's own binding back, or none, as before the test
+    on.exit(if (had_binding) {
+      assign(binding, previous, envir = workspace)
+    } else {
+      rm(list = binding, envir = workspace)
+    })
+    expect_identical(
+      unname(change_stats(spec, list(g = c(2, 2)), NULL, 2, one_dyad)),
+      matrix(c(1, 0, 2), nrow = 1)
+    )
+    synced <- compiled_sync(
+      compile_on_labels(spec, rep(1:2, 10)), 20, list(g = rep(2:1, 10)), NULL
+    )
+    expect_identical(compiled_step(synced, 2, seed = 1), swapped)
+  })
+})
+
+test_that("labels that fail to be written leave the model and the options", {
+  local_mocked_bindings(is_windows = function() TRUE)
+  spec <- saved(ergm_spec(~ edges + nodefactor("g"), list(g = rep(1:2, 10))))
+  model <- compile_on_labels(spec, rep(1:2, 10))
+  options_around <- local({
+    old <- options(scipen = 3, OutDec = ",")
+    on.exit(options(old))
+    before <- options("scipen", "OutDec")
+    local_mocked_bindings(level_labels = function(levels) stop("no labels"))
+    expect_error(
+      compiled_sync(model, 20, list(g = rep(2:1, 10)), NULL), "no labels"
+    )
+    list(before = before, after = options("scipen", "OutDec"))
+  })
+  expect_identical(options_around$after, options_around$before)
+  untouched <- compile_on_labels(spec, rep(1:2, 10))
+  expect_identical(
+    compiled_step(model, 2, seed = 1), compiled_step(untouched, 2, seed = 1)
+  )
+})
+
 test_that("numbers beyond the signed 64-bit range are not other levels", {
   limit <- 2^63
   cases <- list(

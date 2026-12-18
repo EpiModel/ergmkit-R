@@ -355,6 +355,23 @@ level_labels <- function(levels) {
   trimws(as.character(levels))
 }
 
+#' The labels a spec saves for numbers, in fixed and in scientific notation
+#'
+#' @param numbers Numbers, none missing.
+#' @return A list: `numbers`, and their labels, `fixed` and `scientific`.
+#' @noRd
+number_labels <- function(numbers) {
+  written_with <- function(scipen) {
+    old <- options(scipen = scipen)
+    on.exit(options(old))
+    level_labels(numbers)
+  }
+  list(
+    numbers = numbers, fixed = written_with(999),
+    scientific = written_with(-9)
+  )
+}
+
 #' Select levels by position or by label
 #'
 #' `NULL` keeps every level. Logical vectors select by position; positive
