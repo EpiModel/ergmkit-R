@@ -41,7 +41,8 @@ padding.
 
 Nodes' values match levels by label. A string or a factor's label must be
 a level's label, whatever the attribute's type: \code{"01"} is not the level
-\code{1}. Strings are compared in UTF-8, whatever their encoding. A number
+\code{1}. Strings are compared in UTF-8, whatever their encoding; one marked
+\code{"bytes"}, or not valid UTF-8, is refused. A number
 matches the level whose label R writes for it, in fixed or in scientific
 notation (\code{0.0001} or \code{1e-04}), and a number that two labels write is
 refused. A logical matches its text, \code{"TRUE"} or \code{"FALSE"}. As in R, \code{TRUE}
