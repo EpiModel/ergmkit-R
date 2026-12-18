@@ -50,7 +50,9 @@ Then came 0.2.0 (commit 1b51c1f), with `compiled_sync(model, n_nodes, node_attri
 has that signature: it is newer than all of them, but numbered below 0.2.0.
 
 - **A version requirement cannot tell them apart:** `ergmkit (>= 0.2.0)` refuses this release, and
-  `(>= 0.1.0)` accepts the old builds. Check the export, then its signature, instead:
+  `(>= 0.1.0)` accepts the old builds. Check the export, then its signature, instead. The check tells the builds
+  whose `compiled_sync()` takes the number of nodes (the last 0.1.0, 0.2.0 and this release) from the older ones;
+  it does not identify the release:
 
   ```r
   "compiled_sync" %in% getNamespaceExports("ergmkit") &&
@@ -76,11 +78,18 @@ Changes since the development build 0.2.0 at `6af520c`:
   - **Now matched:** `1` to the character level `"TRUE"` when no level is `"1"`, and `TRUE` to the level `"1"`
     when none is `"TRUE"`, saved or not; the string `"TRUE"` to a logical level before saving; and, in a saved
     spec, 0 and 1 to a logical attribute's levels, and logicals to the levels 0 and 1.
+- **Attribute names** select attributes by their text, whatever its encoding, in `compiled_sync()` as in the other
+  calls. A sync looked names up by their bytes: two names of different texts with the same bytes, one in UTF-8 and
+  one in Latin-1, could make it code the wrong attribute without an error, and a name in another encoding than the
+  spec's could be missed (#69). Two names of one text are refused, as before.
+  - **Now refused:** names, and the strings and factor labels of the attributes a model reads, that are marked
+    `"bytes"` (their encoding unknown) or are not valid UTF-8. Declare their encoding, or convert them with
+    `iconv()`.
 - **Formulas and constraints:**
   - **now refused:** a list for a formula, a formula or constraint with a missing side or a sum with a missing
     operand, a call of `.`, and `blocks()` arguments that went unchecked when `levels` selected nothing;
-  - **now accepted:** a constraints formula whose left-hand side names one of ergm's proposals, as ergm accepts
-    it; that side must be one string.
+  - **now checked:** a constraints formula's previously ignored left-hand side is evaluated and must give one
+    nonmissing string. It does not select the sampler; `"TNT" ~ .` still works.
 - **`simulate_exact(method = NULL)`** is refused: it ran tergm's chain.
 - **`parse_spec()`** parses text only; `read_spec()` reads files.
 - **`calibrate_proposals()`** tells apart the flows of a statistic name that their spec repeats, by position, as in
