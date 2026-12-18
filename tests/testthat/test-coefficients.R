@@ -366,6 +366,43 @@ test_that("an override cannot move a selection by position", {
   )
 })
 
+test_that("a changed selection is seen only by its names and counts", {
+  skip_if_not_installed("ergm")
+  values <- rep(c("A", "B"), each = 4)
+  dyads <- rbind(c(1, 2), c(5, 6))
+  selected_changes <- function(fit) {
+    spec <- from_ergm(fit)$spec
+    unname(change_stats(spec, list(g = values), NULL, 8, dyads)[, 2])
+  }
+  # one edge inside each group: A and B have the same count
+  same_counts <- two_groups("g", values)
+  selected <- 1
+  pooled <- suppressMessages(ergm::ergm(
+    same_counts ~ edges + nodematch("g", levels = selected)
+  ))
+  expect_identical(selected_changes(pooled), c(1, 0))
+  # the fit keeps no selected level: the same name and count go unseen
+  selected <- 2
+  expect_identical(selected_changes(pooled), c(0, 1))
+  selected <- 1
+  other_counts <- network::add.edges(two_groups("g", values), 7, 8)
+  pooled <- suppressMessages(ergm::ergm(
+    other_counts ~ edges + nodematch("g", levels = selected)
+  ))
+  per_level <- suppressMessages(ergm::ergm(
+    same_counts ~ edges + nodematch("g", diff = TRUE, levels = selected)
+  ))
+  selected <- 2
+  expect_error(
+    from_ergm(pooled), "counts other statistics on the fit's network",
+    class = "ergmkit_error"
+  )
+  expect_error(
+    from_ergm(per_level), "not the statistics of its terms evaluated now",
+    class = "ergmkit_error"
+  )
+})
+
 test_that("a centered covariate's fit converts", {
   skip_if_not_installed("ergm")
   z <- test_network()

@@ -16,7 +16,8 @@ extendr-api = "0.9"
 ergmkit = { version = "0.1.0", features = ["serde"] }
 # the generator of the seeded runs (ergmkit takes any rand::Rng)
 rand_xoshiro = "0.8"
-serde_json = "1"
+# float_roundtrip: every number read as the double its text writes
+serde_json = { version = "1", features = ["float_roundtrip"] }
 
 # clippy's lints beyond its defaults, as the ergmkit crate has them
 [lints.clippy]

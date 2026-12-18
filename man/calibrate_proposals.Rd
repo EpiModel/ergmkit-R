@@ -53,12 +53,16 @@ number holds for it only;
 \item \code{candidates}: a data frame, per candidate, \code{per_node} and \code{passes};
 \item \code{flows}: a data frame, per flow, its \code{name} (\code{"formation: "} or
 \code{"dissolution: "}, then its statistic's name in the formation or
-persistence spec, the formation spec's without persistence), the
+persistence spec, the formation spec's without persistence; a name the
+spec repeats is followed by the statistic's position in it, as in
+\code{"formation: nodematch.g [statistic 2]"}, and by \code{" (2)"}, \code{" (3)"}...
+while that is another statistic's name or label), the
 reference's \code{mean} and \code{sd}, whether it is \code{tested}, and the
 replicates \code{needed} to resolve it (\code{NA} for a flow of mean 0), which
 test it only if it is eligible; only the tested flows decide the
 recommendation;
-\item \code{comparisons}: a data frame, per candidate and flow, the candidate's
+\item \code{comparisons}: a data frame, per candidate and flow (for each
+candidate, the flows in the order of \code{flows}), the candidate's
 \code{mean}, the \code{lower} and \code{upper} bounds of the (1 - 2 \code{alpha})
 confidence interval of its difference with the reference's mean,
 relative to it (\code{NA} for a flow of mean 0), and whether it is
