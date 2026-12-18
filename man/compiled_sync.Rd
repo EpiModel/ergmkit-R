@@ -13,25 +13,33 @@ compiled_sync(model, n_nodes, node_attributes, edgelist)
 2147483647.}
 
 \item{node_attributes}{The nodes' attributes now: a named list with every
-attribute of the specs, raw values (as for \code{\link[=ergm_spec]{ergm_spec()}}), one per node.}
+attribute of the specs, raw values (as for \code{\link[=ergm_spec]{ergm_spec()}}), one per node.
+On Windows, numbers matched against labels (\code{\link[=spec_json]{spec_json()}}) are written by
+R, once per distinct number.}
 
 \item{edgelist}{The network now: a two-column matrix of 1-based positions
-(row k of \code{node_attributes}), whole numbers; or \code{NULL}.}
+(row k of \code{node_attributes}), whole numbers; or \code{NULL}. The network takes
+its rows in their order (\code{\link[=compile_stergm]{compile_stergm()}} says how that order bears on
+seeded draws); R copies its two columns into one vector.}
 }
 \value{
 \code{model}, invisibly (it is updated in place). An \code{ergmkit_error}
 if \code{n_nodes} is not one whole number, or is under 2; an attribute is
-missing, given twice or does not have \code{n_nodes} values; a numeric
-attribute is a factor; a value of a categorical
-attribute is outside the levels the model was compiled with (the error
-names the attribute, the node and the value: it has no coefficient in the
-model); or \code{edgelist} is not a two-column matrix of numbers, or an edge
-is not two distinct whole numbers among the nodes, or is given twice. A
-refused sync leaves the model as it was.
+missing, given twice (two names of one text, whatever their encodings)
+or does not have \code{n_nodes} values; a name, or a string or factor label of
+an attribute the specs read, is marked \code{"bytes"} (its encoding unknown)
+or is not valid UTF-8; a numeric attribute is a factor; a value of a
+categorical attribute is outside the levels the model was compiled with
+(the error names the attribute, the node and the value: it has no
+coefficient in the model); or \code{edgelist} is not a two-column matrix of
+numbers, or an edge is not two distinct whole numbers among the nodes, or
+is given twice. A refused sync leaves the model as it was.
 }
 \description{
 One call per time step, with the whole population: the model takes its
 nodes, their attributes and the network as they are now, in any order, and
-keeps its coefficients and control. Nothing here is O(n) in R: the work is
-in Rust, on R's vectors as they are.
+keeps its coefficients and control. The work is in Rust. In R, the
+attributes the specs read are first taken by the text of their names, as
+\code{\link[=compile_stergm]{compile_stergm()}} takes them, and their strings put in UTF-8 (\code{enc2utf8()},
+which copies a vector only when one of its strings is in another encoding).
 }

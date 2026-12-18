@@ -25,9 +25,23 @@ struct Compiled {
 
 impl Compiled {
     /// Every attribute of the model from a named list of raw vectors of
-    /// `n_nodes` values.
-    fn columns(&self, node_attributes: &List, n_nodes: usize) -> Result<Columns> {
+    /// `n_nodes` values, and one of the texts R gave for their numbers
+    /// (`NumberTexts`), by the same names, or `NULL`.
+    fn columns(
+        &self,
+        node_attributes: &List,
+        number_labels: &Robj,
+        n_nodes: usize,
+    ) -> Result<Columns> {
         let given: HashMap<&str, Robj> = node_attributes.iter().collect();
+        let number_labels = if number_labels.is_null() {
+            List::new(0)
+        } else {
+            List::try_from(number_labels)
+                .map_err(|_| error("number labels: not a list by attribute"))?
+        };
+        let labels_by_name: HashMap<&str, Robj> = number_labels.iter().collect();
+        let no_labels = Robj::from(());
         self.attribute_names
             .iter()
             .map(|name| {
@@ -40,7 +54,8 @@ impl Compiled {
                         values.len()
                     )));
                 }
-                let column = column(name, self.attribute_levels.get(name), values)?;
+                let labels = labels_by_name.get(name.as_str()).unwrap_or(&no_labels);
+                let column = column(name, self.attribute_levels.get(name), values, labels)?;
                 Ok((name.clone(), column))
             })
             .collect()
@@ -66,10 +81,11 @@ fn sorted_edgelist(network: &Network) -> (Vec<i32>, Vec<i32>) {
 }
 
 /// Compiles a STERGM on the network of an edgelist (a two-column matrix of
-/// 1-based nodes) on `n_nodes` nodes. Each model comes as its spec
-/// (JSON), its coefficients, and the raw values and levels of its attributes
-/// in the spec's order; the persistence model's spec and coefficients are
-/// `NULL` for none. The control is the crate's, as JSON.
+/// 1-based nodes) on `n_nodes` nodes. Each model comes as its spec (JSON), its
+/// coefficients, and the raw values, levels and texts of numbers
+/// (`NumberTexts`) of its attributes in the spec's order; the persistence
+/// model's spec and coefficients are `NULL` for none. The control is the
+/// crate's, as JSON.
 #[extendr]
 #[allow(
     clippy::too_many_arguments,
@@ -82,10 +98,12 @@ fn rs_compile(
     formation_coefs: Robj,
     formation_values: List,
     formation_levels: List,
+    formation_number_labels: List,
     persistence_json: Nullable<&str>,
     persistence_coefs: Robj,
     persistence_values: List,
     persistence_levels: List,
+    persistence_number_labels: List,
     control_json: &str,
 ) -> Robj {
     to_r((|| -> Result<ExternalPtr<Compiled>> {
@@ -106,9 +124,20 @@ fn rs_compile(
                 ));
             }
         };
-        let mut columns = spec_columns(&formation, &formation_values, &formation_levels)?;
+        let mut columns = spec_columns(
+            &formation,
+            &formation_values,
+            &formation_levels,
+            &formation_number_labels,
+        )?;
         if let Some((spec, _)) = &persistence {
-            for (name, column) in spec_columns(spec, &persistence_values, &persistence_levels)? {
+            let persistence_columns = spec_columns(
+                spec,
+                &persistence_values,
+                &persistence_levels,
+                &persistence_number_labels,
+            )?;
+            for (name, column) in persistence_columns {
                 if !columns.iter().any(|(known, _)| *known == name) {
                     columns.push((name, column));
                 }
@@ -151,16 +180,23 @@ fn rs_compile(
 }
 
 /// The population and network of a compiled STERGM now: `n_nodes` nodes,
-/// every attribute's raw values (a named list), and the network of an
-/// edgelist on these nodes, given to the crate's `replace_population`.
+/// every attribute's raw values (a named list) with the texts R gave for their
+/// numbers (`NumberTexts`, by the same names, or `NULL`), and the network of
+/// an edgelist on these nodes, given to the crate's `replace_population`.
 #[extendr]
-fn rs_compiled_sync(pointer: Robj, n_nodes: Robj, node_attributes: List, edgelist: Robj) -> Robj {
+fn rs_compiled_sync(
+    pointer: Robj,
+    n_nodes: Robj,
+    node_attributes: List,
+    number_labels: Robj,
+    edgelist: Robj,
+) -> Robj {
     to_r((|| -> Result<()> {
         let mut compiled = compiled_model(&pointer)?;
         let compiled = &mut *compiled;
         let n_nodes = count(&n_nodes, "n_nodes", 0)?;
         let edges = edges(n_nodes, &edgelist)?;
-        let columns = compiled.columns(&node_attributes, n_nodes as usize)?;
+        let columns = compiled.columns(&node_attributes, &number_labels, n_nodes as usize)?;
         compiled
             .model
             .replace_population(n_nodes as u32, columns, edges)

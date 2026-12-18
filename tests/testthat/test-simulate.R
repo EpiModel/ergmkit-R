@@ -34,6 +34,68 @@ test_that("exact draws are on target, by thinning and by types", {
   )
 })
 
+test_that("an exact draw takes one method, and never falls back to a chain", {
+  independent <- ergm_spec(~edges, list())
+  dependent <- ergm_spec(~ edges + concurrent, list())
+  draw <- function(spec, coef, ...) {
+    simulate_exact(20, spec, coef, list(), ..., seed = 1)
+  }
+  for (method in list(NULL, NA_character_, c("thinning", "types"), 1)) {
+    expect_error(
+      draw(independent, -1, method = method), "`method` must be one string",
+      class = "ergmkit_error"
+    )
+    expect_error(
+      draw(dependent, c(-3, 0), method = method),
+      "`method` must be one string",
+      class = "ergmkit_error"
+    )
+  }
+  by_thinning <- draw(independent, -1)
+  expect_identical(by_thinning, draw(independent, -1, method = "thinning"))
+  expect_null(attr(by_thinning, "n_proposals"))
+  expect_identical(ncol(draw(independent, -1, method = "types")), 2L)
+  for (method in c("thinning", "types")) {
+    expect_error(
+      draw(dependent, c(-3, 0), method = method), "dyad-independent",
+      class = "ergmkit_error"
+    )
+  }
+  expect_error(
+    draw(dependent, c(-3, 0)), "dyad-independent",
+    class = "ergmkit_error"
+  )
+})
+
+test_that("a method is sent as a plain string; the engine names a wrong one", {
+  spec <- ergm_spec(~edges, list())
+  draw <- function(method) {
+    simulate_exact(20, spec, -1, list(), method = method, seed = 1)
+  }
+  by_thinning <- draw("thinning")
+  by_types <- draw("types")
+  expect_identical(draw(noquote("thinning")), by_thinning)
+  expect_identical(draw(I("thinning")), by_thinning)
+  expect_identical(draw(c(name = "types")), by_types)
+  expect_identical(
+    draw(structure("types", class = c("glue", "character"))), by_types
+  )
+  expect_identical(stergm_control(exact = noquote("types"))$exact, "types")
+  for (method in list("bogus", noquote("bogus"))) {
+    expect_error(
+      draw(method), "unknown variant `bogus`",
+      class = "ergmkit_error"
+    )
+    expect_error(
+      compile_stergm(
+        NULL, 20, spec, NULL, -1, NULL, list(), stergm_control(exact = method)
+      ),
+      "unknown variant `bogus`",
+      class = "ergmkit_error"
+    )
+  }
+})
+
 test_that("numeric attributes need thinning; blocks are never edges", {
   x <- test_network(n_nodes = 200)
   spec <- ergm_spec(~ edges + absdiff("age"), x$node_attributes)
@@ -58,6 +120,25 @@ test_that("numeric attributes need thinning; blocks are never edges", {
   expect_gt(nrow(edgelist), 0)
   race <- x$node_attributes$race
   expect_true(all(race[edgelist[, 1]] != race[edgelist[, 2]]))
+})
+
+test_that("a draw by types takes at most 2,048 combinations of levels", {
+  draw <- function(node_attributes, method) {
+    spec <- ergm_spec(
+      ~ edges + nodefactor("a") + nodefactor("b"), node_attributes
+    )
+    coef <- c(-3, rep(0, length(spec$names) - 1))
+    n_nodes <- length(node_attributes$a)
+    simulate_exact(n_nodes, spec, coef, node_attributes, method, seed = 1)
+  }
+  at_limit <- list(a = rep(1:32, 2), b = 1:64)
+  expect_identical(ncol(draw(at_limit, "types")), 2L)
+  beyond <- list(a = 1:50, b = 1:50)
+  expect_error(
+    draw(beyond, "types"), "more than 2048 combinations",
+    class = "ergmkit_error"
+  )
+  expect_identical(ncol(draw(beyond, "thinning")), 2L)
 })
 
 test_that("STERGM steps are reproducible and on scale", {
@@ -274,8 +355,10 @@ test_that("n_nodes and n_steps are one whole number", {
     with_nodes$compile_stergm(Inf), "got Inf$",
     class = "ergmkit_error"
   )
+  # a power of 2 is exact everywhere: R parses a literal like 1e300 a few
+  # units off where long double is double (macOS on arm64)
   expect_error(
-    with_nodes$compile_stergm(-1e300), "got -1e\\+300$",
+    with_nodes$compile_stergm(-2^1000), "got -1\\.0715086071862673e\\+301$",
     class = "ergmkit_error"
   )
 
@@ -292,7 +375,8 @@ test_that("n_nodes and n_steps are one whole number", {
       NULL, 50, formation, NULL, coef, NULL, x$node_attributes,
       n_steps = 0
     ),
-    "n_steps", class = "ergmkit_error"
+    "n_steps",
+    class = "ergmkit_error"
   )
   expect_length(attr(compiled_step(model, 2, seed = 1), "n_proposals"), 2)
   expect_length(attr(compiled_step(model, 2L, seed = 1), "n_proposals"), 2)
@@ -414,6 +498,47 @@ test_that("controls never drop or replace a setting silently", {
   )
 })
 
+test_that("inactive settings stay in a control, checked only when sent", {
+  x <- test_network(n_nodes = 50, n_edges = 0)
+  formation <- ergm_spec(~edges, x$node_attributes)
+  compile <- function(control) {
+    compile_stergm(
+      NULL, x$n_nodes, formation, NULL, -3, NULL,
+      x$node_attributes, control
+    )
+  }
+  tergm_control <- list(
+    MCMC.burnin.min = 1000, MCMC.burnin.max = 1e5, MCMC.burnin.pval = 2,
+    MCMC.burnin.add = 1
+  )
+  # with `per_node`, tergm's settings are kept but not sent
+  control <- as_stergm_control(tergm_control, per_node = 2)
+  expect_identical(control$p_value_threshold, 2)
+  expect_false(any(grepl("p_value_threshold", capture.output(print(control)))))
+  model <- compile(control)
+  expect_identical(
+    unclass(summary(model))[c("stopping_rule", "per_node")],
+    list(stopping_rule = "per_node", per_node = 2)
+  )
+  # without `per_node`, the same settings are sent and checked
+  expect_error(
+    compiled_set_control(model, as_stergm_control(tergm_control)),
+    "pval must be in",
+    class = "ergmkit_error"
+  )
+  # with `exact`, they are sent and checked, as `discordance_fraction` is
+  expect_error(
+    compile(stergm_control(exact = "thinning", p_value_threshold = 2)),
+    "pval must be in",
+    class = "ergmkit_error"
+  )
+  expect_error(
+    compile(stergm_control(exact = "thinning", discordance_fraction = 1)),
+    "discordance_fraction must be in",
+    class = "ergmkit_error"
+  )
+})
+
 test_that("seeds are u32 only, and errors come back as R conditions", {
   x <- test_network(n_nodes = 50, n_edges = 0)
   formation <- ergm_spec(~edges, x$node_attributes)
@@ -443,9 +568,7 @@ test_that("seeds are u32 only, and errors come back as R conditions", {
   expect_error(compiled_set_coefs(model, c(-3, 1)), "coefficients")
 })
 
-## Raw attributes are coded on the Rust side as match() would: the same chain
-## whatever the vectors' type, and an error naming the node for a value
-## outside the levels.
+## A value outside the levels is an error naming its node.
 test_that("attributes are coded the same whatever their type", {
   set.seed(5)
   n_nodes <- 300

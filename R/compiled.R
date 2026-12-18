@@ -5,8 +5,16 @@
 #' control now ([compiled_sync()], [compiled_set_coefs()],
 #' [compiled_set_control()]). What is fixed at compilation: the terms, the
 #' attributes and their levels, the sampler, and which coefficients are -Inf.
-#' A kept model runs the chains of [simulate_stergm()] for the same inputs and
-#' seeds.
+#'
+#' The same inputs and seed give the same draws: from [simulate_stergm()],
+#' from a model compiled on these inputs, and from a kept model synced to them
+#' ([compiled_sync()]). The order of the edgelist's rows is one of these
+#' inputs, as the draws of tergm's chain and of the separable step depend on
+#' the order of the network's edges. A kept model steps on with the network in
+#' its own order, whereas [compiled_step()] returns the edges sorted: a model
+#' compiled, or synced, from those edges, as after a restart, is the same model
+#' on the same network, but a seed may give it other draws than the kept model
+#' stepping on without a sync.
 #'
 #' @inheritParams simulate_stergm
 #' @return An `ergmkit_compiled`: an external pointer to the compiled model
@@ -24,9 +32,11 @@ compile_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
     wrap__rs_compile, n_nodes, node_pairs(edgelist, "edgelist"),
     formation$json, coef_formation,
     formation_columns$values, formation_columns$levels,
+    formation_columns$number_labels,
     persistence$json,
     coef_persistence,
     persistence_columns$values, persistence_columns$levels,
+    persistence_columns$number_labels,
     engine_json(engine_control(control))
   ))
   structure(
@@ -39,31 +49,57 @@ compile_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
 #'
 #' One call per time step, with the whole population: the model takes its
 #' nodes, their attributes and the network as they are now, in any order, and
-#' keeps its coefficients and control. Nothing here is O(n) in R: the work is
-#' in Rust, on R's vectors as they are.
+#' keeps its coefficients and control. The work is in Rust. In R, the
+#' attributes the specs read are first taken by the text of their names, as
+#' [compile_stergm()] takes them, and their strings put in UTF-8 (`enc2utf8()`,
+#' which copies a vector only when one of its strings is in another encoding).
 #'
 #' @inheritParams compiled_step
 #' @param n_nodes The number of nodes now: one whole number from 2 to
 #'   2147483647.
 #' @param node_attributes The nodes' attributes now: a named list with every
 #'   attribute of the specs, raw values (as for [ergm_spec()]), one per node.
+#'   On Windows, numbers matched against labels ([spec_json()]) are written by
+#'   R, once per distinct number.
 #' @param edgelist The network now: a two-column matrix of 1-based positions
-#'   (row k of `node_attributes`), whole numbers; or `NULL`.
+#'   (row k of `node_attributes`), whole numbers; or `NULL`. The network takes
+#'   its rows in their order ([compile_stergm()] says how that order bears on
+#'   seeded draws); R copies its two columns into one vector.
 #' @return `model`, invisibly (it is updated in place). An `ergmkit_error`
 #'   if `n_nodes` is not one whole number, or is under 2; an attribute is
-#'   missing, given twice or does not have `n_nodes` values; a numeric
-#'   attribute is a factor; a value of a categorical
-#'   attribute is outside the levels the model was compiled with (the error
-#'   names the attribute, the node and the value: it has no coefficient in the
-#'   model); or `edgelist` is not a two-column matrix of numbers, or an edge
-#'   is not two distinct whole numbers among the nodes, or is given twice. A
-#'   refused sync leaves the model as it was.
+#'   missing, given twice (two names of one text, whatever their encodings)
+#'   or does not have `n_nodes` values; a name, or a string or factor label of
+#'   an attribute the specs read, is marked `"bytes"` (its encoding unknown)
+#'   or is not valid UTF-8; a numeric attribute is a factor; a value of a
+#'   categorical attribute is outside the levels the model was compiled with
+#'   (the error names the attribute, the node and the value: it has no
+#'   coefficient in the model); or `edgelist` is not a two-column matrix of
+#'   numbers, or an edge is not two distinct whole numbers among the nodes, or
+#'   is given twice. A refused sync leaves the model as it was.
 #' @export
 compiled_sync <- function(model, n_nodes, node_attributes, edgelist) {
-  check_attribute_names(node_attributes)
+  node_attributes <- utf8_named_attributes(node_attributes)
+  number_labels <- NULL
+  if (is.list(node_attributes)) {
+    attribute_names <- unique(c(
+      vapply(model$formation$definition$attributes, `[[`, "", "name"),
+      vapply(model$persistence$definition$attributes, `[[`, "", "name")
+    ))
+    # named as in the specs, in UTF-8: the engine looks names up by bytes; one
+    # not given is left out, for the engine's error naming it
+    node_attributes <- Filter(Negate(is.null), stats::setNames(
+      selected_attributes(node_attributes, attribute_names),
+      enc2utf8(attribute_names)
+    ))
+    # the engine codes with persistence's levels an attribute both specs read
+    levels_of <- c(model$persistence$levels, model$formation$levels)
+    number_labels <- Map(function(values, name) {
+      number_labels_for(values, levels_of[[name]])
+    }, node_attributes, names(node_attributes))
+  }
   engine_value(.Call(
     wrap__rs_compiled_sync, model$pointer, n_nodes, node_attributes,
-    node_pairs(edgelist, "edgelist")
+    number_labels, node_pairs(edgelist, "edgelist")
   ))
   invisible(model)
 }
@@ -89,12 +125,13 @@ compiled_set_coefs <- function(model, coef_formation, coef_persistence = NULL) {
 #'
 #' @param model An `ergmkit_compiled` ([compile_stergm()]).
 #' @inheritParams simulate_stergm
-#' @return The edges after the steps, a sorted two-column matrix, with the
-#'   number of MH proposals of each step as attribute `n_proposals`: integers,
-#'   or doubles, all together, if a step has more than 2147483647. A step by
-#'   thinning (an exact draw, or a separable step's formation) whose rate of
-#'   candidates overflows, the coefficients too large for the nodes, is an
-#'   `ergmkit_error` naming the step: that step changes nothing, the steps
+#' @return The edges after the steps, a sorted two-column matrix (not the
+#'   order the model keeps them in: see [compile_stergm()] on seeded draws),
+#'   with the number of MH proposals of each step as attribute `n_proposals`:
+#'   integers, or doubles, all together, if a step has more than 2147483647.
+#'   A step by thinning (an exact draw, or a separable step's formation) whose
+#'   rate of candidates overflows, the coefficients too large for the nodes, is
+#'   an `ergmkit_error` naming the step: that step changes nothing, the steps
 #'   before it are kept.
 #' @export
 compiled_step <- function(model, n_steps = 1L, seed = NULL) {

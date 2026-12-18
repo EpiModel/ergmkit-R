@@ -57,3 +57,14 @@ model, the step simulates the formation model alone from the current
 network, as for duration-1 networks (with \code{discordance_fraction = 0}). It
 compiles the model (\code{\link[=compile_stergm]{compile_stergm()}}), steps it and drops it.
 }
+\examples{
+node_attributes <- list(race = rep(c("B", "H", "W"), length.out = 100))
+formation <- ergm_spec(~ edges + nodematch("race"), node_attributes)
+persistence <- ergm_spec(~edges, node_attributes)
+edgelist <- simulate_stergm(NULL, 100, formation, persistence,
+  coef_formation = c(-5, 1), coef_persistence = 3,
+  node_attributes = node_attributes, n_steps = 10, seed = 1
+)
+nrow(edgelist)
+attr(edgelist, "n_proposals")
+}

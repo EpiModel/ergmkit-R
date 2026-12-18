@@ -35,19 +35,29 @@
 #' - **Networks:** undirected, not bipartite; [from_ergm()] refuses a fit on
 #'   another network.
 #'
-#' Any other term, argument or constraint is an error that names it.
+#' Any other term, argument or constraint is an error that names it. A
+#' formula or constraints formula with a missing side, or a sum missing an
+#' operand, is an error before anything in either formula is evaluated.
 #'
-#' @param formula An ergm formula; its left-hand side, if any, is ignored.
+#' @param formula An ergm formula, `~ terms` or `network ~ terms`: the
+#'   left-hand side is ignored.
 #' @param node_attributes The nodes' attributes: a named list, a data frame,
 #'   or a `network` or `networkLite` object. They give the levels of each
 #'   categorical attribute: its sorted unique values, as ergm takes them. Give
 #'   the fit's network ([from_ergm()] does): the levels are then the fit's,
 #'   and a compiled model refuses a value outside them, with an error naming
-#'   it, rather than simulating a level that has no coefficient. A numeric
+#'   it, rather than simulating a level that has no coefficient ([spec_json()]
+#'   says how values match levels). A numeric
 #'   term reads numbers or logicals, as ergm does, never a factor's codes.
-#'   Each name once.
+#'   Each name once, as text whatever its encoding. Names, and the strings
+#'   and factor labels of the attributes read, must not be marked `"bytes"`
+#'   (their encoding unknown) and must be valid UTF-8 once converted.
 #' @param constraints `NULL` or `~.` for none, or a formula of `blocks()`
-#'   terms.
+#'   terms; their `levels2` is checked even when `levels` selects no level.
+#'   A left-hand side, which ergm takes as the name of one of its proposals
+#'   (`"TNT" ~ blocks(...)`), must evaluate to one string: it chooses ergm's
+#'   sampler when ergm fits or simulates, never the engine's
+#'   ([stergm_control()] does), and is otherwise ignored.
 #' @return An `ergmkit_spec`: `definition` (the spec, as a list), `json` (the
 #'   same, as JSON), `names` (ergm's names of the statistics) and `levels`
 #'   (each categorical attribute's levels as values, to code the nodes).
@@ -64,6 +74,9 @@
 #' spec$names
 #' @export
 ergm_spec <- function(formula, node_attributes, constraints = NULL) {
+  # both structures first: no term or proposal is evaluated for a malformed one
+  check_model_formula(formula)
+  check_constraints_formula(constraints)
   node_attributes <- node_attribute_list(node_attributes)
   env <- environment(formula) %||% parent.frame()
   levels_of <- attribute_levels_lookup(node_attributes)
@@ -117,9 +130,7 @@ ergm_spec <- function(formula, node_attributes, constraints = NULL) {
 #' @param json The definition as JSON, or `NULL` to write it.
 #' @noRd
 new_spec <- function(definition, attribute_levels, json = NULL) {
-  json <- json %||% as.character(
-    jsonlite::toJSON(definition, auto_unbox = TRUE, digits = NA)
-  )
+  json <- json %||% engine_json(definition)
   n_statistics <- engine_value(.Call(wrap__rs_spec_n_stats, json))
   statistic_names <- vapply(
     statistic_spellings(definition, attribute_levels), `[[`, "", 1
@@ -174,19 +185,48 @@ print.ergmkit_spec <- function(x, ...) {
 #' `system.file("extdata", "spec-example.json", package = "ergmkit")`: every
 #' term, a numeric attribute and blocks.
 #'
-#' A categorical attribute's levels are saved as their text, as R writes them
-#' (`as.character()`, 15 significant digits), a number's with `.` as decimal
-#' mark whatever `OutDec`, and no padding. A spec read back matches a
-#' number to the level written as R writes that number, in fixed or in
-#' scientific notation (`0.0001` or `1e-04`), and refuses a number that two
-#' levels write.
+#' A categorical attribute's levels are saved as their labels only: their
+#' text, as R writes them (`as.character()`, 15 significant digits for
+#' numbers), a number's with `.` as decimal mark whatever `OutDec`, and no
+#' padding.
+#'
+#' Nodes' values match levels by label. A string or a factor's label must be
+#' a level's label, whatever the attribute's type: `"01"` is not the level
+#' `1`. Strings are compared in UTF-8, whatever their encoding; one marked
+#' `"bytes"`, or not valid UTF-8, is refused. A number
+#' matches the level whose label R writes for it, in fixed or in scientific
+#' notation (`0.0001` or `1e-04`), and a number that two labels write is
+#' refused. A logical matches its text, `"TRUE"` or `"FALSE"`. As in R, `TRUE`
+#' is 1 and `FALSE` is 0: each matches the other's label when its own is not
+#' a level. A missing value matches no level, not even one labelled `"NA"`.
+#'
+#' A spec not read back matches numbers and logicals against numeric or
+#' logical levels by value instead, exactly. Read back, it matches strings,
+#' factors, and numbers and logicals without a class as it did, but for a
+#' number, or a logical as 0 or 1, that is not a level but that R writes as a
+#' level's label, as `0.1 + 0.2` for the level `0.3`: the spec refuses it,
+#' and read back matches it to that level. A number with a class that writes
+#' it otherwise, such as a date (`"2020-01-01"`), matches its level by number
+#' before saving, and only as that text after: give such values as text,
+#' which matches both.
+#'
+#' A number's label is written as the platform writes it: on Windows, R
+#' writes large numbers in fixed notation with other last digits than on Linux
+#' and macOS (`1e23` under `scipen = 100` as `99999999999999991618642`, not
+#' `99999999999999991611392`). A spec read back on another platform than the
+#' one that saved it can then refuse such a number or, if it has a level for
+#' each spelling, match it to the other spelling's level, without an error.
+#' Scientific labels (`1e+23`) are the same everywhere. To name a category
+#' identically on every platform, give its value as its label's exact string.
 #'
 #' @inherit ergm_spec seealso
 #' @param spec An `ergmkit_spec` ([ergm_spec()]).
 #' @param file A path: to write to (`NULL` to return the text), or to read
 #'   from.
-#' @param text JSON text: one string, or lines.
-#' @return `spec_json()`: the JSON text (invisibly when written to `file`).
+#' @param text JSON text: one string, or lines. Never a file name or a URL:
+#'   [read_spec()] reads a file.
+#' @return `spec_json()`: the JSON text (invisibly when written to `file`),
+#'   each number in it written to read back as the same double.
 #'   `read_spec()` and `parse_spec()`: an `ergmkit_spec`.
 #' @examples
 #' # the crate's reference example: every term, a numeric attribute, blocks()
@@ -217,7 +257,8 @@ read_spec <- function(file) {
 parse_spec <- function(text) {
   text <- paste(text, collapse = "\n")
   definition <- tryCatch(
-    jsonlite::fromJSON(text, simplifyVector = FALSE),
+    # text only: fromJSON() would read a short string as a file or a URL
+    jsonlite::parse_json(text, simplifyVector = FALSE),
     error = function(e) {
       stop(ergmkit_error("model spec: invalid JSON: ", conditionMessage(e)))
     }
@@ -427,7 +468,18 @@ label_spellings <- function(label) {
 #' `node_attributes` as on the fit's network; and the spec's counts of edges
 #' and categories on the fit's network must be the fit's (`nw.stats`): an
 #' `ergmkit_error` otherwise (their arguments changed since the fit, or a
-#' level selection names a level the fit did not match).
+#' level selection names a level the fit did not match). The fit's formula
+#' and constraints are read as [ergm_spec()] reads them, a proposal named on
+#' the constraints' left-hand side included.
+#'
+#' These checks are all that a fit allows: it keeps its formula, whose
+#' arguments are evaluated again in the formula's environment, and not the
+#' values they had, such as the levels a selection picked. A selection read
+#' from a variable that changed since the fit is seen only when it changes a
+#' statistic's name or its count on the fit's network: a pooled
+#' `nodematch(levels = )` (one statistic, `nodematch.<attr>`) that now picks
+#' other levels with the same count goes unseen. Write such selections as
+#' values in the formula, or keep the variables they read unchanged.
 #'
 #' @param fit An `ergm` object.
 #' @param node_attributes The nodes' attributes, as in [ergm_spec()]; by
@@ -443,6 +495,9 @@ label_spellings <- function(label) {
 #'   as many dyads cannot be seen.
 #' @export
 from_ergm <- function(fit, node_attributes = NULL) {
+  # both structures first: no term or proposal is evaluated for a malformed one
+  check_model_formula(fit$formula)
+  check_constraints_formula(fit$constraints)
   constraints <- frozen_constraints(fit$constraints)
   check_fitted_network(fit, constraints, node_attributes)
   spec <- ergm_spec(
@@ -568,7 +623,8 @@ change_stats <- function(spec, node_attributes, edgelist, n_nodes, dyads) {
   columns <- spec_columns(spec, node_attributes)
   change <- engine_value(.Call(
     wrap__rs_change_stats, n_nodes, node_pairs(edgelist, "edgelist"),
-    spec$json, columns$values, columns$levels, node_pairs(dyads, "dyads")
+    spec$json, columns$values, columns$levels, columns$number_labels,
+    node_pairs(dyads, "dyads")
   ))
   # both dimensions given: a spec without terms still has one row per dyad
   matrix(
@@ -578,20 +634,119 @@ change_stats <- function(spec, node_attributes, edgelist, n_nodes, dyads) {
   )
 }
 
-#' The attributes a spec reads, in its order: `values`, their raw vectors in
-#' `node_attributes` (coded on the Rust side, as `match()` would), and
-#' `levels`, each categorical one's levels (`NULL` for a numeric one). Empty
-#' lists for no spec.
+#' The attributes a spec reads, in its order: `values`, their vectors in
+#' `node_attributes` (`selected_attributes()`, coded on the Rust side, by the
+#' rule [spec_json()] states), `levels`, each categorical one's levels
+#' (`NULL` for a numeric one), and `number_labels`, each one's
+#' `number_labels_for()`. Empty lists for no spec.
 #' @noRd
 spec_columns <- function(spec, node_attributes) {
-  check_attribute_names(node_attributes)
+  # checked here: a spec that reads no attribute selects none
+  node_attributes <- utf8_named_attributes(node_attributes)
   attribute_specs <- spec$definition$attributes
-  list(
-    values = lapply(attribute_specs, function(attribute) {
-      node_attributes[[attribute$name]]
-    }),
-    levels = lapply(attribute_specs, function(attribute) {
-      if (!isTRUE(attribute$numeric)) spec$levels[[attribute$name]]
-    })
+  attribute_values <- selected_attributes(
+    node_attributes, vapply(attribute_specs, `[[`, "", "name")
   )
+  attribute_levels <- lapply(attribute_specs, function(attribute) {
+    if (!isTRUE(attribute$numeric)) spec$levels[[attribute$name]]
+  })
+  list(
+    values = attribute_values, levels = attribute_levels,
+    number_labels = Map(number_labels_for, attribute_values, attribute_levels)
+  )
+}
+
+#' The vectors of the attributes `attribute_names`, selected by the text of
+#' their names, with their strings in UTF-8 (`utf8_values()`): `NULL` for one
+#' not given. Compilation, change statistics and syncs all select this way.
+#'
+#' @param node_attributes The nodes' attributes, their names in UTF-8
+#'   (`utf8_named_attributes()`).
+#' @param attribute_names The names of the attributes to select.
+#' @noRd
+selected_attributes <- function(node_attributes, attribute_names) {
+  lapply(attribute_names, function(name) {
+    utf8_values(node_attributes[[name]], name)
+  })
+}
+
+#' Whether R runs on Windows, where the engine matches numbers to labels by
+#' R's own text of them (`number_labels_for()`)
+#' @noRd
+is_windows <- function() {
+  identical(.Platform$OS.type, "windows")
+}
+
+#' The labels R writes for the distinct numbers of an attribute's values, by
+#' which the engine matches them to the attribute's labels on Windows: R's
+#' printf there writes large numbers with other digits than the exact ones,
+#' the engine's elsewhere. They are written here, before the native call, so
+#' that the engine runs no R code
+#'
+#' @param values An attribute's values.
+#' @param levels Its levels: labels, numbers, or `NULL` for a numeric one.
+#' @return The list of `number_labels()`, or `NULL` elsewhere than on Windows,
+#'   for levels that are not labels, and for values that are not numbers or
+#'   logicals.
+#' @noRd
+number_labels_for <- function(values, levels) {
+  is_number <- typeof(values) %in% c("double", "integer", "logical") &&
+    !is.factor(values)
+  if (!is_windows() || !is.character(levels) || !is_number) {
+    return(NULL)
+  }
+  numbers <- unique(as.double(unclass(values)))
+  number_labels(numbers[!is.na(numbers)])
+}
+
+#' An attribute's values with their strings, or a factor's labels, in UTF-8
+#' (`utf8_strings()`), as the spec's labels are: the Rust side compares their
+#' bytes. A missing string stays missing, and nothing is copied when no string
+#' changes.
+#'
+#' @param values An attribute's values.
+#' @param name The attribute's name, for the errors.
+#' @noRd
+utf8_values <- function(values, name) {
+  if (is.character(values)) {
+    return(utf8_strings(values, function(k) {
+      paste0("attribute `", name, "`: the value of node ", k)
+    }))
+  }
+  labels <- attr(values, "levels")
+  if (is.factor(values) && is.character(labels)) {
+    converted <- utf8_strings(labels, function(k) {
+      paste0("attribute `", name, "`: factor label ", k)
+    })
+    # by encoding: identical() takes one text in two encodings as equal
+    if (!identical(Encoding(labels), Encoding(converted))) {
+      attr(values, "levels") <- converted
+    }
+  }
+  values
+}
+
+#' Strings converted to UTF-8 from their declared encoding (`enc2utf8()`,
+#' which copies them only if one changes). An `ergmkit_error` for a string
+#' marked "bytes", which declares no encoding, or not valid UTF-8 once
+#' converted: the Rust side reads strings as UTF-8, unchecked.
+#'
+#' @param strings A character vector.
+#' @param describe A function of a string's position that names it, for the
+#'   errors.
+#' @noRd
+utf8_strings <- function(strings, describe) {
+  is_bytes <- Encoding(strings) == "bytes"
+  if (any(is_bytes)) {
+    stop(ergmkit_error(
+      describe(which(is_bytes)[1]), " is marked \"bytes\": its encoding is ",
+      "unknown"
+    ))
+  }
+  converted <- enc2utf8(strings)
+  is_valid <- validUTF8(converted)
+  if (!all(is_valid)) {
+    stop(ergmkit_error(describe(which(!is_valid)[1]), " is not valid UTF-8"))
+  }
+  converted
 }

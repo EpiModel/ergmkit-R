@@ -47,8 +47,17 @@ and bring it, between steps, to the population, network, coefficients and
 control now (\code{\link[=compiled_sync]{compiled_sync()}}, \code{\link[=compiled_set_coefs]{compiled_set_coefs()}},
 \code{\link[=compiled_set_control]{compiled_set_control()}}). What is fixed at compilation: the terms, the
 attributes and their levels, the sampler, and which coefficients are -Inf.
-A kept model runs the chains of \code{\link[=simulate_stergm]{simulate_stergm()}} for the same inputs and
-seeds.
+}
+\details{
+The same inputs and seed give the same draws: from \code{\link[=simulate_stergm]{simulate_stergm()}},
+from a model compiled on these inputs, and from a kept model synced to them
+(\code{\link[=compiled_sync]{compiled_sync()}}). The order of the edgelist's rows is one of these
+inputs, as the draws of tergm's chain and of the separable step depend on
+the order of the network's edges. A kept model steps on with the network in
+its own order, whereas \code{\link[=compiled_step]{compiled_step()}} returns the edges sorted: a model
+compiled, or synced, from those edges, as after a restart, is the same model
+on the same network, but a seed may give it other draws than the kept model
+stepping on without a sync.
 }
 \seealso{
 How a compiled model steps and what it keeps:

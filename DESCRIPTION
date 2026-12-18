@@ -15,7 +15,7 @@ BugReports: https://github.com/EpiModel/ergmkit-R/issues
 Encoding: UTF-8
 Depends: R (>= 4.4)
 Imports: jsonlite, stats, utils
-Suggests: ergm, network, networkLite, testthat (>= 3.0.0)
+Suggests: ergm, network, networkLite, testthat (>= 3.1.7)
 SystemRequirements: Cargo (Rust's package manager), rustc >= 1.85
 Config/testthat/edition: 3
 Roxygen: list(markdown = TRUE)

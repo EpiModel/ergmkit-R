@@ -50,15 +50,20 @@ exactly: it needs a dyad-independent persistence model.}
 \item{exact}{\code{NULL}, or \code{"thinning"} or \code{"types"} for an exact draw from
 the formation model at every step (as \code{\link[=simulate_exact]{simulate_exact()}}): it needs no
 persistence model and a dyad-independent formation model. It makes no
-proposals, so it goes without \code{per_node} and \code{separable}.}
+proposals, so it goes without \code{per_node} and \code{separable}. \code{"types"}
+takes categorical attributes whose levels make at most 2,048
+combinations; \code{"thinning"} takes any attributes.}
 
 \item{tergm_control}{A \code{tergm::control.simulate.formula.tergm()} list.}
 }
 \value{
 An \code{ergmkit_control}, for \code{\link[=simulate_stergm]{simulate_stergm()}}, \code{\link[=compile_stergm]{compile_stergm()}}
 and \code{\link[=compiled_set_control]{compiled_set_control()}}: the arguments by name. Its print says the
-sampler in words. Edit it with \code{stergm_control()}, not by hand: a control
-is checked again when used, and a name it does not know is an error.
+sampler in words and, for chain and separable steps, the configured
+stopping rule. A separable step draws a dyad-independent formation model
+exactly, and then ignores that rule. Edit it with \code{stergm_control()}, not
+by hand: a control is checked again when used, and a name it does not
+know is an error.
 }
 \description{
 How a time step is drawn: its sampler (tergm's chain, the separable step or
@@ -69,11 +74,18 @@ tergm control list.
 \details{
 A control is the crate's (\code{ergmkit::Control}). R checks that each setting
 is one value of the right type, and that the arguments go together; the
-engine checks their ranges and whether the sampler fits the model when a
-model is compiled or takes the control. Nothing is dropped or replaced
-silently: a \code{per_node} of \code{NA} (a calibration that found no number) is an
-error, not tergm's rule. The sampler is fixed when a model is compiled:
-\code{\link[=compiled_set_control]{compiled_set_control()}} refuses to change it.
+engine checks the ranges of the settings it receives, and whether the
+sampler fits the model, when a model is compiled or takes the control. No
+setting is replaced silently: a \code{per_node} of \code{NA} (a calibration that
+found no number) is an error, not tergm's rule. The sampler is fixed when a
+model is compiled: \code{\link[=compiled_set_control]{compiled_set_control()}} refuses to change it.
+
+A control keeps every setting, including those its sampler and stopping
+rule leave inactive, which are not an error. With \code{per_node}, tergm's four
+settings (\code{min_proposals} to \code{extra_proposals_factor}) are not sent to the
+engine, so their ranges go unchecked. With \code{exact}, they are sent and
+checked, but unused. \code{discordance_fraction} is always sent and checked, but
+only tergm's chain uses it.
 }
 \examples{
 stergm_control(per_node = 2, separable = TRUE)
