@@ -35,19 +35,27 @@
 #' - **Networks:** undirected, not bipartite; [from_ergm()] refuses a fit on
 #'   another network.
 #'
-#' Any other term, argument or constraint is an error that names it.
+#' Any other term, argument or constraint is an error that names it. A
+#' formula or constraints formula with a missing side, or a sum missing an
+#' operand, is an error before anything in either formula is evaluated.
 #'
-#' @param formula An ergm formula; its left-hand side, if any, is ignored.
+#' @param formula An ergm formula, `~ terms` or `network ~ terms`: the
+#'   left-hand side is ignored.
 #' @param node_attributes The nodes' attributes: a named list, a data frame,
 #'   or a `network` or `networkLite` object. They give the levels of each
 #'   categorical attribute: its sorted unique values, as ergm takes them. Give
 #'   the fit's network ([from_ergm()] does): the levels are then the fit's,
 #'   and a compiled model refuses a value outside them, with an error naming
-#'   it, rather than simulating a level that has no coefficient. A numeric
+#'   it, rather than simulating a level that has no coefficient ([spec_json()]
+#'   says how values match levels). A numeric
 #'   term reads numbers or logicals, as ergm does, never a factor's codes.
 #'   Each name once.
 #' @param constraints `NULL` or `~.` for none, or a formula of `blocks()`
-#'   terms.
+#'   terms; their `levels2` is checked even when `levels` selects no level.
+#'   A left-hand side, which ergm takes as the name of one of its proposals
+#'   (`"TNT" ~ blocks(...)`), must evaluate to one string: it chooses ergm's
+#'   sampler when ergm fits or simulates, never the engine's
+#'   ([stergm_control()] does), and is otherwise ignored.
 #' @return An `ergmkit_spec`: `definition` (the spec, as a list), `json` (the
 #'   same, as JSON), `names` (ergm's names of the statistics) and `levels`
 #'   (each categorical attribute's levels as values, to code the nodes).
@@ -64,6 +72,9 @@
 #' spec$names
 #' @export
 ergm_spec <- function(formula, node_attributes, constraints = NULL) {
+  # both structures first: no term or proposal is evaluated for a malformed one
+  check_model_formula(formula)
+  check_constraints_formula(constraints)
   node_attributes <- node_attribute_list(node_attributes)
   env <- environment(formula) %||% parent.frame()
   levels_of <- attribute_levels_lookup(node_attributes)
@@ -117,9 +128,7 @@ ergm_spec <- function(formula, node_attributes, constraints = NULL) {
 #' @param json The definition as JSON, or `NULL` to write it.
 #' @noRd
 new_spec <- function(definition, attribute_levels, json = NULL) {
-  json <- json %||% as.character(
-    jsonlite::toJSON(definition, auto_unbox = TRUE, digits = NA)
-  )
+  json <- json %||% engine_json(definition)
   n_statistics <- engine_value(.Call(wrap__rs_spec_n_stats, json))
   statistic_names <- vapply(
     statistic_spellings(definition, attribute_levels), `[[`, "", 1
@@ -174,19 +183,38 @@ print.ergmkit_spec <- function(x, ...) {
 #' `system.file("extdata", "spec-example.json", package = "ergmkit")`: every
 #' term, a numeric attribute and blocks.
 #'
-#' A categorical attribute's levels are saved as their text, as R writes them
-#' (`as.character()`, 15 significant digits), a number's with `.` as decimal
-#' mark whatever `OutDec`, and no padding. A spec read back matches a
-#' number to the level written as R writes that number, in fixed or in
-#' scientific notation (`0.0001` or `1e-04`), and refuses a number that two
-#' levels write.
+#' A categorical attribute's levels are saved as their labels only: their
+#' text, as R writes them (`as.character()`, 15 significant digits for
+#' numbers), a number's with `.` as decimal mark whatever `OutDec`, and no
+#' padding.
+#'
+#' Nodes' values match levels by label. A string or a factor's label must be
+#' a level's label, whatever the attribute's type: `"01"` is not the level
+#' `1`. Strings are compared in UTF-8, whatever their encoding. A number
+#' matches the level whose label R writes for it, in fixed or in scientific
+#' notation (`0.0001` or `1e-04`), and a number that two labels write is
+#' refused. A logical matches its text, `"TRUE"` or `"FALSE"`. As in R, `TRUE`
+#' is 1 and `FALSE` is 0: each matches the other's label when its own is not
+#' a level. A missing value matches no level, not even one labelled `"NA"`.
+#'
+#' A spec not read back matches numbers and logicals against numeric or
+#' logical levels by value instead, exactly. Read back, it matches strings,
+#' factors, and numbers and logicals without a class as it did, but for a
+#' number, or a logical as 0 or 1, that is not a level but that R writes as a
+#' level's label, as `0.1 + 0.2` for the level `0.3`: the spec refuses it,
+#' and read back matches it to that level. A number with a class that writes
+#' it otherwise, such as a date (`"2020-01-01"`), matches its level by number
+#' before saving, and only as that text after: give such values as text,
+#' which matches both.
 #'
 #' @inherit ergm_spec seealso
 #' @param spec An `ergmkit_spec` ([ergm_spec()]).
 #' @param file A path: to write to (`NULL` to return the text), or to read
 #'   from.
-#' @param text JSON text: one string, or lines.
-#' @return `spec_json()`: the JSON text (invisibly when written to `file`).
+#' @param text JSON text: one string, or lines. Never a file name or a URL:
+#'   [read_spec()] reads a file.
+#' @return `spec_json()`: the JSON text (invisibly when written to `file`),
+#'   each number in it written to read back as the same double.
 #'   `read_spec()` and `parse_spec()`: an `ergmkit_spec`.
 #' @examples
 #' # the crate's reference example: every term, a numeric attribute, blocks()
@@ -217,7 +245,8 @@ read_spec <- function(file) {
 parse_spec <- function(text) {
   text <- paste(text, collapse = "\n")
   definition <- tryCatch(
-    jsonlite::fromJSON(text, simplifyVector = FALSE),
+    # text only: fromJSON() would read a short string as a file or a URL
+    jsonlite::parse_json(text, simplifyVector = FALSE),
     error = function(e) {
       stop(ergmkit_error("model spec: invalid JSON: ", conditionMessage(e)))
     }
@@ -427,7 +456,18 @@ label_spellings <- function(label) {
 #' `node_attributes` as on the fit's network; and the spec's counts of edges
 #' and categories on the fit's network must be the fit's (`nw.stats`): an
 #' `ergmkit_error` otherwise (their arguments changed since the fit, or a
-#' level selection names a level the fit did not match).
+#' level selection names a level the fit did not match). The fit's formula
+#' and constraints are read as [ergm_spec()] reads them, a proposal named on
+#' the constraints' left-hand side included.
+#'
+#' These checks are all that a fit allows: it keeps its formula, whose
+#' arguments are evaluated again in the formula's environment, and not the
+#' values they had, such as the levels a selection picked. A selection read
+#' from a variable that changed since the fit is seen only when it changes a
+#' statistic's name or its count on the fit's network: a pooled
+#' `nodematch(levels = )` (one statistic, `nodematch.<attr>`) that now picks
+#' other levels with the same count goes unseen. Write such selections as
+#' values in the formula, or keep the variables they read unchanged.
 #'
 #' @param fit An `ergm` object.
 #' @param node_attributes The nodes' attributes, as in [ergm_spec()]; by
@@ -443,6 +483,9 @@ label_spellings <- function(label) {
 #'   as many dyads cannot be seen.
 #' @export
 from_ergm <- function(fit, node_attributes = NULL) {
+  # both structures first: no term or proposal is evaluated for a malformed one
+  check_model_formula(fit$formula)
+  check_constraints_formula(fit$constraints)
   constraints <- frozen_constraints(fit$constraints)
   check_fitted_network(fit, constraints, node_attributes)
   spec <- ergm_spec(
@@ -578,20 +621,39 @@ change_stats <- function(spec, node_attributes, edgelist, n_nodes, dyads) {
   )
 }
 
-#' The attributes a spec reads, in its order: `values`, their raw vectors in
-#' `node_attributes` (coded on the Rust side, as `match()` would), and
-#' `levels`, each categorical one's levels (`NULL` for a numeric one). Empty
-#' lists for no spec.
+#' The attributes a spec reads, in its order: `values`, their vectors in
+#' `node_attributes` with strings in UTF-8 (coded on the Rust side, by the
+#' rule [spec_json()] states), and `levels`, each categorical one's levels
+#' (`NULL` for a numeric one). Empty lists for no spec.
 #' @noRd
 spec_columns <- function(spec, node_attributes) {
   check_attribute_names(node_attributes)
   attribute_specs <- spec$definition$attributes
   list(
     values = lapply(attribute_specs, function(attribute) {
-      node_attributes[[attribute$name]]
+      utf8_values(node_attributes[[attribute$name]])
     }),
     levels = lapply(attribute_specs, function(attribute) {
       if (!isTRUE(attribute$numeric)) spec$levels[[attribute$name]]
     })
   )
+}
+
+#' An attribute's values with their strings, or a factor's labels, in UTF-8,
+#' as the spec's labels are: the Rust side compares their bytes. A missing
+#' string stays missing, and nothing is copied when no string changes.
+#' @noRd
+utf8_values <- function(values) {
+  if (is.character(values)) {
+    return(enc2utf8(values))
+  }
+  labels <- attr(values, "levels")
+  if (is.factor(values) && is.character(labels)) {
+    converted <- enc2utf8(labels)
+    # by encoding: identical() takes one text in two encodings as equal
+    if (!identical(Encoding(labels), Encoding(converted))) {
+      attr(values, "levels") <- converted
+    }
+  }
+  values
 }

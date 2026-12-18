@@ -231,6 +231,312 @@ test_that("from_ergm() refuses blocks that select other pairs than the fit", {
   )
 })
 
+test_that("a formula and its constraints have a formula's shape", {
+  for (formula in list(list(quote(edges)), "edges", quote(edges), 1)) {
+    expect_error(
+      ergm_spec(formula, list()), "`formula` must be a formula",
+      class = "ergmkit_error", label = deparse1(formula)
+    )
+  }
+  edges_only <- ergm_spec(~edges, list())
+  for (formula in list(nw ~ edges, quote(~edges))) {
+    expect_identical(ergm_spec(formula, list()), edges_only)
+  }
+  for (constraints in list("~.", list(1), quote(.))) {
+    expect_error(
+      ergm_spec(~edges, list(), constraints),
+      "`constraints` must be NULL or a formula",
+      class = "ergmkit_error", label = deparse1(constraints)
+    )
+  }
+  for (constraints in list(NULL, ~., quote(~.))) {
+    expect_identical(ergm_spec(~edges, list(), constraints), edges_only)
+  }
+})
+
+test_that("a missing side or operand is refused before a term is evaluated", {
+  evaluated <- function() stop("a term was evaluated")
+  # quoted calls, and formulas R builds with a missing side
+  for (formula in list(
+    quote(`~`(edges, )), quote(`~`(, edges)), quote(`~`(, )),
+    `~`(edges, ), `~`(, edges)
+  )) {
+    expect_error(
+      ergm_spec(formula, list()), "`formula` must be .*no side missing",
+      class = "ergmkit_error", label = deparse1(formula)
+    )
+  }
+  for (formula in list(
+    ~ `+`(edges, ), ~ `+`(, edges), ~ nodefactor(evaluated()) + `+`(edges, )
+  )) {
+    expect_error(
+      ergm_spec(formula, list()), "a sum with a missing operand",
+      class = "ergmkit_error", label = deparse1(formula)
+    )
+  }
+  for (constraints in list(
+    quote(`~`(., )), quote(`~`(, .)), `~`(., ), `~`(, .)
+  )) {
+    expect_error(
+      ergm_spec(~edges, list(), constraints),
+      "`constraints` must be NULL or a formula .*no side missing",
+      class = "ergmkit_error", label = deparse1(constraints)
+    )
+  }
+  for (constraints in list(
+    ~ `+`(., ), ~ blocks(evaluated()) + `+`(., ), "TNT" ~ `+`(., )
+  )) {
+    expect_error(
+      ergm_spec(~edges, list(), constraints), "a sum with a missing operand",
+      class = "ergmkit_error", label = deparse1(constraints)
+    )
+  }
+  expect_identical(
+    ergm_spec(quote(~ edges + isolates), list()),
+    ergm_spec(~ edges + isolates, list())
+  )
+})
+
+test_that("a constraint's left-hand side names ergm's proposal, then goes", {
+  spec_of <- function(constraints) {
+    ergm_spec(~edges, blocks_attributes, constraints)
+  }
+  proposal <- "TNT"
+  for (constraints in list("TNT" ~ ., proposal ~ ., quote("TNT" ~ .))) {
+    expect_identical(
+      spec_of(constraints), spec_of(NULL),
+      label = deparse1(constraints)
+    )
+  }
+  b_b <- spec_of(~ blocks("g", levels2 = 3))
+  expect_length(b_b$definition$blocks, 1)
+  for (constraints in list(
+    "TNT" ~ blocks("g", levels2 = 3), "TNT" ~ . + blocks("g", levels2 = 3),
+    proposal ~ blocks("g", levels2 = 3)
+  )) {
+    expect_identical(spec_of(constraints), b_b, label = deparse1(constraints))
+  }
+  for (constraints in list(
+    undefined_proposal ~ ., 1 ~ ., c("TNT", "x") ~ ., NA_character_ ~ .,
+    blocks_attributes ~ blocks("g", levels2 = 3)
+  )) {
+    expect_error(
+      spec_of(constraints),
+      "a left-hand side must be one string, the name of ergm's proposal",
+      class = "ergmkit_error", label = deparse1(constraints)
+    )
+  }
+})
+
+test_that("no proposal or term is evaluated before both structures pass", {
+  n_evaluated <- 0
+  mark <- function(x) {
+    n_evaluated <<- n_evaluated + 1
+    x
+  }
+  thrown <- function() stop("the proposal was evaluated")
+  missing_operand <- list(
+    function() ergm_spec(~edges, list(), mark("TNT") ~ `+`(., )),
+    function() ergm_spec(~edges, list(), thrown() ~ `+`(., )),
+    function() ergm_spec(~ nodefactor(mark("g")), list(g = 1:2), ~ `+`(., )),
+    function() ergm_spec(~ `+`(edges, ), list(), thrown() ~ .),
+    function() {
+      from_ergm(list(formula = ~edges, constraints = mark("TNT") ~ `+`(., )))
+    },
+    function() {
+      from_ergm(list(formula = ~edges, constraints = thrown() ~ `+`(., )))
+    },
+    function() {
+      from_ergm(list(formula = ~ `+`(edges, ), constraints = mark("TNT") ~ .))
+    }
+  )
+  for (convert in missing_operand) {
+    expect_error(
+      convert(), "a sum with a missing operand",
+      class = "ergmkit_error", label = deparse1(body(convert))
+    )
+  }
+  missing_side <- list(
+    function() ergm_spec(~edges, list(), `~`(thrown(), )),
+    function() from_ergm(list(formula = ~edges, constraints = `~`(thrown(), )))
+  )
+  for (convert in missing_side) {
+    expect_error(
+      convert(), "`constraints` must be NULL or a formula",
+      class = "ergmkit_error", label = deparse1(body(convert))
+    )
+  }
+  expect_identical(n_evaluated, 0)
+  # a valid conversion evaluates each of its expressions once
+  spec <- ergm_spec(
+    ~ nodefactor(mark("g")), blocks_attributes,
+    mark("TNT") ~ blocks(mark("g"), levels2 = 3)
+  )
+  expect_length(spec$definition$blocks, 1)
+  expect_identical(n_evaluated, 3)
+})
+
+test_that("a missing operand in parentheses is refused before anything runs", {
+  marks <- new.env()
+  marks$count <- 0
+  mark <- function(x) {
+    marks$count <- marks$count + 1
+    x
+  }
+  model <- ~ nodefactor(mark("g"))
+  # right and left operands missing, then within nested groups
+  constraints <- list(
+    mark("TNT") ~ (`+`(., )),
+    mark("TNT") ~ (`+`(, .)),
+    mark("TNT") ~ . + ((blocks(mark("g")) + (`+`(., ))))
+  )
+  formulas <- list(
+    ~ nodefactor(mark("g")) + (`+`(edges, )),
+    ~ nodefactor(mark("g")) + (`+`(, edges)),
+    ~ nodefactor(mark("g")) + ((edges + (`+`(isolates, ))))
+  )
+  refuses <- function(convert, malformed) {
+    expect_error(
+      convert(), "a sum with a missing operand",
+      class = "ergmkit_error", label = deparse1(malformed)
+    )
+  }
+  for (malformed in constraints) {
+    refuses(function() ergm_spec(model, list(g = 1:2), malformed), malformed)
+    refuses(function() {
+      from_ergm(list(formula = model, constraints = malformed))
+    }, malformed)
+  }
+  for (malformed in formulas) {
+    refuses(function() {
+      ergm_spec(malformed, list(g = 1:2), mark("TNT") ~ .)
+    }, malformed)
+    refuses(function() {
+      from_ergm(list(formula = malformed, constraints = mark("TNT") ~ .))
+    }, malformed)
+  }
+  expect_identical(marks$count, 0)
+  # a group without a missing operand stays one term, refused as before
+  expect_error(
+    ergm_spec(~ edges + (isolates), list()), "unsupported term: (isolates)",
+    fixed = TRUE, class = "ergmkit_error"
+  )
+  expect_error(
+    ergm_spec(~edges, blocks_attributes, ~ (blocks("g", levels2 = 3))),
+    "unsupported constraint: (blocks(",
+    fixed = TRUE, class = "ergmkit_error"
+  )
+  skip_if_not_installed("ergm")
+  nw <- blocks_network(cbind(c(1, 2, 4), c(2, 5, 7)))
+  fit <- suppressMessages(ergm::ergm(nw ~ edges))
+  for (malformed in constraints) {
+    with_malformed <- fit
+    with_malformed$constraints <- malformed
+    refuses(function() from_ergm(with_malformed), malformed)
+  }
+  for (malformed in formulas) {
+    with_malformed <- fit
+    with_malformed$formula <- malformed
+    refuses(function() from_ergm(with_malformed), malformed)
+  }
+  expect_identical(marks$count, 0)
+})
+
+test_that("from_ergm() evaluates a fit's proposal and blocks() once", {
+  skip_if_not_installed("ergm")
+  old <- options(ergm.loglik.warn_dyads = FALSE)
+  on.exit(options(old))
+  n_evaluated <- 0
+  mark <- function(x) {
+    n_evaluated <<- n_evaluated + 1
+    x
+  }
+  nw <- blocks_network(cbind(c(1, 2, 4), c(2, 5, 7)))
+  fit <- suppressMessages(ergm::ergm(nw ~ edges,
+    constraints = mark("TNT") ~ blocks(mark("g"), levels2 = 3)
+  ))
+  for (node_attributes in list(NULL, blocks_attributes)) {
+    n_evaluated <- 0
+    converted <- from_ergm(fit, node_attributes)
+    expect_length(converted$spec$definition$blocks, 1)
+    expect_identical(n_evaluated, 2, label = deparse1(node_attributes))
+  }
+})
+
+test_that("from_ergm() reads a fit's proposal as ergm_spec() does", {
+  skip_if_not_installed("ergm")
+  old <- options(ergm.loglik.warn_dyads = FALSE)
+  on.exit(options(old))
+  nw <- blocks_network(cbind(c(1, 2, 4), c(2, 5, 7)))
+  for (constraints in list(
+    list(with_proposal = "TNT" ~ ., without = ~.),
+    list(
+      with_proposal = "TNT" ~ blocks("g", levels2 = 3),
+      without = ~ blocks("g", levels2 = 3)
+    )
+  )) {
+    label <- deparse1(constraints$with_proposal)
+    fit <- suppressMessages(
+      ergm::ergm(nw ~ edges, constraints = constraints$with_proposal)
+    )
+    direct <- ergm_spec(fit$formula, fit$network, fit$constraints)
+    expect_identical(from_ergm(fit)$spec, direct, label = label)
+    expect_identical(
+      ergm_spec(fit$formula, fit$network, constraints$without), direct,
+      label = label
+    )
+  }
+})
+
+test_that("`.` alone is no constraint, and a call of `.` is refused", {
+  blocks_of <- function(constraints) {
+    ergm_spec(~edges, blocks_attributes, constraints)$definition$blocks
+  }
+  a_a <- list(list(attr = "g", pairs = list(list("A", "A"))))
+  expect_identical(blocks_of(~ . + blocks("g", levels2 = 1)), a_a)
+  for (constraints in list(~ .(bogus = 1), ~ .(), ~ . + .(1))) {
+    expect_error(
+      blocks_of(constraints), "unsupported constraint: \\.\\(",
+      class = "ergmkit_error", label = deparse1(constraints)
+    )
+  }
+})
+
+test_that("blocks() checks levels2 even when levels selects no level", {
+  blocks_of <- function(constraints) {
+    ergm_spec(~edges, blocks_attributes, constraints)$definition$blocks
+  }
+  for (constraints in list(
+    ~ blocks("g", levels = FALSE),
+    ~ blocks("g", levels = FALSE, levels2 = NULL),
+    ~ blocks("g", levels = FALSE, levels2 = TRUE),
+    ~ blocks("g", levels = FALSE, levels2 = FALSE),
+    ~ blocks("g", levels = character(), levels2 = NULL)
+  )) {
+    expect_null(blocks_of(constraints), label = deparse1(constraints))
+  }
+  for (constraints in list(
+    ~ blocks("g", levels = FALSE, levels2 = "invalid"),
+    ~ blocks("g", levels = FALSE, levels2 = I(1)),
+    ~ blocks("g", levels = FALSE, levels2 = matrix(TRUE))
+  )) {
+    expect_error(
+      blocks_of(constraints), "levels2: NULL, logicals or positions",
+      class = "ergmkit_error", label = deparse1(constraints)
+    )
+  }
+  for (constraints in list(
+    ~ blocks("g", levels = FALSE, levels2 = 1),
+    ~ blocks("g", levels = FALSE, levels2 = -1),
+    ~ blocks("g", levels = FALSE, levels2 = c(TRUE, TRUE))
+  )) {
+    expect_error(
+      blocks_of(constraints), "blocks\\(\\): levels2",
+      class = "ergmkit_error", label = deparse1(constraints)
+    )
+  }
+})
+
 test_that("a JSON text that is not a spec is an ergmkit_error", {
   for (text in c("1", '{"attributes":[1]}', "[]", '{"ergmkit":1}')) {
     expect_error(parse_spec(text), "model spec",

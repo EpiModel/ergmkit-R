@@ -39,8 +39,9 @@ compile_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
 #'
 #' One call per time step, with the whole population: the model takes its
 #' nodes, their attributes and the network as they are now, in any order, and
-#' keeps its coefficients and control. Nothing here is O(n) in R: the work is
-#' in Rust, on R's vectors as they are.
+#' keeps its coefficients and control. The work is in Rust. In R, strings are
+#' put in UTF-8 first (`enc2utf8()`, which copies a vector only when one of
+#' its strings is in another encoding).
 #'
 #' @inheritParams compiled_step
 #' @param n_nodes The number of nodes now: one whole number from 2 to
@@ -61,6 +62,9 @@ compile_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
 #' @export
 compiled_sync <- function(model, n_nodes, node_attributes, edgelist) {
   check_attribute_names(node_attributes)
+  if (is.list(node_attributes)) {
+    node_attributes <- lapply(node_attributes, utf8_values)
+  }
   engine_value(.Call(
     wrap__rs_compiled_sync, model$pointer, n_nodes, node_attributes,
     node_pairs(edgelist, "edgelist")
