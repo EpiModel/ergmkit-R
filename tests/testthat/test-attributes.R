@@ -526,7 +526,7 @@ test_that("names are checked when the model reads no attribute", {
 
 test_that("a network's names are checked before its values are read", {
   skip_if_not_installed("network")
-  # a name, and the refusal that names it
+  # a name, and a part of the error it gets
   cases <- list(list(
     as_bytes("\u00e9"), "the network's attribute names cannot be listed"
   ))
