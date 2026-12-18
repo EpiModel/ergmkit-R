@@ -1,9 +1,16 @@
 cff-version: 1.2.0
-message: "If you use the R package ergmkit, please cite it as below, with the Rust engine ergmkit it builds on (in references)."
+message: "If you use the R package ergmkit, please cite it as below: its DOI covers every version, and version 0.1.0 has its own (in identifiers). Cite the Rust engine ergmkit it builds on as well (in references)."
 title: "ergmkit: Simulation of ERGMs and STERGMs with the Rust Engine 'ergmkit'"
 type: software
-version: "0.1.0"
-date-released: "2026-12-18"
+version: "0.1.0.9000"
+doi: "10.5281/zenodo.25387915"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.25387915"
+    description: "The R package ergmkit, every version"
+  - type: doi
+    value: "10.5281/zenodo.25387916"
+    description: "Version 0.1.0 of the R package ergmkit"
 abstract: "R package for the Rust crate ergmkit: simulation of exponential-family random graph models (ERGMs) and separable temporal ERGMs (STERGMs), tergm's time step and exact draws from dyad-independent ERGMs, from ergm formulas and fits."
 authors:
   - given-names: Adrien

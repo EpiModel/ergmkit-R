@@ -1,3 +1,11 @@
+# ergmkit 0.1.0.9000
+
+- **Citation:** the package has DOIs on Zenodo:
+  [10.5281/zenodo.25387915](https://doi.org/10.5281/zenodo.25387915) for the project, every version, and
+  [10.5281/zenodo.25387916](https://doi.org/10.5281/zenodo.25387916) for version 0.1.0. `citation("ergmkit")`
+  cites the project's DOI, with the year of the release's date, or of the build for a development version. The Rust
+  engine keeps its own entry and DOI.
+
 # ergmkit 0.1.0
 
 The first release of the R package for the Rust crate ergmkit (0.1.0, from crates.io): tergm's STERGM time step
