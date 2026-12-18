@@ -1,5 +1,7 @@
 # ergmkit (R)
 
+[![Digital Object Identifier: 10.5281/zenodo.25387915](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25387915-blue)](https://doi.org/10.5281/zenodo.25387915)
+
 R package for the Rust crate [ergmkit](https://github.com/EpiModel/ergmkit), its statnet side: tergm's STERGM time step and exact
 draws from dyad-independent ERGMs, from ergm formulas and fits, with the engine's speed.
 
@@ -86,5 +88,15 @@ GPL-3 (version 3 only), as the Rust engine ergmkit: see [LICENSE](LICENSE).
 
 ## Citation
 
-`citation("ergmkit")` gives the references to cite: this package, and the Rust engine it builds on, which has its
-own DOI. [CITATION.cff](CITATION.cff) holds the same for GitHub.
+`citation("ergmkit")` gives separate references for the package and the Rust engine it builds on. In the
+development version, the package's reference carries the project DOI. In v0.1.0, the release installed above, it
+carries no DOI: for v0.1.0, cite the release DOI below. [CITATION.cff](CITATION.cff) holds the development
+version's references, for GitHub's "Cite this repository".
+
+- **The R package:** to cite it as a project, every version, use
+  [10.5281/zenodo.25387915](https://doi.org/10.5281/zenodo.25387915). If you used **v0.1.0**, cite that release:
+  [10.5281/zenodo.25387916](https://doi.org/10.5281/zenodo.25387916).
+- **The Rust engine ergmkit,** cited apart: its version 0.1.0, which this package builds on, is
+  [10.5281/zenodo.25245982](https://doi.org/10.5281/zenodo.25245982), and the engine as a project is
+  [10.5281/zenodo.25245981](https://doi.org/10.5281/zenodo.25245981). See
+  [ergmkit's citation](https://github.com/EpiModel/ergmkit#citing).

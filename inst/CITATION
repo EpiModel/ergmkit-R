@@ -3,6 +3,13 @@ author <- person(
   comment = c(ORCID = "0000-0002-4791-418X")
 )
 
+# a release's year is its date's; a development version, without a date, has
+# the year it was built in
+date_fields <- c(meta$Date, meta$Packaged, meta$Built)
+dates <- regmatches(
+  date_fields, regexpr("[0-9]{4}-[0-9]{2}-[0-9]{2}", date_fields)
+)
+
 bibentry(
   bibtype = "Manual",
   header = "To cite the R package ergmkit in publications use:",
@@ -11,9 +18,10 @@ bibentry(
     "with the Rust Engine 'ergmkit'"
   ),
   author = author,
-  # the year of the package's date, when its DESCRIPTION gives one
-  year = if (!is.null(meta$Date)) substr(meta$Date, 1, 4),
+  year = if (length(dates)) substr(dates[1], 1, 4),
   note = paste("R package version", meta$Version),
+  # the project's DOI, which covers every version
+  doi = "10.5281/zenodo.25387915",
   url = "https://github.com/EpiModel/ergmkit-R"
 )
 
