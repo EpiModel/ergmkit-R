@@ -7,7 +7,8 @@
 ergm_spec(formula, node_attributes, constraints = NULL)
 }
 \arguments{
-\item{formula}{An ergm formula; its left-hand side, if any, is ignored.}
+\item{formula}{An ergm formula, \code{~ terms} or \code{network ~ terms}: the
+left-hand side is ignored.}
 
 \item{node_attributes}{The nodes' attributes: a named list, a data frame,
 or a \code{network} or \code{networkLite} object. They give the levels of each
@@ -20,7 +21,11 @@ term reads numbers or logicals, as ergm does, never a factor's codes.
 Each name once.}
 
 \item{constraints}{\code{NULL} or \code{~.} for none, or a formula of \code{blocks()}
-terms.}
+terms; their \code{levels2} is checked even when \code{levels} selects no level.
+A left-hand side, which ergm takes as the name of one of its proposals
+(\code{"TNT" ~ blocks(...)}), must evaluate to one string: it chooses ergm's
+sampler when ergm fits or simulates, never the engine's
+(\code{\link[=stergm_control]{stergm_control()}} does), and is otherwise ignored.}
 }
 \value{
 An \code{ergmkit_spec}: \code{definition} (the spec, as a list), \code{json} (the
@@ -66,7 +71,9 @@ within a step.
 another network.
 }
 
-Any other term, argument or constraint is an error that names it.
+Any other term, argument or constraint is an error that names it. A
+formula or constraints formula with a missing side, or a sum missing an
+operand, is an error before anything in either formula is evaluated.
 }
 
 \examples{
