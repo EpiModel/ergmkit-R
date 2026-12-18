@@ -28,6 +28,12 @@ is_finite_number <- function(x) {
   is.numeric(x) && length(x) == 1 && is.finite(x)
 }
 
+#' Whether `x` is one string, not `NA`
+#' @noRd
+is_one_string <- function(x) {
+  is.character(x) && length(x) == 1 && !is.na(x)
+}
+
 #' Stops unless each setting is one finite number: the crate's JSON reader
 #' cannot name a malformed one
 #'

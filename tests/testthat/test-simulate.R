@@ -34,6 +34,68 @@ test_that("exact draws are on target, by thinning and by types", {
   )
 })
 
+test_that("an exact draw takes one method, and never falls back to a chain", {
+  independent <- ergm_spec(~edges, list())
+  dependent <- ergm_spec(~ edges + concurrent, list())
+  draw <- function(spec, coef, ...) {
+    simulate_exact(20, spec, coef, list(), ..., seed = 1)
+  }
+  for (method in list(NULL, NA_character_, c("thinning", "types"), 1)) {
+    expect_error(
+      draw(independent, -1, method = method), "`method` must be one string",
+      class = "ergmkit_error"
+    )
+    expect_error(
+      draw(dependent, c(-3, 0), method = method),
+      "`method` must be one string",
+      class = "ergmkit_error"
+    )
+  }
+  by_thinning <- draw(independent, -1)
+  expect_identical(by_thinning, draw(independent, -1, method = "thinning"))
+  expect_null(attr(by_thinning, "n_proposals"))
+  expect_identical(ncol(draw(independent, -1, method = "types")), 2L)
+  for (method in c("thinning", "types")) {
+    expect_error(
+      draw(dependent, c(-3, 0), method = method), "dyad-independent",
+      class = "ergmkit_error"
+    )
+  }
+  expect_error(
+    draw(dependent, c(-3, 0)), "dyad-independent",
+    class = "ergmkit_error"
+  )
+})
+
+test_that("a method is sent as a plain string; the engine names a wrong one", {
+  spec <- ergm_spec(~edges, list())
+  draw <- function(method) {
+    simulate_exact(20, spec, -1, list(), method = method, seed = 1)
+  }
+  by_thinning <- draw("thinning")
+  by_types <- draw("types")
+  expect_identical(draw(noquote("thinning")), by_thinning)
+  expect_identical(draw(I("thinning")), by_thinning)
+  expect_identical(draw(c(name = "types")), by_types)
+  expect_identical(
+    draw(structure("types", class = c("glue", "character"))), by_types
+  )
+  expect_identical(stergm_control(exact = noquote("types"))$exact, "types")
+  for (method in list("bogus", noquote("bogus"))) {
+    expect_error(
+      draw(method), "unknown variant `bogus`",
+      class = "ergmkit_error"
+    )
+    expect_error(
+      compile_stergm(
+        NULL, 20, spec, NULL, -1, NULL, list(), stergm_control(exact = method)
+      ),
+      "unknown variant `bogus`",
+      class = "ergmkit_error"
+    )
+  }
+})
+
 test_that("numeric attributes need thinning; blocks are never edges", {
   x <- test_network(n_nodes = 200)
   spec <- ergm_spec(~ edges + absdiff("age"), x$node_attributes)
@@ -410,6 +472,47 @@ test_that("controls never drop or replace a setting silently", {
   )
   expect_error(
     compile(c(1000, 1e5, 0.5, 1, 0.5, 0, 0)), "must come from stergm_control",
+    class = "ergmkit_error"
+  )
+})
+
+test_that("inactive settings stay in a control, checked only when sent", {
+  x <- test_network(n_nodes = 50, n_edges = 0)
+  formation <- ergm_spec(~edges, x$node_attributes)
+  compile <- function(control) {
+    compile_stergm(
+      NULL, x$n_nodes, formation, NULL, -3, NULL,
+      x$node_attributes, control
+    )
+  }
+  tergm_control <- list(
+    MCMC.burnin.min = 1000, MCMC.burnin.max = 1e5, MCMC.burnin.pval = 2,
+    MCMC.burnin.add = 1
+  )
+  # with `per_node`, tergm's settings are kept but not sent
+  control <- as_stergm_control(tergm_control, per_node = 2)
+  expect_identical(control$p_value_threshold, 2)
+  expect_false(any(grepl("p_value_threshold", capture.output(print(control)))))
+  model <- compile(control)
+  expect_identical(
+    unclass(summary(model))[c("stopping_rule", "per_node")],
+    list(stopping_rule = "per_node", per_node = 2)
+  )
+  # without `per_node`, the same settings are sent and checked
+  expect_error(
+    compiled_set_control(model, as_stergm_control(tergm_control)),
+    "pval must be in",
+    class = "ergmkit_error"
+  )
+  # with `exact`, they are sent and checked, as `discordance_fraction` is
+  expect_error(
+    compile(stergm_control(exact = "thinning", p_value_threshold = 2)),
+    "pval must be in",
+    class = "ergmkit_error"
+  )
+  expect_error(
+    compile(stergm_control(exact = "thinning", discordance_fraction = 1)),
+    "discordance_fraction must be in",
     class = "ergmkit_error"
   )
 })
