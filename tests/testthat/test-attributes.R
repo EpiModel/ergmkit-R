@@ -645,10 +645,10 @@ test_that("attributes already in UTF-8 reach the engine uncopied", {
     NULL, 20, spec, NULL, c(-2, 1, 1), NULL, list(g = g),
     stergm_control(exact = "types")
   )
-  copies_of <- function(values, call) {
+  copies_of <- function(values, entry_point) {
     tracemem(values)
     on.exit(untracemem(values))
-    sum(grepl("^tracemem\\[", capture.output(invisible(call(values)))))
+    sum(grepl("^tracemem\\[", capture.output(invisible(entry_point(values)))))
   }
   for (values in list(g, as.character(g))) {
     expect_identical(

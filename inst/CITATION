@@ -8,7 +8,7 @@ bibentry(
   header = "To cite the R package ergmkit in publications use:",
   title = paste(
     "{ergmkit}: Simulation of {ERGMs} and {STERGMs}",
-    "with the Rust Engine ergmkit"
+    "with the Rust Engine 'ergmkit'"
   ),
   author = author,
   # the year of the package's date, when its DESCRIPTION gives one
