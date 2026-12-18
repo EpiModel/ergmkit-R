@@ -88,8 +88,10 @@ GPL-3 (version 3 only), as the Rust engine ergmkit: see [LICENSE](LICENSE).
 
 ## Citation
 
-`citation("ergmkit")` gives the references to cite: this package, by its project's DOI, and the Rust engine it
-builds on, by its own. [CITATION.cff](CITATION.cff) holds the same for GitHub's "Cite this repository".
+`citation("ergmkit")` gives separate references for the package and the Rust engine it builds on. In the
+development version, the package's reference carries the project DOI. In v0.1.0, the release installed above, it
+carries no DOI: for v0.1.0, cite the release DOI below. [CITATION.cff](CITATION.cff) holds the development
+version's references, for GitHub's "Cite this repository".
 
 - **The R package:** to cite it as a project, every version, use
   [10.5281/zenodo.25387915](https://doi.org/10.5281/zenodo.25387915). If you used **v0.1.0**, cite that release:
