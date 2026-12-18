@@ -40,7 +40,9 @@
 #' @param exact `NULL`, or `"thinning"` or `"types"` for an exact draw from
 #'   the formation model at every step (as [simulate_exact()]): it needs no
 #'   persistence model and a dyad-independent formation model. It makes no
-#'   proposals, so it goes without `per_node` and `separable`.
+#'   proposals, so it goes without `per_node` and `separable`. `"types"`
+#'   takes categorical attributes whose levels make at most 2,048
+#'   combinations; `"thinning"` takes any attributes.
 #' @param tergm_control A `tergm::control.simulate.formula.tergm()` list.
 #' @return An `ergmkit_control`, for [simulate_stergm()], [compile_stergm()]
 #'   and [compiled_set_control()]: the arguments by name. Its print says the

@@ -13,10 +13,14 @@ compiled_sync(model, n_nodes, node_attributes, edgelist)
 2147483647.}
 
 \item{node_attributes}{The nodes' attributes now: a named list with every
-attribute of the specs, raw values (as for \code{\link[=ergm_spec]{ergm_spec()}}), one per node.}
+attribute of the specs, raw values (as for \code{\link[=ergm_spec]{ergm_spec()}}), one per node.
+On Windows, numbers matched against labels (\code{\link[=spec_json]{spec_json()}}) are written by
+R, once per distinct number.}
 
 \item{edgelist}{The network now: a two-column matrix of 1-based positions
-(row k of \code{node_attributes}), whole numbers; or \code{NULL}.}
+(row k of \code{node_attributes}), whole numbers; or \code{NULL}. The network takes
+its rows in their order (\code{\link[=compile_stergm]{compile_stergm()}} says how that order bears on
+seeded draws); R copies its two columns into one vector.}
 }
 \value{
 \code{model}, invisibly (it is updated in place). An \code{ergmkit_error}

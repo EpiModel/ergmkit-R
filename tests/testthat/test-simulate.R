@@ -122,6 +122,25 @@ test_that("numeric attributes need thinning; blocks are never edges", {
   expect_true(all(race[edgelist[, 1]] != race[edgelist[, 2]]))
 })
 
+test_that("a draw by types takes at most 2,048 combinations of levels", {
+  draw <- function(node_attributes, method) {
+    spec <- ergm_spec(
+      ~ edges + nodefactor("a") + nodefactor("b"), node_attributes
+    )
+    coef <- c(-3, rep(0, length(spec$names) - 1))
+    n_nodes <- length(node_attributes$a)
+    simulate_exact(n_nodes, spec, coef, node_attributes, method, seed = 1)
+  }
+  at_limit <- list(a = rep(1:32, 2), b = 1:64)
+  expect_identical(ncol(draw(at_limit, "types")), 2L)
+  beyond <- list(a = 1:50, b = 1:50)
+  expect_error(
+    draw(beyond, "types"), "more than 2048 combinations",
+    class = "ergmkit_error"
+  )
+  expect_identical(ncol(draw(beyond, "thinning")), 2L)
+})
+
 test_that("STERGM steps are reproducible and on scale", {
   x <- test_network(n_nodes = 500, n_edges = 0)
   formation <- ergm_spec(

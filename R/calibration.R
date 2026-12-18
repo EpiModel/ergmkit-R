@@ -63,7 +63,9 @@
 #'     confidence interval of its difference with the reference's mean,
 #'     relative to it (`NA` for a flow of mean 0), and whether it is
 #'     `equivalent` (the interval within the margin);
-#'   - `settings`: the arguments.
+#'   - `settings`: a list of the calibration's settings, `ladder`,
+#'     `reference`, `replicates`, `margin`, `alpha` and `safety`, as given
+#'     (not `seed`).
 #' @seealso How the calibration decides, and how to read its report:
 #'   `r wiki_link("Stopping rules", "12-Stopping-rules.md#what-it-does")`, in
 #'   ergmkit's wiki.
@@ -83,9 +85,13 @@
 #'   ladder = c(0.25, 0.5, 1, 2, 4), margin = 0.1, seed = 2
 #' )
 #' calibration
-#' compiled_set_control(
-#'   model, stergm_control(per_node = calibration$recommended_per_node)
-#' )
+#' # without a recommendation (NA, which stergm_control() refuses), keep the
+#' # control
+#' if (!is.na(calibration$recommended_per_node)) {
+#'   compiled_set_control(
+#'     model, stergm_control(per_node = calibration$recommended_per_node)
+#'   )
+#' }
 #' @export
 calibrate_proposals <- function(model, replicates, reference,
                                 ladder = 2^(-3:2), margin = 0.05,

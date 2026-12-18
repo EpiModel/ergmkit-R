@@ -103,6 +103,38 @@ test_that("a synced model steps as one-call simulations do", {
   )
 })
 
+## The same inputs, rows in their order, and seed give the same draws; compiled
+## again from a step's sorted edges, a model may draw unlike the kept one
+test_that("seeded draws follow the inputs, the rows' order among them", {
+  formation <- ergm_spec(~edges, list())
+  control <- stergm_control(per_node = 1 / 3)
+  compile <- function(edgelist) {
+    compile_stergm(edgelist, 3, formation, NULL, -100, NULL, list(), control)
+  }
+  one_call <- function(edgelist, seed) {
+    simulate_stergm(edgelist, 3, formation, NULL, -100, NULL, list(), control,
+      seed = seed
+    )
+  }
+  start <- rbind(c(1, 3), c(2, 3), c(1, 2))
+  kept <- compile(start)
+  first <- compiled_step(kept, seed = 1)
+  expect_identical(first, one_call(start, 1))
+  continued <- compiled_step(kept, seed = 1)
+  rebuilt <- compiled_step(compile(first), seed = 1)
+  expect_identical(rebuilt, one_call(first, 1))
+  # one proposal a step, at -100: each removes an edge, here not the same one
+  expect_identical(nrow(continued), 1L)
+  expect_false(identical(continued, rebuilt))
+  # synced, a kept model steps as a model compiled on the same rows
+  synced <- compile(start)
+  invisible(compiled_step(synced, seed = 5))
+  compiled_sync(synced, 3, list(), first)
+  expect_identical(compiled_step(synced, seed = 1), rebuilt)
+  compiled_sync(synced, 3, list(), start)
+  expect_identical(compiled_step(synced, seed = 1), first)
+})
+
 test_that("a model that reads no attribute syncs to a new number of nodes", {
   formation <- ergm_spec(~edges, list())
   model <- compile_stergm(

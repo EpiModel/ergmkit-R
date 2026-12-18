@@ -22,8 +22,9 @@
 #' coefficients ([compiled_set_coefs()]). Attribute values go to Rust raw,
 #' coded there with the levels kept at compilation.
 #' The one-call simulations ([simulate_stergm()], [simulate_exact()]) compile
-#' a model, step it and drop it; a kept model runs their chains for the same
-#' inputs and seeds. Random numbers come from the engine's own generator,
+#' a model, step it and drop it; a kept model synced to the same inputs takes
+#' the same draws from the same seed ([compile_stergm()] says what the order of
+#' the edges changes). Random numbers come from the engine's own generator,
 #' seeded from R's (`set.seed()` makes a run reproducible) unless `seed` is
 #' given.
 #'

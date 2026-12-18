@@ -28,6 +28,16 @@
 #' @return The edges after the steps, a sorted two-column matrix, with the
 #'   number of MH proposals of each step as attribute `n_proposals`: integers,
 #'   or doubles, all together, if a step has more than 2147483647.
+#' @examples
+#' node_attributes <- list(race = rep(c("B", "H", "W"), length.out = 100))
+#' formation <- ergm_spec(~ edges + nodematch("race"), node_attributes)
+#' persistence <- ergm_spec(~edges, node_attributes)
+#' edgelist <- simulate_stergm(NULL, 100, formation, persistence,
+#'   coef_formation = c(-5, 1), coef_persistence = 3,
+#'   node_attributes = node_attributes, n_steps = 10, seed = 1
+#' )
+#' nrow(edgelist)
+#' attr(edgelist, "n_proposals")
 #' @export
 simulate_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
                             coef_formation, coef_persistence = NULL,
@@ -44,6 +54,10 @@ simulate_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
 #'
 #' Every dyad is an edge independently, with its probability under the model.
 #'
+#' By types, the levels of the attributes that the model reads may make at
+#' most 2,048 combinations: more is an `ergmkit_error`, and the draw by
+#' thinning has no such limit.
+#'
 #' @inheritParams simulate_stergm
 #' @param spec An `ergmkit_spec` of dyad-independent terms ([ergm_spec()]).
 #' @param coef Its coefficients, one per statistic ([spec_coefs()]): numbers,
@@ -54,6 +68,15 @@ simulate_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
 #' @return The edges, a sorted two-column matrix.
 #' @seealso The two draws, and which is faster when:
 #'   `r wiki_link("Exact draws", "06-Exact-draws.md")`, in ergmkit's wiki.
+#' @examples
+#' node_attributes <- list(race = rep(c("B", "H", "W"), length.out = 100))
+#' spec <- ergm_spec(~ edges + nodematch("race"), node_attributes)
+#' by_thinning <- simulate_exact(100, spec, c(-4, 1), node_attributes, seed = 1)
+#' head(by_thinning)
+#' by_types <- simulate_exact(100, spec, c(-4, 1), node_attributes, "types",
+#'   seed = 1
+#' )
+#' nrow(by_types)
 #' @export
 simulate_exact <- function(n_nodes, spec, coef, node_attributes,
                            method = "thinning", seed = NULL) {
