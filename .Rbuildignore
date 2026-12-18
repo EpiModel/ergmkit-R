@@ -1,5 +1,9 @@
 ^src/rust/target$
+^src/\.cargo$
+^src/rust/\.cargo$
 ^README\.md$
+^LICENSE$
+^CITATION\.cff$
 ^\.gitignore$
 ^\.lintr$
 ^AGENTS\.md$

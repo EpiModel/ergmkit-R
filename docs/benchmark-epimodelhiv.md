@@ -4,6 +4,10 @@ Run time of a full EpiModelHIV-p simulation (`netsim()`), with its networks step
 10k and 100k nodes over 12, 15 and 25 years (weekly steps). Setup as in
 [epimodelhiv-project.md](epimodelhiv-project.md): the EpiModelHIV-Template fits (main, casual, one-off).
 
+These are historical measurements, recorded in November 2026 with a development build of this package (see
+[How it was run](#how-it-was-run)), not with a release, and not run again since: they show the size of the gain,
+not the timings of a release.
+
 ## Results
 
 | Nodes | Engine  | Setting    | Total 12y | Total 15y | Total 25y | Mean / step | Speedup vs tergm | Speedup vs tergm `burnin_n` | Peak RAM |
@@ -23,8 +27,10 @@ Run time of a full EpiModelHIV-p simulation (`netsim()`), with its networks step
   per node on the main network (see below). ergmkit is 2.1x faster at 10k and 1.45x at 100k.
 - **Whole steps:** the times include EpiModelHIV-p's epidemic modules, which are the same in every run. The gain
   on the network steps alone is larger.
-- **Noise:** about 2% between repeated runs (4 tergm runs at each size). The three ergmkit settings are within
-  that noise of each other.
+- **Run-to-run variation:** about 2% in the repeated tergm runs (four at each size). Each ergmkit setting ran
+  once, so its variability is unknown. At 10k, `calibrated` took 9.2% longer than `thinning` (250 vs 229 ms);
+  these settings differ only in the one-off draw. `default` took 1.7% longer than `thinning`. At 100k, `default`
+  took 3.2% less time than `thinning` and 4.3% less than `calibrated`; the latter two differed by 1.2%.
 - **Mean / step** excludes initialization (2 s at 10k, 7-8 s at 100k). It is stable over time: 12y and 25y agree
   within 1%.
 
@@ -64,14 +70,17 @@ control_msm(..., set.control.tergm = control.simulate.formula.tergm(MCMC.burnin.
 | thinning | as calibrated, with `exact = "thinning"` on the one-off network |
 | default | `NULL`: tergm's chain and its adaptive number of proposals, and an exact draw by thinning for the one-off network |
 
-`per_node` 1 and 0.5 are `calibrate_netest(fit, separable = TRUE)`'s recommendations for the template's main
-and casual fits, at 10k and at 100k ([epimodelhiv-project.md, section 5](epimodelhiv-project.md#5-the-sampler)).
+`per_node` 1 and 0.5 are the inputs these runs were timed with, kept as they were. They are not the guide's
+recommendation: its calibration of the template's fits gives 2 per node for main, in both modes, and 0.5 for
+casual in the separable step ([epimodelhiv-project.md, section 5](epimodelhiv-project.md#5-the-sampler)).
 
 ## How it was run
 
 - **Machine:** Intel Celeron 2955U (2 cores, 1.4 GHz), 1.8 GB RAM, Linux.
-- **Software:** R 4.5.3 (pixi, conda-forge), EpiModel 2.7.0, EpiModelHIV-p `ergmkit` branch (2439bd0), ergmkit
-  0.1.0 (7caff08), tergm 4.2.2, ergm 4.12.0.
+- **Software:** R 4.5.3 (pixi, conda-forge), EpiModel 2.7.0, EpiModelHIV-p `ergmkit` branch (2439bd0), tergm
+  4.2.2, ergm 4.12.0, and this package at its development commit 7caff08 (2 November 2026), with the engine
+  vendored in `src/rust/ergmkit`. Its `DESCRIPTION` said 0.1.0, but it is not the 0.1.0 release: its
+  `compiled_sync()` took the nodes' ids, where the release takes their number.
 - **Runs:** one simulation per row, 1 core, `set.seed(1)`, `verbose = FALSE`, one at a time in a fresh R
   process. The template's `R/netsim_settings.R` sets the parameters and initial conditions.
 - **12 and 15 years:** read from the 25-year run. With the same seed, its first 624 and 780 steps are those of a

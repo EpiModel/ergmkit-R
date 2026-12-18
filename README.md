@@ -19,7 +19,10 @@ Needs R >= 4.4 and cargo (rustc >= 1.85); at the first build, cargo fetches the 
 rand_xoshiro and theirs), at the versions of `src/rust/Cargo.lock`.
 
 ```r
-remotes::install_github("EpiModel/ergmkit-R")
+# a release, by its tag: 0.1.0
+remotes::install_github("EpiModel/ergmkit-R@v0.1.0")
+# or, instead, the development version, from main:
+# remotes::install_github("EpiModel/ergmkit-R")
 ```
 
 or, from a clone, `R CMD INSTALL .` (or `R CMD build .` then install the tarball). `CARGO_BUILD_JOBS` sets
@@ -69,9 +72,19 @@ nrow(edgelist)
   for the rest. The format of the JSON model spec is in
   [ergmkit's README](https://github.com/EpiModel/ergmkit/blob/v0.1.0/README.md#the-model-spec-json).
 - **EpiModel:** the modules that step EpiModel's networks with this package are in EpiModelHIV-p (branch
-  `4.0.x-ergmkit`, `R/mod.ergmkit.R`). [docs/epimodelhiv-project.md](docs/epimodelhiv-project.md) says how to set
+  `4.0.x-ergmkit`, `R/mod.ergmkit.R`), a separate repository whose access is restricted, which this package does
+  not need. [docs/epimodelhiv-project.md](docs/epimodelhiv-project.md) says how to set
   up an EpiModelHIV-p project with them; [docs/benchmark-epimodelhiv.md](docs/benchmark-epimodelhiv.md) compares
   their run time with tergm's.
 - **Working on the package:** [AGENTS.md](AGENTS.md) gives its layout, how the crate's version is updated, its rules
   and its checks. The crate's API, which the glue in `src/rust/src/` calls, is on
   [docs.rs](https://docs.rs/ergmkit/0.1.0/ergmkit/).
+
+## License
+
+GPL-3 (version 3 only), as the Rust engine ergmkit: see [LICENSE](LICENSE).
+
+## Citation
+
+`citation("ergmkit")` gives the references to cite: this package, and the Rust engine it builds on, which has its
+own DOI. [CITATION.cff](CITATION.cff) holds the same for GitHub.

@@ -23,7 +23,8 @@ initialization. Everything else stays EpiModel's:
 | Their tests | EpiModelHIV-p, `tests/testthat/test-ergmkit.R` | The specs of the fits, a simulation through the modules, and its restart |
 | The Rust crate ergmkit | github.com/EpiModel/ergmkit, published on [crates.io](https://crates.io/crates/ergmkit) | The engine. Its [wiki](https://github.com/EpiModel/ergmkit/blob/v0.1.0/docs/wiki/Home.md) explains the method |
 
-ergmkit-R and EpiModelHIV-p are private: you need a `GITHUB_PAT` that can read them.
+EpiModelHIV-p's repository is restricted: installing it (section 2) needs a `GITHUB_PAT` that can read it. The R
+package ergmkit does not depend on it.
 
 The modules are not in this package because this package stops at statnet: they know EpiModel's `dat` object.
 
@@ -37,16 +38,19 @@ The modules are not in this package because this package stops at statnet: they 
 
 ## 1. Install the R package
 
-Pin a commit, as for the other GitHub packages:
+Install the version that EpiModelHIV-p's branch requires (its `DESCRIPTION`): a release by its tag, or a commit of
+the development version, pinned as for the other GitHub packages:
 
 ```r
-remotes::install_github("EpiModel/ergmkit-R@<sha>")
+remotes::install_github("EpiModel/ergmkit-R@v0.1.0")  # a release, by its tag
+# or, instead, a commit of the development version:
+# remotes::install_github("EpiModel/ergmkit-R@<sha>")
 ```
 
 `CARGO_BUILD_JOBS` sets the number of cargo jobs (1 by default). With 1 job on a 2-core laptop, the install
 takes about a minute and a half.
 
-- **renv (the EpiModelHIV template):** run `renv::install("EpiModel/ergmkit-R@<sha>")`, then
+- **renv (the EpiModelHIV template):** run `renv::install("EpiModel/ergmkit-R@v0.1.0")` (or `@<sha>`), then
   `renv::snapshot()`. `renv::restore()` on the HPC builds the package from source, so cargo must be on the
   PATH there.
 
