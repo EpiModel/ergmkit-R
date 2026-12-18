@@ -1,22 +1,31 @@
-#' The nodes' attributes as a named list
+#' The nodes' attributes as a named list, their names checked
+#' (`utf8_attribute_names()`) before a network's values are read
 #'
 #' @param x A named list, a data frame, or a `network` or `networkLite`
 #'   object.
 #' @noRd
 node_attribute_list <- function(x) {
-  if (inherits(x, "network")) {
-    attribute_names <- network::list.vertex.attributes(x)
-    attribute_values <- lapply(attribute_names, function(name) {
-      network::get.vertex.attribute(x, name)
-    })
-    x <- stats::setNames(attribute_values, attribute_names)
+  if (!inherits(x, "network")) {
+    return(utf8_named_attributes(as.list(x)))
   }
-  utf8_named_attributes(as.list(x))
+  # network sorts the names, which fails on one marked "bytes"
+  listed_names <- tryCatch(
+    as.character(network::list.vertex.attributes(x)),
+    error = function(e) {
+      stop(ergmkit_error(
+        "the network's attribute names cannot be listed: ", conditionMessage(e)
+      ))
+    }
+  )
+  attribute_names <- utf8_attribute_names(listed_names)
+  attribute_values <- lapply(listed_names, function(name) {
+    network::get.vertex.attribute(x, name)
+  })
+  stats::setNames(attribute_values, attribute_names)
 }
 
-#' The nodes' attributes with their names in UTF-8 (`utf8_strings()`), each
-#' name given once as text, whatever its encoding, so that a name selects one
-#' attribute (`selected_attributes()`)
+#' The nodes' attributes with their names in UTF-8
+#' (`utf8_attribute_names()`)
 #'
 #' @param node_attributes The nodes' attributes, a named list.
 #' @noRd
@@ -24,7 +33,18 @@ utf8_named_attributes <- function(node_attributes) {
   if (is.null(names(node_attributes))) {
     return(node_attributes)
   }
-  attribute_names <- utf8_strings(names(node_attributes), function(k) {
+  names(node_attributes) <- utf8_attribute_names(names(node_attributes))
+  node_attributes
+}
+
+#' Attribute names in UTF-8 (`utf8_strings()`), each given once as text,
+#' whatever its encoding, so that a name selects one attribute
+#' (`selected_attributes()`)
+#'
+#' @param attribute_names The names of the nodes' attributes.
+#' @noRd
+utf8_attribute_names <- function(attribute_names) {
+  attribute_names <- utf8_strings(attribute_names, function(k) {
     paste0("the name of attribute ", k)
   })
   given <- attribute_names[nzchar(attribute_names)]
@@ -33,8 +53,7 @@ utf8_named_attributes <- function(node_attributes) {
       "attribute `", given[anyDuplicated(given)], "` is given twice"
     ))
   }
-  names(node_attributes) <- attribute_names
-  node_attributes
+  attribute_names
 }
 
 #' The terms of a formula's right-hand side

@@ -7,6 +7,11 @@ saved <- function(spec) parse_spec(spec_json(spec))
 
 attribute_named <- function(name, values) stats::setNames(list(values), name)
 
+as_bytes <- function(x) {
+  Encoding(x) <- "bytes"
+  x
+}
+
 test_that("categories match the same values before and after saving", {
   for (values in list(
     c(0.1, 0.2), c(FALSE, TRUE), rep(100000, 2), c(1e-4, 3e5),
@@ -301,9 +306,9 @@ test_that("attributes are taken by their names' text, in either order", {
     by_a <- compiled_step(compile(attribute_named(utf8, all_a)), 1, seed = 1)
     by_b <- compiled_step(compile(attribute_named(utf8, all_b)), 1, seed = 1)
     expect_false(identical(by_a, by_b))
-    for (order in list(1:2, 2:1)) {
-      node_attributes <- both[order]
-      label <- paste("order", toString(order))
+    for (column_order in list(1:2, 2:1)) {
+      node_attributes <- both[column_order]
+      label <- paste("order", toString(column_order))
       expect_identical(
         unname(change_stats(model_spec, node_attributes, NULL, 20, one_dyad)),
         matrix(c(1, 2, 0), nrow = 1),
@@ -327,10 +332,11 @@ test_that("a name in another encoding is the same attribute only as text", {
   latin1 <- iconv("\u00c3\u00a9", "UTF-8", "latin1") # utf8's bytes
   all_a <- rep("A", 20)
   all_b <- rep("B", 20)
-  formula <- ~ edges + nodefactor("\u00e9")
-  spec <- ergm_spec(formula, attribute_named(utf8, c("A", "B")))
+  model_formula <- ~ edges + nodefactor("\u00e9")
+  spec <- ergm_spec(model_formula, attribute_named(utf8, c("A", "B")))
   expect_identical(
-    ergm_spec(formula, attribute_named(latin1_e, c("A", "B")))$json, spec$json
+    ergm_spec(model_formula, attribute_named(latin1_e, c("A", "B")))$json,
+    spec$json
   )
   compile <- function(node_attributes) {
     compile_stergm(
@@ -381,7 +387,7 @@ test_that("a name in another encoding is the same attribute only as text", {
     )
   }
   expect_error(
-    ergm_spec(formula, c(attribute_named(utf8, "A"), in_latin1)), twice,
+    ergm_spec(model_formula, c(attribute_named(utf8, "A"), in_latin1)), twice,
     class = "ergmkit_error"
   )
   untouched <- compile(attribute_named(utf8, all_b))
@@ -390,16 +396,12 @@ test_that("a name in another encoding is the same attribute only as text", {
 
 test_that("names, strings and labels marked bytes or invalid are refused", {
   utf8 <- "\u00e9"
-  as_bytes <- function(x) {
-    Encoding(x) <- "bytes"
-    x
-  }
   as_factor <- function(labels) {
     structure(seq_along(labels), levels = labels, class = "factor")
   }
-  formula <- ~ edges + nodefactor("\u00e9")
+  model_formula <- ~ edges + nodefactor("\u00e9")
   values <- c("A", utf8)
-  spec <- ergm_spec(formula, attribute_named(utf8, values))
+  spec <- ergm_spec(model_formula, attribute_named(utf8, values))
   compile <- function(node_attributes) {
     compile_stergm(
       NULL, 2, spec, NULL, c(-1, 1, 1), NULL, node_attributes,
@@ -453,17 +455,17 @@ test_that("names, strings and labels marked bytes or invalid are refused", {
     ))
   }
   for (refusal in refusals) {
-    calls <- list(
-      ergm_spec = function(x) ergm_spec(formula, x),
+    entry_points <- list(
+      ergm_spec = function(x) ergm_spec(model_formula, x),
       change_stats = function(x) change_stats(spec, x, NULL, 2, one_dyad),
       compile_stergm = compile,
       compiled_sync = function(x) compiled_sync(model, 2, x, NULL)
     )
-    for (call in names(calls)) {
+    for (entry_point in names(entry_points)) {
       expect_error(
-        calls[[call]](refusal[[1]]), refusal[[2]],
+        entry_points[[entry_point]](refusal[[1]]), refusal[[2]],
         fixed = TRUE, class = "ergmkit_error",
-        info = paste(call, refusal[[2]])
+        info = paste(entry_point, refusal[[2]])
       )
     }
   }
@@ -471,6 +473,95 @@ test_that("names, strings and labels marked bytes or invalid are refused", {
   expect_identical(
     compiled_step(model, 2, seed = 1), compiled_step(untouched, 2, seed = 1)
   )
+})
+
+test_that("names are checked when the model reads no attribute", {
+  edges_only <- ergm_spec(~edges, list())
+  compile <- function(node_attributes) {
+    compile_stergm(
+      NULL, 2, edges_only, NULL, -1, NULL, node_attributes,
+      stergm_control(exact = "thinning")
+    )
+  }
+  # the values of an attribute the model does not read are not checked
+  unread <- list(g = as_bytes(rep("\u00e9", 2)))
+  expect_identical(unique(Encoding(unread$g)), "bytes")
+  expect_no_error(change_stats(edges_only, unread, NULL, 2, one_dyad))
+  expect_no_error(compile(unread))
+  expect_no_error(compiled_sync(compile(list()), 2, unread, NULL))
+
+  model <- compile(list())
+  refusals <- list(
+    list(list(g = 1:2, g = 2:1), "attribute `g` is given twice"),
+    list(
+      attribute_named(as_bytes("\u00e9"), 1:2),
+      "the name of attribute 1 is marked \"bytes\""
+    )
+  )
+  if (l10n_info()[["UTF-8"]]) {
+    refusals <- c(refusals, list(list(
+      attribute_named(rawToChar(as.raw(0xe9)), 1:2),
+      "the name of attribute 1 is not valid UTF-8"
+    )))
+  }
+  entry_points <- list(
+    change_stats = function(x) change_stats(edges_only, x, NULL, 2, one_dyad),
+    compile_stergm = compile,
+    compiled_sync = function(x) compiled_sync(model, 2, x, NULL)
+  )
+  for (refusal in refusals) {
+    for (entry_point in names(entry_points)) {
+      expect_error(
+        entry_points[[entry_point]](refusal[[1]]), refusal[[2]],
+        fixed = TRUE, class = "ergmkit_error",
+        info = paste(entry_point, refusal[[2]])
+      )
+    }
+  }
+  untouched <- compile(list())
+  expect_identical(
+    compiled_step(model, 2, seed = 1), compiled_step(untouched, 2, seed = 1)
+  )
+})
+
+test_that("a network's names are checked before its values are read", {
+  skip_if_not_installed("network")
+  # a name, and the refusal that names it
+  cases <- list(list(
+    as_bytes("\u00e9"), "the network's attribute names cannot be listed"
+  ))
+  if (l10n_info()[["UTF-8"]]) {
+    cases <- c(cases, list(list(
+      rawToChar(as.raw(0xe9)), "is not valid UTF-8"
+    )))
+  }
+  read_names <- new.env()
+  local_mocked_bindings(
+    get.vertex.attribute = function(x, attrname, ...) {
+      read_names$names <- c(read_names$names, attrname)
+    },
+    .package = "network"
+  )
+  for (case in cases) {
+    marked_network <- network::network.initialize(2, directed = FALSE)
+    # set directly: network's setter can drop the mark
+    marked_network$val <- lapply(marked_network$val, function(vertex) {
+      c(vertex, stats::setNames(list(1), case[[1]]))
+    })
+    stored <- unlist(lapply(marked_network$val, names))
+    is_kept <- vapply(stored, function(name) {
+      identical(charToRaw(name), charToRaw(case[[1]])) &&
+        identical(Encoding(name), Encoding(case[[1]]))
+    }, TRUE)
+    expect_identical(sum(is_kept), 2L)
+    read_names$names <- character()
+    refusal <- expect_error(
+      ergm_spec(~edges, marked_network), case[[2]],
+      fixed = TRUE, class = "ergmkit_error"
+    )
+    expect_true(validUTF8(conditionMessage(refusal)))
+    expect_length(read_names$names, 0)
+  }
 })
 
 test_that("a number that writes a level's label: refused, matched read back", {

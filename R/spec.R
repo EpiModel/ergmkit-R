@@ -616,10 +616,11 @@ change_stats <- function(spec, node_attributes, edgelist, n_nodes, dyads) {
 #' `number_labels_for()`. Empty lists for no spec.
 #' @noRd
 spec_columns <- function(spec, node_attributes) {
+  # checked here: a spec that reads no attribute selects none
+  node_attributes <- utf8_named_attributes(node_attributes)
   attribute_specs <- spec$definition$attributes
   attribute_values <- selected_attributes(
-    utf8_named_attributes(node_attributes),
-    vapply(attribute_specs, `[[`, "", "name")
+    node_attributes, vapply(attribute_specs, `[[`, "", "name")
   )
   attribute_levels <- lapply(attribute_specs, function(attribute) {
     if (!isTRUE(attribute$numeric)) spec$levels[[attribute$name]]
