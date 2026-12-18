@@ -49,13 +49,18 @@ simulate_stergm <- function(edgelist, n_nodes, formation, persistence = NULL,
 #' @param coef Its coefficients, one per statistic ([spec_coefs()]): numbers,
 #'   an integer or double vector without a class.
 #' @param method `"thinning"` (by Poisson thinning, any attributes) or
-#'   `"types"` (by node types, categorical attributes only).
+#'   `"types"` (by node types, categorical attributes only). Omitting `method`
+#'   selects `"thinning"`; explicitly passing `NULL` raises an `ergmkit_error`.
 #' @return The edges, a sorted two-column matrix.
 #' @seealso The two draws, and which is faster when:
 #'   `r wiki_link("Exact draws", "06-Exact-draws.md")`, in ergmkit's wiki.
 #' @export
 simulate_exact <- function(n_nodes, spec, coef, node_attributes,
                            method = "thinning", seed = NULL) {
+  # `exact = NULL` would make the control tergm's chain
+  if (!is_one_string(method)) {
+    stop(ergmkit_error("`method` must be one string, not ", deparse1(method)))
+  }
   model <- compile_stergm(
     NULL, n_nodes, spec, NULL, coef, NULL, node_attributes,
     stergm_control(exact = method)

@@ -224,3 +224,21 @@ test_that("an overflowing exact draw is an error that keeps the network", {
   )
   expect_identical(summary(model)$n_edges, nrow(before))
 })
+
+## A number of proposals per node reaches the engine as the same double, and a
+## step makes it times the nodes, rounded half away from zero
+test_that("proposals per node are exact at the rounding boundary", {
+  edges_only <- ergm_spec(~edges, list())
+  proposals <- function(per_node) {
+    model <- compile_stergm(
+      NULL, 6, edges_only, NULL, -1, NULL, list(),
+      stergm_control(per_node = per_node)
+    )
+    expect_identical(summary(model)$per_node, per_node)
+    attr(compiled_step(model, seed = 1), "n_proposals")
+  }
+  # 5.5 / 6 times 6 nodes is 5.5; its neighbouring doubles, below and above
+  around_half <- 5.5 / 6 + c(-1, 0, 1) * 2^-53
+  expect_identical(vapply(around_half, proposals, 0L), c(5L, 6L, 6L))
+  expect_identical(proposals(0.75), 5L)
+})

@@ -18,10 +18,12 @@ parse_spec(text)
 \item{file}{A path: to write to (\code{NULL} to return the text), or to read
 from.}
 
-\item{text}{JSON text: one string, or lines.}
+\item{text}{JSON text: one string, or lines. Never a file name or a URL:
+\code{\link[=read_spec]{read_spec()}} reads a file.}
 }
 \value{
-\code{spec_json()}: the JSON text (invisibly when written to \code{file}).
+\code{spec_json()}: the JSON text (invisibly when written to \code{file}),
+each number in it written to read back as the same double.
 \code{read_spec()} and \code{parse_spec()}: an \code{ergmkit_spec}.
 }
 \description{

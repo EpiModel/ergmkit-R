@@ -35,9 +35,12 @@
 #' - **Networks:** undirected, not bipartite; [from_ergm()] refuses a fit on
 #'   another network.
 #'
-#' Any other term, argument or constraint is an error that names it.
+#' Any other term, argument or constraint is an error that names it. A
+#' formula or constraints formula with a missing side, or a sum missing an
+#' operand, is an error before anything in either formula is evaluated.
 #'
-#' @param formula An ergm formula; its left-hand side, if any, is ignored.
+#' @param formula An ergm formula, `~ terms` or `network ~ terms`: the
+#'   left-hand side is ignored.
 #' @param node_attributes The nodes' attributes: a named list, a data frame,
 #'   or a `network` or `networkLite` object. They give the levels of each
 #'   categorical attribute: its sorted unique values, as ergm takes them. Give
@@ -48,7 +51,11 @@
 #'   term reads numbers or logicals, as ergm does, never a factor's codes.
 #'   Each name once.
 #' @param constraints `NULL` or `~.` for none, or a formula of `blocks()`
-#'   terms.
+#'   terms; their `levels2` is checked even when `levels` selects no level.
+#'   A left-hand side, which ergm takes as the name of one of its proposals
+#'   (`"TNT" ~ blocks(...)`), must evaluate to one string: it chooses ergm's
+#'   sampler when ergm fits or simulates, never the engine's
+#'   ([stergm_control()] does), and is otherwise ignored.
 #' @return An `ergmkit_spec`: `definition` (the spec, as a list), `json` (the
 #'   same, as JSON), `names` (ergm's names of the statistics) and `levels`
 #'   (each categorical attribute's levels as values, to code the nodes).
@@ -65,6 +72,9 @@
 #' spec$names
 #' @export
 ergm_spec <- function(formula, node_attributes, constraints = NULL) {
+  # both structures first: no term or proposal is evaluated for a malformed one
+  check_model_formula(formula)
+  check_constraints_formula(constraints)
   node_attributes <- node_attribute_list(node_attributes)
   env <- environment(formula) %||% parent.frame()
   levels_of <- attribute_levels_lookup(node_attributes)
@@ -118,9 +128,7 @@ ergm_spec <- function(formula, node_attributes, constraints = NULL) {
 #' @param json The definition as JSON, or `NULL` to write it.
 #' @noRd
 new_spec <- function(definition, attribute_levels, json = NULL) {
-  json <- json %||% as.character(
-    jsonlite::toJSON(definition, auto_unbox = TRUE, digits = NA)
-  )
+  json <- json %||% engine_json(definition)
   n_statistics <- engine_value(.Call(wrap__rs_spec_n_stats, json))
   statistic_names <- vapply(
     statistic_spellings(definition, attribute_levels), `[[`, "", 1
@@ -212,8 +220,10 @@ print.ergmkit_spec <- function(x, ...) {
 #' @param spec An `ergmkit_spec` ([ergm_spec()]).
 #' @param file A path: to write to (`NULL` to return the text), or to read
 #'   from.
-#' @param text JSON text: one string, or lines.
-#' @return `spec_json()`: the JSON text (invisibly when written to `file`).
+#' @param text JSON text: one string, or lines. Never a file name or a URL:
+#'   [read_spec()] reads a file.
+#' @return `spec_json()`: the JSON text (invisibly when written to `file`),
+#'   each number in it written to read back as the same double.
 #'   `read_spec()` and `parse_spec()`: an `ergmkit_spec`.
 #' @examples
 #' # the crate's reference example: every term, a numeric attribute, blocks()
@@ -244,7 +254,8 @@ read_spec <- function(file) {
 parse_spec <- function(text) {
   text <- paste(text, collapse = "\n")
   definition <- tryCatch(
-    jsonlite::fromJSON(text, simplifyVector = FALSE),
+    # text only: fromJSON() would read a short string as a file or a URL
+    jsonlite::parse_json(text, simplifyVector = FALSE),
     error = function(e) {
       stop(ergmkit_error("model spec: invalid JSON: ", conditionMessage(e)))
     }
@@ -454,7 +465,18 @@ label_spellings <- function(label) {
 #' `node_attributes` as on the fit's network; and the spec's counts of edges
 #' and categories on the fit's network must be the fit's (`nw.stats`): an
 #' `ergmkit_error` otherwise (their arguments changed since the fit, or a
-#' level selection names a level the fit did not match).
+#' level selection names a level the fit did not match). The fit's formula
+#' and constraints are read as [ergm_spec()] reads them, a proposal named on
+#' the constraints' left-hand side included.
+#'
+#' These checks are all that a fit allows: it keeps its formula, whose
+#' arguments are evaluated again in the formula's environment, and not the
+#' values they had, such as the levels a selection picked. A selection read
+#' from a variable that changed since the fit is seen only when it changes a
+#' statistic's name or its count on the fit's network: a pooled
+#' `nodematch(levels = )` (one statistic, `nodematch.<attr>`) that now picks
+#' other levels with the same count goes unseen. Write such selections as
+#' values in the formula, or keep the variables they read unchanged.
 #'
 #' @param fit An `ergm` object.
 #' @param node_attributes The nodes' attributes, as in [ergm_spec()]; by
@@ -470,6 +492,9 @@ label_spellings <- function(label) {
 #'   as many dyads cannot be seen.
 #' @export
 from_ergm <- function(fit, node_attributes = NULL) {
+  # both structures first: no term or proposal is evaluated for a malformed one
+  check_model_formula(fit$formula)
+  check_constraints_formula(fit$constraints)
   constraints <- frozen_constraints(fit$constraints)
   check_fitted_network(fit, constraints, node_attributes)
   spec <- ergm_spec(
