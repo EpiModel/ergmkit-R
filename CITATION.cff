@@ -3,6 +3,7 @@ message: "If you use the R package ergmkit, please cite it as below, with the Ru
 title: "ergmkit: Simulation of ERGMs and STERGMs with the Rust Engine 'ergmkit'"
 type: software
 version: "0.1.0"
+date-released: "2026-12-18"
 abstract: "R package for the Rust crate ergmkit: simulation of exponential-family random graph models (ERGMs) and separable temporal ERGMs (STERGMs), tergm's time step and exact draws from dyad-independent ERGMs, from ergm formulas and fits."
 authors:
   - given-names: Adrien
