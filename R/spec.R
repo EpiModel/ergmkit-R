@@ -46,7 +46,9 @@
 #'   it, rather than simulating a level that has no coefficient ([spec_json()]
 #'   says how values match levels). A numeric
 #'   term reads numbers or logicals, as ergm does, never a factor's codes.
-#'   Each name once.
+#'   Each name once, as text whatever its encoding. Names, and the strings
+#'   and factor labels of the attributes read, must not be marked `"bytes"`
+#'   (their encoding unknown) and must be valid UTF-8 once converted.
 #' @param constraints `NULL` or `~.` for none, or a formula of `blocks()`
 #'   terms.
 #' @return An `ergmkit_spec`: `definition` (the spec, as a list), `json` (the
@@ -182,7 +184,8 @@ print.ergmkit_spec <- function(x, ...) {
 #'
 #' Nodes' values match levels by label. A string or a factor's label must be
 #' a level's label, whatever the attribute's type: `"01"` is not the level
-#' `1`. Strings are compared in UTF-8, whatever their encoding. A number
+#' `1`. Strings are compared in UTF-8, whatever their encoding; one marked
+#' `"bytes"`, or not valid UTF-8, is refused. A number
 #' matches the level whose label R writes for it, in fixed or in scientific
 #' notation (`0.0001` or `1e-04`), and a number that two labels write is
 #' refused. A logical matches its text, `"TRUE"` or `"FALSE"`. As in R, `TRUE`
@@ -607,17 +610,17 @@ change_stats <- function(spec, node_attributes, edgelist, n_nodes, dyads) {
 }
 
 #' The attributes a spec reads, in its order: `values`, their vectors in
-#' `node_attributes` with strings in UTF-8 (coded on the Rust side, by the
+#' `node_attributes` (`selected_attributes()`, coded on the Rust side, by the
 #' rule [spec_json()] states), `levels`, each categorical one's levels
 #' (`NULL` for a numeric one), and `number_labels`, each one's
 #' `number_labels_for()`. Empty lists for no spec.
 #' @noRd
 spec_columns <- function(spec, node_attributes) {
-  check_attribute_names(node_attributes)
   attribute_specs <- spec$definition$attributes
-  attribute_values <- lapply(attribute_specs, function(attribute) {
-    utf8_values(node_attributes[[attribute$name]])
-  })
+  attribute_values <- selected_attributes(
+    utf8_named_attributes(node_attributes),
+    vapply(attribute_specs, `[[`, "", "name")
+  )
   attribute_levels <- lapply(attribute_specs, function(attribute) {
     if (!isTRUE(attribute$numeric)) spec$levels[[attribute$name]]
   })
@@ -625,6 +628,20 @@ spec_columns <- function(spec, node_attributes) {
     values = attribute_values, levels = attribute_levels,
     number_labels = Map(number_labels_for, attribute_values, attribute_levels)
   )
+}
+
+#' The vectors of the attributes `attribute_names`, selected by the text of
+#' their names, with their strings in UTF-8 (`utf8_values()`): `NULL` for one
+#' not given. Compilation, change statistics and syncs all select this way.
+#'
+#' @param node_attributes The nodes' attributes, their names in UTF-8
+#'   (`utf8_named_attributes()`).
+#' @param attribute_names The names of the attributes to select.
+#' @noRd
+selected_attributes <- function(node_attributes, attribute_names) {
+  lapply(attribute_names, function(name) {
+    utf8_values(node_attributes[[name]], name)
+  })
 }
 
 #' Whether R runs on Windows, where the engine matches numbers to labels by
@@ -656,21 +673,54 @@ number_labels_for <- function(values, levels) {
   number_labels(numbers[!is.na(numbers)])
 }
 
-#' An attribute's values with their strings, or a factor's labels, in UTF-8,
-#' as the spec's labels are: the Rust side compares their bytes. A missing
-#' string stays missing, and nothing is copied when no string changes.
+#' An attribute's values with their strings, or a factor's labels, in UTF-8
+#' (`utf8_strings()`), as the spec's labels are: the Rust side compares their
+#' bytes. A missing string stays missing, and nothing is copied when no string
+#' changes.
+#'
+#' @param values An attribute's values.
+#' @param name The attribute's name, for the errors.
 #' @noRd
-utf8_values <- function(values) {
+utf8_values <- function(values, name) {
   if (is.character(values)) {
-    return(enc2utf8(values))
+    return(utf8_strings(values, function(k) {
+      paste0("attribute `", name, "`: the value of node ", k)
+    }))
   }
   labels <- attr(values, "levels")
   if (is.factor(values) && is.character(labels)) {
-    converted <- enc2utf8(labels)
+    converted <- utf8_strings(labels, function(k) {
+      paste0("attribute `", name, "`: factor label ", k)
+    })
     # by encoding: identical() takes one text in two encodings as equal
     if (!identical(Encoding(labels), Encoding(converted))) {
       attr(values, "levels") <- converted
     }
   }
   values
+}
+
+#' Strings converted to UTF-8 from their declared encoding (`enc2utf8()`,
+#' which copies them only if one changes). An `ergmkit_error` for a string
+#' marked "bytes", which declares no encoding, or not valid UTF-8 once
+#' converted: the Rust side reads strings as UTF-8, unchecked.
+#'
+#' @param strings A character vector.
+#' @param describe A function of a string's position that names it, for the
+#'   errors.
+#' @noRd
+utf8_strings <- function(strings, describe) {
+  is_bytes <- Encoding(strings) == "bytes"
+  if (any(is_bytes)) {
+    stop(ergmkit_error(
+      describe(which(is_bytes)[1]), " is marked \"bytes\": its encoding is ",
+      "unknown"
+    ))
+  }
+  converted <- enc2utf8(strings)
+  is_valid <- validUTF8(converted)
+  if (!all(is_valid)) {
+    stop(ergmkit_error(describe(which(!is_valid)[1]), " is not valid UTF-8"))
+  }
+  converted
 }

@@ -17,7 +17,9 @@ and a compiled model refuses a value outside them, with an error naming
 it, rather than simulating a level that has no coefficient (\code{\link[=spec_json]{spec_json()}}
 says how values match levels). A numeric
 term reads numbers or logicals, as ergm does, never a factor's codes.
-Each name once.}
+Each name once, as text whatever its encoding. Names, and the strings
+and factor labels of the attributes read, must not be marked \code{"bytes"}
+(their encoding unknown) and must be valid UTF-8 once converted.}
 
 \item{constraints}{\code{NULL} or \code{~.} for none, or a formula of \code{blocks()}
 terms.}

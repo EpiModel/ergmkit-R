@@ -9,25 +9,32 @@ node_attribute_list <- function(x) {
     attribute_values <- lapply(attribute_names, function(name) {
       network::get.vertex.attribute(x, name)
     })
-    return(stats::setNames(attribute_values, attribute_names))
+    x <- stats::setNames(attribute_values, attribute_names)
   }
-  check_attribute_names(as.list(x))
+  utf8_named_attributes(as.list(x))
 }
 
-#' The nodes' attributes, checked: no name given twice, which `[[` and the
-#' engine would each resolve to a different column
+#' The nodes' attributes with their names in UTF-8 (`utf8_strings()`), each
+#' name given once as text, whatever its encoding, so that a name selects one
+#' attribute (`selected_attributes()`)
 #'
 #' @param node_attributes The nodes' attributes, a named list.
 #' @noRd
-check_attribute_names <- function(node_attributes) {
-  attribute_names <- names(node_attributes)
+utf8_named_attributes <- function(node_attributes) {
+  if (is.null(names(node_attributes))) {
+    return(node_attributes)
+  }
+  attribute_names <- utf8_strings(names(node_attributes), function(k) {
+    paste0("the name of attribute ", k)
+  })
   given <- attribute_names[nzchar(attribute_names)]
   if (anyDuplicated(given)) {
     stop(ergmkit_error(
       "attribute `", given[anyDuplicated(given)], "` is given twice"
     ))
   }
-  invisible(node_attributes)
+  names(node_attributes) <- attribute_names
+  node_attributes
 }
 
 #' The terms of a formula's right-hand side
@@ -460,7 +467,7 @@ attribute_levels_lookup <- function(node_attributes) {
       if (anyNA(values)) {
         stop(ergmkit_error("attribute `", name, "` has missing values"))
       }
-      attribute_levels[[name]] <<- sort(unique(values))
+      attribute_levels[[name]] <<- sort(unique(utf8_values(values, name)))
     }
     attribute_levels[[name]]
   }

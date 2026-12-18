@@ -5,6 +5,8 @@ one_dyad <- matrix(1:2, nrow = 1)
 
 saved <- function(spec) parse_spec(spec_json(spec))
 
+attribute_named <- function(name, values) stats::setNames(list(values), name)
+
 test_that("categories match the same values before and after saving", {
   for (values in list(
     c(0.1, 0.2), c(FALSE, TRUE), rep(100000, 2), c(1e-4, 3e5),
@@ -276,6 +278,199 @@ test_that("a sync codes strings in UTF-8 whatever their encoding", {
       )
     }
   }
+})
+
+test_that("attributes are taken by their names' text, in either order", {
+  # two names, one byte sequence: `utf8` in UTF-8, `latin1` in Latin-1
+  utf8 <- "\u00e9"
+  latin1 <- iconv("\u00c3\u00a9", "UTF-8", "latin1")
+  expect_identical(charToRaw(latin1), charToRaw(utf8))
+  all_a <- rep("A", 20)
+  all_b <- rep("B", 20)
+  both <- stats::setNames(list(all_a, all_b), c(utf8, latin1))
+  spec <- ergm_spec(
+    ~ edges + nodefactor("\u00e9"), attribute_named(utf8, c("A", "B"))
+  )
+  for (model_spec in list(spec, saved(spec))) {
+    compile <- function(node_attributes) {
+      compile_stergm(
+        NULL, 20, model_spec, NULL, c(-4, 3, -6), NULL, node_attributes,
+        stergm_control(exact = "types")
+      )
+    }
+    by_a <- compiled_step(compile(attribute_named(utf8, all_a)), 1, seed = 1)
+    by_b <- compiled_step(compile(attribute_named(utf8, all_b)), 1, seed = 1)
+    expect_false(identical(by_a, by_b))
+    for (order in list(1:2, 2:1)) {
+      node_attributes <- both[order]
+      label <- paste("order", toString(order))
+      expect_identical(
+        unname(change_stats(model_spec, node_attributes, NULL, 20, one_dyad)),
+        matrix(c(1, 2, 0), nrow = 1),
+        label = label
+      )
+      expect_identical(
+        compiled_step(compile(node_attributes), 1, seed = 1), by_a,
+        label = label
+      )
+      synced <- compiled_sync(
+        compile(attribute_named(utf8, all_b)), 20, node_attributes, NULL
+      )
+      expect_identical(compiled_step(synced, 1, seed = 1), by_a, label = label)
+    }
+  }
+})
+
+test_that("a name in another encoding is the same attribute only as text", {
+  utf8 <- "\u00e9"
+  latin1_e <- iconv(utf8, "UTF-8", "latin1") # the same text, the byte e9
+  latin1 <- iconv("\u00c3\u00a9", "UTF-8", "latin1") # utf8's bytes
+  all_a <- rep("A", 20)
+  all_b <- rep("B", 20)
+  formula <- ~ edges + nodefactor("\u00e9")
+  spec <- ergm_spec(formula, attribute_named(utf8, c("A", "B")))
+  expect_identical(
+    ergm_spec(formula, attribute_named(latin1_e, c("A", "B")))$json, spec$json
+  )
+  compile <- function(node_attributes) {
+    compile_stergm(
+      NULL, 20, spec, NULL, c(-4, 3, -6), NULL, node_attributes,
+      stergm_control(exact = "types")
+    )
+  }
+  step_of <- function(model) compiled_step(model, 1, seed = 1)
+  by_a <- step_of(compile(attribute_named(utf8, all_a)))
+  in_latin1 <- attribute_named(latin1_e, all_a)
+  expect_identical(
+    change_stats(spec, in_latin1, NULL, 20, one_dyad),
+    change_stats(spec, attribute_named(utf8, all_a), NULL, 20, one_dyad)
+  )
+  expect_identical(step_of(compile(in_latin1)), by_a)
+  synced <- compiled_sync(
+    compile(attribute_named(utf8, all_b)), 20, in_latin1, NULL
+  )
+  expect_identical(step_of(synced), by_a)
+
+  model <- compile(attribute_named(utf8, all_b))
+  twice <- "attribute `\u00e9` is given twice"
+  missing_value <- "node 2 has the value NA, not one of the levels"
+  # the attributes given, the refusal, and a sync's refusal
+  refusals <- list(
+    list(
+      attribute_named(latin1, all_a), "attribute `\u00e9` is missing",
+      "no attribute `\u00e9`"
+    ),
+    list(c(attribute_named(utf8, all_a), in_latin1), twice, twice),
+    list(
+      attribute_named(latin1_e, replace(all_a, 2, NA)), missing_value,
+      missing_value
+    )
+  )
+  for (refusal in refusals) {
+    expect_error(
+      change_stats(spec, refusal[[1]], NULL, 20, one_dyad), refusal[[2]],
+      class = "ergmkit_error", info = refusal[[2]]
+    )
+    expect_error(
+      compile(refusal[[1]]), refusal[[2]],
+      class = "ergmkit_error", info = refusal[[2]]
+    )
+    expect_error(
+      compiled_sync(model, 20, refusal[[1]], NULL), refusal[[3]],
+      class = "ergmkit_error", info = refusal[[3]]
+    )
+  }
+  expect_error(
+    ergm_spec(formula, c(attribute_named(utf8, "A"), in_latin1)), twice,
+    class = "ergmkit_error"
+  )
+  untouched <- compile(attribute_named(utf8, all_b))
+  expect_identical(step_of(model), step_of(untouched))
+})
+
+test_that("names, strings and labels marked bytes or invalid are refused", {
+  utf8 <- "\u00e9"
+  as_bytes <- function(x) {
+    Encoding(x) <- "bytes"
+    x
+  }
+  as_factor <- function(labels) {
+    structure(seq_along(labels), levels = labels, class = "factor")
+  }
+  formula <- ~ edges + nodefactor("\u00e9")
+  values <- c("A", utf8)
+  spec <- ergm_spec(formula, attribute_named(utf8, values))
+  compile <- function(node_attributes) {
+    compile_stergm(
+      NULL, 2, spec, NULL, c(-1, 1, 1), NULL, node_attributes,
+      stergm_control(exact = "types")
+    )
+  }
+  # the strings of an attribute the model does not read are not checked
+  unread <- c(attribute_named(utf8, values), list(other = as_bytes(utf8)))
+  expect_no_error(change_stats(spec, unread, NULL, 2, one_dyad))
+  expect_no_error(compile(unread))
+  expect_no_error(
+    compiled_sync(compile(attribute_named(utf8, values)), 2, unread, NULL)
+  )
+  model <- compile(attribute_named(utf8, values))
+
+  bytes <- "is marked \"bytes\": its encoding is unknown"
+  refusals <- list(
+    list(attribute_named(as_bytes(utf8), values), "name of attribute 1"),
+    list(
+      c(attribute_named(utf8, values), attribute_named(as_bytes(utf8), 1:2)),
+      "name of attribute 2"
+    ),
+    list(
+      attribute_named(utf8, c("A", as_bytes(utf8))),
+      "attribute `\u00e9`: the value of node 2"
+    ),
+    list(
+      attribute_named(utf8, as_factor(c("A", as_bytes(utf8)))),
+      "attribute `\u00e9`: factor label 2"
+    )
+  )
+  refusals <- lapply(refusals, function(refusal) {
+    list(refusal[[1]], paste(refusal[[2]], bytes))
+  })
+  # the byte e9, which enc2utf8() leaves as it is in a UTF-8 session
+  if (l10n_info()[["UTF-8"]]) {
+    invalid <- rawToChar(as.raw(0xe9))
+    refusals <- c(refusals, list(
+      list(
+        attribute_named(invalid, values),
+        "name of attribute 1 is not valid UTF-8"
+      ),
+      list(
+        attribute_named(utf8, c("A", invalid)),
+        "the value of node 2 is not valid UTF-8"
+      ),
+      list(
+        attribute_named(utf8, as_factor(c("A", invalid))),
+        "factor label 2 is not valid UTF-8"
+      )
+    ))
+  }
+  for (refusal in refusals) {
+    calls <- list(
+      ergm_spec = function(x) ergm_spec(formula, x),
+      change_stats = function(x) change_stats(spec, x, NULL, 2, one_dyad),
+      compile_stergm = compile,
+      compiled_sync = function(x) compiled_sync(model, 2, x, NULL)
+    )
+    for (call in names(calls)) {
+      expect_error(
+        calls[[call]](refusal[[1]]), refusal[[2]],
+        fixed = TRUE, class = "ergmkit_error",
+        info = paste(call, refusal[[2]])
+      )
+    }
+  }
+  untouched <- compile(attribute_named(utf8, values))
+  expect_identical(
+    compiled_step(model, 2, seed = 1), compiled_step(untouched, 2, seed = 1)
+  )
 })
 
 test_that("a number that writes a level's label: refused, matched read back", {
