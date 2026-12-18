@@ -26,7 +26,11 @@ or, from a clone, `R CMD INSTALL .` (or `R CMD build .` then install the tarball
 cargo's jobs (1 by default). The library is built for rustc's host, or for `CARGO_BUILD_TARGET` if set: a target
 triple, or `host-tuple` for the host. Another form, such as a custom target's JSON file, is refused before building,
 and a `build.target` in cargo's configuration files is not used. Set `CARGO_BUILD_TARGET` when R runs on another
-target than rustc's host.
+target than rustc's host. On Windows, the library is built for `x86_64-pc-windows-gnu`, Rtools' target, unless
+`CARGO_BUILD_TARGET` is set, and the build needs Rtools and that Rust target
+(`rustup target add x86_64-pc-windows-gnu`). The Windows recipe accepts triples ending in `-windows-gnu` or
+`-windows-gnullvm`, or `host-tuple` on such a host. The target must match R and its toolchain. Only
+`x86_64-pc-windows-gnu` has been verified to link and install.
 
 ## Example
 

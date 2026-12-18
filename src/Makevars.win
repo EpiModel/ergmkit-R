@@ -1,0 +1,43 @@
+# Windows: x86_64-pc-windows-gnu, the only target verified to link and install,
+# or CARGO_BUILD_TARGET, a GNU triple or host-tuple matching R and Rtools.
+# CARGO_BUILD_JOBS: 1 by default, for small machines.
+# Paths relative to src/, where R runs make: the checkout's may hold spaces.
+# rustc's and cargo's versions go first to the install log: R CMD check reads it.
+TARGET_DIR = rust/target
+# the archive of this build, copied from Cargo's output and linked by its path,
+# so that no library search can find another
+STATLIB = $(TARGET_DIR)/libergmkit_r.a
+# with the Windows libraries that Rust's standard library calls
+PKG_LIBS = $(STATLIB) -lws2_32 -ladvapi32 -luserenv -lbcrypt -lntdll \
+  -lsynchronization
+CARGO_BUILD_JOBS ?= 1
+# for a GNU host toolchain: Rtools' gcc, where Cargo looks for
+# x86_64-w64-mingw32-gcc, and an empty libgcc_eh, which Rtools lacks
+CARGO_LINKER = x86_64-w64-mingw32.static.posix-gcc.exe
+LIBGCC_MOCK = $(TARGET_DIR)/libgcc_mock
+TARGET_ERROR = CARGO_BUILD_TARGET must be a GNU Windows target triple, ending \
+  in -windows-gnu or -windows-gnullvm, or host-tuple on such a host, not
+
+$(SHLIB): cargo_build
+
+cargo_build:
+	rm -f $(STATLIB)
+	"$${RUSTC:-rustc}" --version
+	cargo --version
+	mkdir -p $(LIBGCC_MOCK) && touch $(LIBGCC_MOCK)/libgcc_eh.a
+	target="$${CARGO_BUILD_TARGET:-x86_64-pc-windows-gnu}" && \
+	  if test "$$target" = host-tuple; then \
+	    target="$$("$${RUSTC:-rustc}" -vV | sed -n 's/^host: //p')"; \
+	  fi && \
+	  case "$$target" in \
+	    *[!A-Za-z0-9._-]*) echo "$(TARGET_ERROR) '$$target'" >&2; exit 1;; \
+	    *-windows-gnu | *-windows-gnullvm) ;; \
+	    *) echo "$(TARGET_ERROR) '$$target'" >&2; exit 1;; \
+	  esac && \
+	  CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER="$(CARGO_LINKER)" \
+	  LIBRARY_PATH="$${LIBRARY_PATH};$(CURDIR)/$(LIBGCC_MOCK)" \
+	  cargo build --lib --release --locked --manifest-path=rust/Cargo.toml \
+	    --target-dir $(TARGET_DIR) --target "$$target" -j $(CARGO_BUILD_JOBS) && \
+	  cp "$(TARGET_DIR)/$$target/release/libergmkit_r.a" $(STATLIB)
+
+.PHONY: cargo_build

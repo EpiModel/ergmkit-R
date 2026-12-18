@@ -5,3 +5,5 @@
 ^AGENTS\.md$
 ^docs$
 ^\.git$
+^\.github$
+^\.cargo$
