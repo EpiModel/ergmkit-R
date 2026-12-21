@@ -5,6 +5,8 @@ set -eu
 if test -f rust/vendor.tar.xz; then
     mkdir -p rust/target
     rm -rf rust/target/vendor
+    # R checks the source tree after installation, including crate metadata.
+    trap 'rm -rf rust/target/vendor' EXIT
     tar -xJf rust/vendor.tar.xz -C rust/target
     set -- --frozen \
         --config 'source.crates-io.replace-with="vendored-sources"' \
@@ -13,4 +15,4 @@ else
     set -- --locked "$@"
 fi
 
-exec cargo build --lib --release --manifest-path=rust/Cargo.toml "$@"
+cargo build --lib --release --manifest-path=rust/Cargo.toml "$@"
