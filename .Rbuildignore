@@ -1,4 +1,5 @@
 ^src/rust/target$
+^tools/build-cran\.sh$
 ^src/\.cargo$
 ^src/rust/\.cargo$
 ^README\.md$

@@ -37,6 +37,19 @@ target than rustc's host. On Windows, the library is built for `x86_64-pc-window
 `-windows-gnullvm`, or `host-tuple` on such a host. The target must match R and its toolchain. Only
 `x86_64-pc-windows-gnu` has been verified to link and install.
 
+### Build a release for the Comprehensive R Archive Network (CRAN)
+
+From the repository root on Linux or macOS, run `./tools/build-cran.sh` with
+Git, Cargo, R and `tar` with `xz` support. The script packages the **last
+commit** (`HEAD`), ignoring local edits. It writes `ergmkit_<version>.tar.gz`
+in the repository root, replacing any archive of the same name.
+
+The script checks the crate names and versions against `inst/COPYRIGHTS`.
+When they change, review the authors and license notices there and in
+`DESCRIPTION` before committing. The archive includes the locked Rust sources
+in `src/rust/vendor.tar.xz`. Installation extracts them with `tar -xJf` and
+builds with `cargo build --frozen`, so no crate downloads are needed.
+
 ## Example
 
 ```r

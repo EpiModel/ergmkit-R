@@ -36,7 +36,7 @@ cargo_build:
 	  esac && \
 	  CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER="$(CARGO_LINKER)" \
 	  LIBRARY_PATH="$${LIBRARY_PATH};$(CURDIR)/$(LIBGCC_MOCK)" \
-	  cargo build --lib --release --locked --manifest-path=rust/Cargo.toml \
+	  sh rust/build.sh \
 	    --target-dir $(TARGET_DIR) --target "$$target" -j $(CARGO_BUILD_JOBS) && \
 	  cp "$(TARGET_DIR)/$$target/release/libergmkit_r.a" $(STATLIB)
 

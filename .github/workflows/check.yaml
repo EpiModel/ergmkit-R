@@ -22,7 +22,7 @@ env:
 
 jobs:
   check:
-    name: ${{ matrix.config.os }} (R ${{ matrix.config.r }}, Rust ${{ matrix.config.rust }})
+    name: ${{ matrix.config.os }} (R ${{ matrix.config.r }}, Rust ${{ matrix.config.rust }})${{ matrix.config.label }}
     runs-on: ${{ matrix.config.os }}
     timeout-minutes: 45
     strategy:
@@ -30,6 +30,7 @@ jobs:
       matrix:
         config:
           - {os: ubuntu-latest, r: release, rust: stable}
+          - {os: ubuntu-latest, r: release, rust: stable, label: ' offline', offline: true}
           - {os: ubuntu-latest, r: '4.4', rust: '1.85'}
           - {os: macos-latest, r: release, rust: stable}
           - {os: windows-latest, r: release, rust: stable, target: x86_64-pc-windows-gnu}
@@ -47,9 +48,8 @@ jobs:
           rustc --version
           cargo --version
 
-      # the install then reads the locked crates from Cargo's cache, as on a
-      # machine that built the package once: they are not vendored
       - name: Locked crates
+        if: ${{ !matrix.config.offline }}
         shell: bash
         run: cargo fetch --locked --manifest-path src/rust/Cargo.toml
 
@@ -62,6 +62,15 @@ jobs:
         with:
           extra-packages: any::rcmdcheck
 
+      - name: Build the release archive and isolate Cargo
+        if: matrix.config.offline
+        run: |
+          ./tools/build-cran.sh
+          echo "CARGO_HOME=$(mktemp -d)" >> "$GITHUB_ENV"
+          echo "CARGO_NET_OFFLINE=true" >> "$GITHUB_ENV"
+          echo "CARGO_BUILD_JOBS=2" >> "$GITHUB_ENV"
+          echo "CHECK_ARCHIVE=$(realpath ergmkit_*.tar.gz)" >> "$GITHUB_ENV"
+
       - name: R CMD check
         shell: Rscript {0}
         env:
@@ -69,6 +78,7 @@ jobs:
           _R_CHECK_CRAN_INCOMING_: false
         run: |
           result <- rcmdcheck::rcmdcheck(
+            path = Sys.getenv("CHECK_ARCHIVE", "."),
             args = c("--no-manual", "--as-cran"), error_on = "error",
             check_dir = "check"
           )

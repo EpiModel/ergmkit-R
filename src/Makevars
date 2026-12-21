@@ -30,7 +30,7 @@ cargo_build:
 	        "not '$$target'" >&2; \
 	      exit 1;; \
 	  esac && \
-	  cargo build --lib --release --locked --manifest-path=rust/Cargo.toml \
+	  sh rust/build.sh \
 	    --target-dir $(TARGET_DIR) --target "$$target" -j $(CARGO_BUILD_JOBS) && \
 	  cp "$(TARGET_DIR)/$$target/release/libergmkit_r.a" $(STATLIB)
 
