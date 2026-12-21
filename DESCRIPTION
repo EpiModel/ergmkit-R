@@ -1,8 +1,32 @@
 Package: ergmkit
 Title: Simulation of ERGMs and STERGMs with the Rust Engine 'ergmkit'
 Version: 0.1.0.9000
-Authors@R: person("Adrien", "Le Guillou", email = "git@aleguillou.org",
-    role = c("aut", "cre"), comment = c(ORCID = "0000-0002-4791-418X"))
+Authors@R: c(
+    person("Adrien", "Le Guillou", email = "git@aleguillou.org",
+           role = c("aut", "cre"), comment = c(ORCID = "0000-0002-4791-418X")),
+    person("Josh", "Stone", role = "ctb", comment = "autocfg"),
+    person("The Extendr contributors", role = c("ctb", "cph"),
+           comment = "extendr-api, extendr-ffi, extendr-macros"),
+    person("David", "Tolnay", role = "ctb",
+           comment = "itoa, paste, proc-macro2, quote, readonly, serde, serde_core, serde_derive, serde_json, syn, unicode-ident, zmij"),
+    person("Marvin", "Löbel", role = "ctb", comment = "lazy_static"),
+    person("Alex", "Crichton", role = "ctb", comment = "libm, proc-macro2"),
+    person("Amanieu", "d'Antras", role = "ctb", comment = "libm"),
+    person("Jorge", "Aparicio", role = "ctb", comment = "libm"),
+    person("Trevor", "Gross", role = "ctb", comment = "libm"),
+    person("Andrew", "Gallant", role = "ctb", comment = "memchr"),
+    person("bluss", role = "ctb", comment = "memchr"),
+    person("The Rust Project Developers", role = "ctb",
+           comment = "num-traits, rand, rand_distr"),
+    person("Aleksey", "Kladov", role = "ctb", comment = "once_cell"),
+    person("The Rand Project Developers", role = "ctb",
+           comment = "rand, rand_core, rand_distr, rand_xoshiro"),
+    person("Erick", "Tryzelaar", role = "ctb",
+           comment = "serde, serde_core, serde_derive, serde_json"),
+    person("Unicode, Inc.", role = "cph", comment = "unicode-ident")
+    )
+Copyright: See inst/COPYRIGHTS for Rust dependency authors, copyright
+    holders and license notices.
 Description: Simulates exponential-family random graph models (ERGMs)
     and separable temporal ERGMs (STERGMs) with the Rust crate ergmkit:
     tergm's time step (discordTNT proposals and tergm's adaptive number of

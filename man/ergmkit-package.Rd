@@ -70,5 +70,24 @@ Authors:
   \item Adrien Le Guillou \email{git@aleguillou.org} (\href{https://orcid.org/0000-0002-4791-418X}{ORCID})
 }
 
+Other contributors:
+\itemize{
+  \item Josh Stone (autocfg) [contributor]
+  \item The Extendr contributors (extendr-api, extendr-ffi, extendr-macros) [contributor, copyright holder]
+  \item David Tolnay (itoa, paste, proc-macro2, quote, readonly, serde, serde_core, serde_derive, serde_json, syn, unicode-ident, zmij) [contributor]
+  \item Marvin Löbel (lazy_static) [contributor]
+  \item Alex Crichton (libm, proc-macro2) [contributor]
+  \item Amanieu d'Antras (libm) [contributor]
+  \item Jorge Aparicio (libm) [contributor]
+  \item Trevor Gross (libm) [contributor]
+  \item Andrew Gallant (memchr) [contributor]
+  \item bluss (memchr) [contributor]
+  \item The Rust Project Developers (num-traits, rand, rand_distr) [contributor]
+  \item Aleksey Kladov (once_cell) [contributor]
+  \item The Rand Project Developers (rand, rand_core, rand_distr, rand_xoshiro) [contributor]
+  \item Erick Tryzelaar (serde, serde_core, serde_derive, serde_json) [contributor]
+  \item Unicode, Inc. (unicode-ident) [copyright holder]
+}
+
 }
 \keyword{internal}
