@@ -16,14 +16,20 @@ draws from dyad-independent ERGMs, from ergm formulas and fits, with the engine'
 
 ## Install
 
-Needs R >= 4.4 and cargo (rustc >= 1.85); at the first build, cargo fetches the crate
+Building from source requires R >= 4.4, Cargo >= 1.85 and rustc >= 1.85.
+Installation checks each tool on `PATH`, then in `$CARGO_HOME/bin`, `~/.cargo/bin`
+and, on Windows, `%USERPROFILE%/.cargo/bin`. To select either executable explicitly,
+set `CARGO` or `RUSTC` to its absolute path. An invalid override stops installation.
+Install or update Rust with your system package manager or [rustup](https://rustup.rs/).
+
+At the first build from GitHub, Cargo fetches the crate
 [ergmkit](https://crates.io/crates/ergmkit) from crates.io with the other dependencies (extendr-api, serde_json,
 rand_xoshiro and theirs), at the versions of `src/rust/Cargo.lock`.
 
 ```r
 # a release, by its tag: 0.1.0
 remotes::install_github("EpiModel/ergmkit-R@v0.1.0")
-# or, instead, the development version, from main:
+# or the latest commit on main:
 # remotes::install_github("EpiModel/ergmkit-R")
 ```
 
@@ -36,6 +42,19 @@ target than rustc's host. On Windows, the library is built for `x86_64-pc-window
 (`rustup target add x86_64-pc-windows-gnu`). The Windows recipe accepts triples ending in `-windows-gnu` or
 `-windows-gnullvm`, or `host-tuple` on such a host. The target must match R and its toolchain. Only
 `x86_64-pc-windows-gnu` has been verified to link and install.
+
+### Build a release for the Comprehensive R Archive Network (CRAN)
+
+From the repository root on Linux or macOS, run `./tools/build-cran.sh` with
+Git, Cargo, R and `tar` with `xz` support. The script packages the **last
+commit** (`HEAD`), ignoring local edits. It writes `ergmkit_<version>.tar.gz`
+in the repository root, replacing any archive of the same name.
+
+The script checks the crate names and versions against `inst/COPYRIGHTS`.
+When they change, review the authors and license notices there and in
+`DESCRIPTION` before committing. The archive includes the locked Rust sources
+in `src/rust/vendor.tar.xz`. Installation extracts them with `tar -xJf` and
+builds with `cargo build --frozen`, so no crate downloads are needed.
 
 ## Example
 
@@ -88,10 +107,10 @@ GPL-3 (version 3 only), as the Rust engine ergmkit: see [LICENSE](LICENSE).
 
 ## Citation
 
-`citation("ergmkit")` gives separate references for the package and the Rust engine it builds on. In the
-development version, the package's reference carries the project DOI. In v0.1.0, the release installed above, it
-carries no DOI: for v0.1.0, cite the release DOI below. [CITATION.cff](CITATION.cff) holds the development
-version's references, for GitHub's "Cite this repository".
+`citation("ergmkit")` gives separate references for the package and the Rust engine it builds on.
+From version 0.1.1, the package reference includes the project's digital object identifier (DOI).
+For version 0.1.0, use the release DOI below. GitHub's "Cite this repository" reads
+[CITATION.cff](CITATION.cff).
 
 - **The R package:** to cite it as a project, every version, use
   [10.5281/zenodo.25387915](https://doi.org/10.5281/zenodo.25387915). If you used **v0.1.0**, cite that release:

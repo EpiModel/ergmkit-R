@@ -8,12 +8,17 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      cran_only:
+        description: Run only the CRAN incoming and manual checks on the offline archive
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.cran_only || false }}
   cancel-in-progress: true
 
 env:
@@ -21,8 +26,80 @@ env:
   NOT_CRAN: true
 
 jobs:
+  archive:
+    name: Build the offline source archive
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: release
+      - name: Check toolchain detection and bundle locked crates
+        run: |
+          sh tools/test-toolchain.sh
+          ./tools/build-cran.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ergmkit-source
+          path: ergmkit_*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  cran:
+    name: CRAN incoming checks and reference manual
+    # Opt in with [CRAN] in the pull request title to check the matrix's archive.
+    if: inputs.cran_only || contains(github.event.pull_request.title, '[CRAN]')
+    needs: archive
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: devel
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-r-dependencies@v2
+      - uses: r-lib/actions/setup-tinytex@v2
+        env:
+          TINYTEX_INSTALLER: TinyTeX
+      - name: Install spelling and manual validation tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends aspell aspell-en qpdf tidy
+      - uses: actions/download-artifact@v8
+        with:
+          name: ergmkit-source
+          path: archive
+      - name: Check the release archive with development R
+        working-directory: archive
+        env:
+          NOT_CRAN: 'false'
+          _R_CHECK_CRAN_INCOMING_: 'true'
+          _R_CHECK_CRAN_INCOMING_REMOTE_: 'true'
+          CARGO_NET_OFFLINE: 'true'
+          CARGO_BUILD_JOBS: '2'
+        run: |
+          export CARGO_HOME="$(mktemp -d)"
+          R CMD check --as-cran ergmkit_*.tar.gz
+          test -s ergmkit.Rcheck/ergmkit-manual.pdf
+          qpdf --check ergmkit.Rcheck/ergmkit-manual.pdf
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ergmkit-cran-check
+          path: |
+            archive/ergmkit.Rcheck/*.log
+            archive/ergmkit.Rcheck/00install.out
+            archive/ergmkit.Rcheck/ergmkit-manual.pdf
+            archive/ergmkit.Rcheck/tests/*.Rout*
+          if-no-files-found: error
+          retention-days: 7
+
   check:
-    name: ${{ matrix.config.os }} (R ${{ matrix.config.r }}, Rust ${{ matrix.config.rust }})
+    if: ${{ !inputs.cran_only }}
+    needs: archive
+    name: ${{ matrix.config.os }} (R ${{ matrix.config.r }}, Rust ${{ matrix.config.rust }})${{ matrix.config.label }}
     runs-on: ${{ matrix.config.os }}
     timeout-minutes: 45
     strategy:
@@ -30,9 +107,13 @@ jobs:
       matrix:
         config:
           - {os: ubuntu-latest, r: release, rust: stable}
+          - {os: ubuntu-latest, r: release, rust: stable, label: ' offline', offline: true}
+          - {os: ubuntu-latest, r: devel, rust: stable, label: ' offline', offline: true}
           - {os: ubuntu-latest, r: '4.4', rust: '1.85'}
           - {os: macos-latest, r: release, rust: stable}
+          - {os: macos-latest, r: release, rust: stable, label: ' offline', offline: true, binary: true}
           - {os: windows-latest, r: release, rust: stable, target: x86_64-pc-windows-gnu}
+          - {os: windows-latest, r: release, rust: stable, target: x86_64-pc-windows-gnu, label: ' offline', offline: true, binary: true}
     steps:
       - uses: actions/checkout@v7
 
@@ -47,9 +128,8 @@ jobs:
           rustc --version
           cargo --version
 
-      # the install then reads the locked crates from Cargo's cache, as on a
-      # machine that built the package once: they are not vendored
       - name: Locked crates
+        if: ${{ !matrix.config.offline }}
         shell: bash
         run: cargo fetch --locked --manifest-path src/rust/Cargo.toml
 
@@ -62,14 +142,37 @@ jobs:
         with:
           extra-packages: any::rcmdcheck
 
+      - uses: actions/download-artifact@v8
+        if: matrix.config.offline
+        with:
+          name: ergmkit-source
+          path: archive
+
       - name: R CMD check
         shell: Rscript {0}
         env:
           # CRAN's submission checks (name, URLs): not a check of the package
           _R_CHECK_CRAN_INCOMING_: false
+          OFFLINE: ${{ matrix.config.offline }}
+          BUILD_BINARY: ${{ matrix.config.binary }}
         run: |
+          source_path <- "."
+          check_args <- c("--no-manual", "--as-cran")
+          if (Sys.getenv("OFFLINE") == "true") {
+            source_path <- Sys.glob("archive/ergmkit_*.tar.gz")
+            stopifnot(length(source_path) == 1L)
+            cargo_home <- tempfile("cargo-")
+            stopifnot(dir.create(cargo_home))
+            Sys.setenv(
+              CARGO_HOME = normalizePath(cargo_home, winslash = "/"),
+              CARGO_NET_OFFLINE = "true", CARGO_BUILD_JOBS = "2"
+            )
+          }
+          if (Sys.getenv("BUILD_BINARY") == "true") {
+            check_args <- c(check_args, "--install-args=--build")
+          }
           result <- rcmdcheck::rcmdcheck(
-            args = c("--no-manual", "--as-cran"), error_on = "error",
+            path = source_path, args = check_args, error_on = "error",
             check_dir = "check"
           )
           # Rust's standard library links abort: the one warning allowed finds
@@ -102,6 +205,34 @@ jobs:
             )
           }
 
+      - name: Install the binary and reproduce reference draws without Rust
+        if: matrix.config.binary
+        shell: Rscript {0}
+        run: |
+          binary <- list.files(
+            "check", "^ergmkit_.*[.](zip|tgz)$", recursive = TRUE, full.names = TRUE
+          )
+          stopifnot(length(binary) == 1L)
+          tools <- c("cargo", "rustc", "rustup")
+          Sys.unsetenv(c("CARGO", "RUSTC", "CARGO_HOME", "RUSTUP_HOME"))
+          paths <- strsplit(Sys.getenv("PATH"), .Platform$path.sep, fixed = TRUE)[[1]]
+          executables <- if (.Platform$OS.type == "windows") paste0(tools, ".exe") else tools
+          has_rust <- vapply(paths, function(path) {
+            any(file.exists(file.path(path, executables)))
+          }, logical(1))
+          Sys.setenv(PATH = paste(paths[!has_rust], collapse = .Platform$path.sep))
+          stopifnot(!any(nzchar(Sys.which(tools))))
+
+          library_dir <- tempfile("binary-")
+          stopifnot(dir.create(library_dir))
+          .libPaths(c(library_dir, .libPaths()))
+          install.packages(binary, lib = library_dir, repos = NULL, type = "binary")
+          library(ergmkit, lib.loc = library_dir)
+          testthat::test_file(
+            "tests/testthat/test-reference.R", package = "ergmkit",
+            load_package = "installed", reporter = "summary", stop_on_failure = TRUE
+          )
+
       - name: Install log and tests
         if: always()
         shell: bash
@@ -110,6 +241,7 @@ jobs:
           cat check/*.Rcheck/tests/testthat.Rout* || true
 
   lint:
+    if: ${{ !inputs.cran_only }}
     name: lint, formatting, generated help, README
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -167,6 +299,7 @@ jobs:
           eval(parse(text = readme[(fences[1] + 1):(fences[2] - 1)]))
 
   integration:
+    if: ${{ !inputs.cran_only }}
     name: integration with EpiModel
     runs-on: ubuntu-latest
     timeout-minutes: 30

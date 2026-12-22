@@ -6,7 +6,6 @@
 # host-tuple for the host; another form, as a target's JSON file, is refused.
 # It is always given to Cargo: a target in Cargo's configuration cannot move
 # the archive elsewhere.
-# rustc's and cargo's versions go first to the install log: R CMD check reads it.
 TARGET_DIR = rust/target
 # the archive of this build, copied from Cargo's output and linked by its path,
 # so that no library search can find another
@@ -18,9 +17,8 @@ $(SHLIB): cargo_build
 
 cargo_build:
 	rm -f $(STATLIB)
-	"$${RUSTC:-rustc}" --version
-	cargo --version
-	host="$$("$${RUSTC:-rustc}" -vV | sed -n 's/^host: //p')" && \
+	. ./rust/toolchain.sh && \
+	  host="$$("$$RUSTC" -vV | sed -n 's/^host: //p')" && \
 	  target="$${CARGO_BUILD_TARGET:-$$host}" && \
 	  if test "$$target" = host-tuple; then target="$$host"; fi && \
 	  case "$$target" in \
@@ -30,7 +28,7 @@ cargo_build:
 	        "not '$$target'" >&2; \
 	      exit 1;; \
 	  esac && \
-	  cargo build --lib --release --locked --manifest-path=rust/Cargo.toml \
+	  sh rust/build.sh \
 	    --target-dir $(TARGET_DIR) --target "$$target" -j $(CARGO_BUILD_JOBS) && \
 	  cp "$(TARGET_DIR)/$$target/release/libergmkit_r.a" $(STATLIB)
 

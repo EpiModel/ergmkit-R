@@ -2,7 +2,6 @@
 # or CARGO_BUILD_TARGET, a GNU triple or host-tuple matching R and Rtools.
 # CARGO_BUILD_JOBS: 1 by default, for small machines.
 # Paths relative to src/, where R runs make: the checkout's may hold spaces.
-# rustc's and cargo's versions go first to the install log: R CMD check reads it.
 TARGET_DIR = rust/target
 # the archive of this build, copied from Cargo's output and linked by its path,
 # so that no library search can find another
@@ -22,12 +21,11 @@ $(SHLIB): cargo_build
 
 cargo_build:
 	rm -f $(STATLIB)
-	"$${RUSTC:-rustc}" --version
-	cargo --version
 	mkdir -p $(LIBGCC_MOCK) && touch $(LIBGCC_MOCK)/libgcc_eh.a
-	target="$${CARGO_BUILD_TARGET:-x86_64-pc-windows-gnu}" && \
+	. ./rust/toolchain.sh && \
+	  target="$${CARGO_BUILD_TARGET:-x86_64-pc-windows-gnu}" && \
 	  if test "$$target" = host-tuple; then \
-	    target="$$("$${RUSTC:-rustc}" -vV | sed -n 's/^host: //p')"; \
+	    target="$$("$$RUSTC" -vV | sed -n 's/^host: //p')"; \
 	  fi && \
 	  case "$$target" in \
 	    *[!A-Za-z0-9._-]*) echo "$(TARGET_ERROR) '$$target'" >&2; exit 1;; \
@@ -36,7 +34,7 @@ cargo_build:
 	  esac && \
 	  CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER="$(CARGO_LINKER)" \
 	  LIBRARY_PATH="$${LIBRARY_PATH};$(CURDIR)/$(LIBGCC_MOCK)" \
-	  cargo build --lib --release --locked --manifest-path=rust/Cargo.toml \
+	  sh rust/build.sh \
 	    --target-dir $(TARGET_DIR) --target "$$target" -j $(CARGO_BUILD_JOBS) && \
 	  cp "$(TARGET_DIR)/$$target/release/libergmkit_r.a" $(STATLIB)
 
