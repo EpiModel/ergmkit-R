@@ -8,12 +8,17 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      cran_only:
+        description: Run only the CRAN incoming and manual checks on the offline archive
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.cran_only || false }}
   cancel-in-progress: true
 
 env:
@@ -41,7 +46,57 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  cran:
+    name: CRAN incoming checks and reference manual
+    if: inputs.cran_only
+    needs: archive
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: devel
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-r-dependencies@v2
+      - uses: r-lib/actions/setup-tinytex@v2
+        env:
+          TINYTEX_INSTALLER: TinyTeX
+      - name: Install spelling and PDF check tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends aspell aspell-en qpdf
+      - uses: actions/download-artifact@v8
+        with:
+          name: ergmkit-source
+          path: archive
+      - name: Check the release archive with development R
+        working-directory: archive
+        env:
+          NOT_CRAN: 'false'
+          _R_CHECK_CRAN_INCOMING_: 'true'
+          _R_CHECK_CRAN_INCOMING_REMOTE_: 'true'
+          CARGO_NET_OFFLINE: 'true'
+          CARGO_BUILD_JOBS: '2'
+        run: |
+          export CARGO_HOME="$(mktemp -d)"
+          R CMD check --as-cran ergmkit_*.tar.gz
+          test -s ergmkit.Rcheck/ergmkit-manual.pdf
+          qpdf --check ergmkit.Rcheck/ergmkit-manual.pdf
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ergmkit-cran-check
+          path: |
+            archive/ergmkit.Rcheck/*.log
+            archive/ergmkit.Rcheck/00install.out
+            archive/ergmkit.Rcheck/ergmkit-manual.pdf
+            archive/ergmkit.Rcheck/tests/*.Rout*
+          if-no-files-found: error
+          retention-days: 7
+
   check:
+    if: ${{ !inputs.cran_only }}
     needs: archive
     name: ${{ matrix.config.os }} (R ${{ matrix.config.r }}, Rust ${{ matrix.config.rust }})${{ matrix.config.label }}
     runs-on: ${{ matrix.config.os }}
@@ -185,6 +240,7 @@ jobs:
           cat check/*.Rcheck/tests/testthat.Rout* || true
 
   lint:
+    if: ${{ !inputs.cran_only }}
     name: lint, formatting, generated help, README
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -242,6 +298,7 @@ jobs:
           eval(parse(text = readme[(fences[1] + 1):(fences[2] - 1)]))
 
   integration:
+    if: ${{ !inputs.cran_only }}
     name: integration with EpiModel
     runs-on: ubuntu-latest
     timeout-minutes: 30
