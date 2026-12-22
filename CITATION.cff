@@ -2,7 +2,8 @@ cff-version: 1.2.0
 message: "If you use the R package ergmkit, please cite it as below: its DOI covers every version, and version 0.1.0 has its own (in identifiers). Cite the Rust engine ergmkit it builds on as well (in references)."
 title: "ergmkit: Simulation of ERGMs and STERGMs with the Rust Engine 'ergmkit'"
 type: software
-version: "0.1.0.9000"
+version: "0.1.1"
+date-released: "2026-12-22"
 doi: "10.5281/zenodo.25387915"
 identifiers:
   - type: doi

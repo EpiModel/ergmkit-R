@@ -1,6 +1,15 @@
-# ergmkit 0.1.0.9000
+# ergmkit 0.1.1
 
-- **Citation:** the package has DOIs on Zenodo:
+The R package still uses the Rust engine `ergmkit` 0.1.0. Simulation methods and reference draws are unchanged.
+
+- **Installation:** the source archive prepared for the Comprehensive R Archive Network (CRAN) includes the
+  locked Rust dependencies, so Cargo can build offline. Builds from GitHub still use crates.io.
+- **Toolchain:** source installation checks for Cargo and rustc 1.85 or later and reports their versions.
+  Installing a precompiled package and running models require no Rust toolchain.
+- **Attribution:** `DESCRIPTION` credits Rust contributors. `inst/COPYRIGHTS` lists the dependencies,
+  copyright holders and license notices.
+
+- **Citation:** the package has digital object identifiers (DOIs) on Zenodo:
   [10.5281/zenodo.25387915](https://doi.org/10.5281/zenodo.25387915) for the project, every version, and
   [10.5281/zenodo.25387916](https://doi.org/10.5281/zenodo.25387916) for version 0.1.0. `citation("ergmkit")`
   cites the project's DOI, with the year of the release's date, or of the build for a development version. The Rust

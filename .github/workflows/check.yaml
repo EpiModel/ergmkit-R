@@ -48,7 +48,8 @@ jobs:
 
   cran:
     name: CRAN incoming checks and reference manual
-    if: inputs.cran_only
+    # Opt in with [CRAN] in the pull request title to check the matrix's archive.
+    if: inputs.cran_only || contains(github.event.pull_request.title, '[CRAN]')
     needs: archive
     runs-on: ubuntu-latest
     timeout-minutes: 45

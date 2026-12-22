@@ -29,7 +29,7 @@ rand_xoshiro and theirs), at the versions of `src/rust/Cargo.lock`.
 ```r
 # a release, by its tag: 0.1.0
 remotes::install_github("EpiModel/ergmkit-R@v0.1.0")
-# or, instead, the development version, from main:
+# or the latest commit on main:
 # remotes::install_github("EpiModel/ergmkit-R")
 ```
 
@@ -107,10 +107,10 @@ GPL-3 (version 3 only), as the Rust engine ergmkit: see [LICENSE](LICENSE).
 
 ## Citation
 
-`citation("ergmkit")` gives separate references for the package and the Rust engine it builds on. In the
-development version, the package's reference carries the project DOI. In v0.1.0, the release installed above, it
-carries no DOI: for v0.1.0, cite the release DOI below. [CITATION.cff](CITATION.cff) holds the development
-version's references, for GitHub's "Cite this repository".
+`citation("ergmkit")` gives separate references for the package and the Rust engine it builds on.
+From version 0.1.1, the package reference includes the project's digital object identifier (DOI).
+For version 0.1.0, use the release DOI below. GitHub's "Cite this repository" reads
+[CITATION.cff](CITATION.cff).
 
 - **The R package:** to cite it as a project, every version, use
   [10.5281/zenodo.25387915](https://doi.org/10.5281/zenodo.25387915). If you used **v0.1.0**, cite that release:
