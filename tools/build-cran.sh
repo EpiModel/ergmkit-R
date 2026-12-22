@@ -12,7 +12,8 @@ trap 'exit 1' HUP INT TERM
 git archive --prefix=ergmkit/ -o "$stage/source.tar" HEAD
 tar -xf "$stage/source.tar" -C "$stage"
 cd "$stage"
-cargo vendor --locked --versioned-dirs \
+. ./ergmkit/src/rust/toolchain.sh
+"$CARGO" vendor --locked --versioned-dirs \
     --manifest-path ergmkit/src/rust/Cargo.toml vendor >/dev/null
 
 # Each crate has a "name version" heading in inst/COPYRIGHTS.

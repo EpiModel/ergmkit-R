@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+
+. ./src/rust/toolchain.sh
+"$RUSTC" --version
+"$CARGO" --version

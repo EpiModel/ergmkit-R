@@ -40,7 +40,7 @@ Encoding: UTF-8
 Depends: R (>= 4.4)
 Imports: jsonlite, stats, utils
 Suggests: ergm, network, networkLite, testthat (>= 3.1.7)
-SystemRequirements: Cargo (Rust's package manager), rustc >= 1.85
+SystemRequirements: Cargo >= 1.85 (Rust's package manager), rustc >= 1.85
 Config/testthat/edition: 3
 Roxygen: list(markdown = TRUE)
 Config/roxygen2/version: 8.1.0

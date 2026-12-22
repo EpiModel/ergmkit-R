@@ -15,4 +15,4 @@ else
     set -- --locked "$@"
 fi
 
-cargo build --lib --release --manifest-path=rust/Cargo.toml "$@"
+"$CARGO" build --lib --release --manifest-path=rust/Cargo.toml "$@"

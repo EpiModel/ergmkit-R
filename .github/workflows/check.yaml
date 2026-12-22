@@ -65,6 +65,7 @@ jobs:
       - name: Build the release archive and isolate Cargo
         if: matrix.config.offline
         run: |
+          sh tools/test-toolchain.sh
           ./tools/build-cran.sh
           echo "CARGO_HOME=$(mktemp -d)" >> "$GITHUB_ENV"
           echo "CARGO_NET_OFFLINE=true" >> "$GITHUB_ENV"

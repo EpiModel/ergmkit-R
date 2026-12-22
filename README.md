@@ -16,7 +16,13 @@ draws from dyad-independent ERGMs, from ergm formulas and fits, with the engine'
 
 ## Install
 
-Needs R >= 4.4 and cargo (rustc >= 1.85); at the first build, cargo fetches the crate
+Building from source requires R >= 4.4, Cargo >= 1.85 and rustc >= 1.85.
+Installation checks each tool on `PATH`, then in `$CARGO_HOME/bin`, `~/.cargo/bin`
+and, on Windows, `%USERPROFILE%/.cargo/bin`. To select either executable explicitly,
+set `CARGO` or `RUSTC` to its absolute path. An invalid override stops installation.
+Install or update Rust with your system package manager or [rustup](https://rustup.rs/).
+
+At the first build from GitHub, Cargo fetches the crate
 [ergmkit](https://crates.io/crates/ergmkit) from crates.io with the other dependencies (extendr-api, serde_json,
 rand_xoshiro and theirs), at the versions of `src/rust/Cargo.lock`.
 
