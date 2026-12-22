@@ -62,10 +62,10 @@ jobs:
       - uses: r-lib/actions/setup-tinytex@v2
         env:
           TINYTEX_INSTALLER: TinyTeX
-      - name: Install spelling and PDF check tools
+      - name: Install spelling and manual validation tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends aspell aspell-en qpdf
+          sudo apt-get install -y --no-install-recommends aspell aspell-en qpdf tidy
       - uses: actions/download-artifact@v8
         with:
           name: ergmkit-source
