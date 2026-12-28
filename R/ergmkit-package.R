@@ -51,7 +51,7 @@
 #' The tag of the ergmkit version this package builds on (the one in
 #' `src/rust/Cargo.lock`), to which the help pages link the crate's docs
 #' @noRd
-ergmkit_tag <- "v0.1.0"
+ergmkit_tag <- "v0.1.1"
 
 #' A markdown link to a file of ergmkit's repository at `ergmkit_tag`, for
 #' the help pages (inline R code in roxygen)

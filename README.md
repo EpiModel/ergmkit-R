@@ -84,14 +84,14 @@ nrow(edgelist)
 - **The R interface:** the help pages, from `?ergmkit`. `?ergm_spec` says which terms, attributes and constraints
   are supported; `?stergm_control` which arguments pick which sampler.
 - **The engine's method**, in ergmkit's wiki at the version this package builds on:
-  [Choosing a sampler](https://github.com/EpiModel/ergmkit/blob/v0.1.0/docs/wiki/13-Choosing-a-sampler.md)
+  [Choosing a sampler](https://github.com/EpiModel/ergmkit/blob/v0.1.1/docs/wiki/13-Choosing-a-sampler.md)
   (which sampler for which model, and why),
-  [Stopping rules](https://github.com/EpiModel/ergmkit/blob/v0.1.0/docs/wiki/12-Stopping-rules.md)
+  [Stopping rules](https://github.com/EpiModel/ergmkit/blob/v0.1.1/docs/wiki/12-Stopping-rules.md)
   (how many proposals, and how the calibration measures them),
-  [Exact draws](https://github.com/EpiModel/ergmkit/blob/v0.1.0/docs/wiki/06-Exact-draws.md),
-  and the [wiki's home](https://github.com/EpiModel/ergmkit/blob/v0.1.0/docs/wiki/Home.md)
+  [Exact draws](https://github.com/EpiModel/ergmkit/blob/v0.1.1/docs/wiki/06-Exact-draws.md),
+  and the [wiki's home](https://github.com/EpiModel/ergmkit/blob/v0.1.1/docs/wiki/Home.md)
   for the rest. The format of the JSON model spec is in
-  [ergmkit's README](https://github.com/EpiModel/ergmkit/blob/v0.1.0/README.md#the-model-spec-json).
+  [ergmkit's README](https://github.com/EpiModel/ergmkit/blob/v0.1.1/README.md#the-model-spec-json).
 - **EpiModel:** the modules that step EpiModel's networks with this package are in EpiModelHIV-p (branch
   `4.0.x-ergmkit`, `R/mod.ergmkit.R`), a separate repository whose access is restricted, which this package does
   not need. [docs/epimodelhiv-project.md](docs/epimodelhiv-project.md) says how to set
@@ -99,7 +99,7 @@ nrow(edgelist)
   their run time with tergm's.
 - **Working on the package:** [AGENTS.md](AGENTS.md) gives its layout, how the crate's version is updated, its rules
   and its checks. The crate's API, which the glue in `src/rust/src/` calls, is on
-  [docs.rs](https://docs.rs/ergmkit/0.1.0/ergmkit/).
+  [docs.rs](https://docs.rs/ergmkit/0.1.1/ergmkit/).
 
 ## License
 
@@ -115,7 +115,7 @@ For version 0.1.0, use the release DOI below. GitHub's "Cite this repository" re
 - **The R package:** to cite it as a project, every version, use
   [10.5281/zenodo.25387915](https://doi.org/10.5281/zenodo.25387915). If you used **v0.1.0**, cite that release:
   [10.5281/zenodo.25387916](https://doi.org/10.5281/zenodo.25387916).
-- **The Rust engine ergmkit,** cited apart: its version 0.1.0, which this package builds on, is
-  [10.5281/zenodo.25245982](https://doi.org/10.5281/zenodo.25245982), and the engine as a project is
+- **The Rust engine ergmkit,** cited apart: its version 0.1.1, which this package builds on, is
+  [10.5281/zenodo.25717719](https://doi.org/10.5281/zenodo.25717719), and the engine as a project is
   [10.5281/zenodo.25245981](https://doi.org/10.5281/zenodo.25245981). See
   [ergmkit's citation](https://github.com/EpiModel/ergmkit#citing).

@@ -5,7 +5,7 @@ ergmkit-R is the R binding of the Rust crate ergmkit. Its own code is `R/`, `src
 github.com/EpiModel/ergmkit (see "The crate's version" below).
 
 The binding follows the crate's conventions. For the Rust glue, they are in
-[the crate's AGENTS.md](https://github.com/EpiModel/ergmkit/blob/v0.1.0/AGENTS.md); this file states them for the
+[the crate's AGENTS.md](https://github.com/EpiModel/ergmkit/blob/v0.1.1/AGENTS.md); this file states them for the
 R side.
 
 ## Names

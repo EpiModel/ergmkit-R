@@ -31,7 +31,7 @@ bibentry(
   title = "{ergmkit}",
   author = author,
   year = "2026",
-  note = "Rust crate version 0.1.0",
-  doi = "10.5281/zenodo.25245982",
+  note = "Rust crate version 0.1.1",
+  doi = "10.5281/zenodo.25717719",
   url = "https://github.com/EpiModel/ergmkit"
 )

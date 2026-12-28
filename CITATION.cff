@@ -3,7 +3,7 @@ message: "If you use the R package ergmkit, please cite it as below: its DOI cov
 title: "ergmkit: Simulation of ERGMs and STERGMs with the Rust Engine 'ergmkit'"
 type: software
 version: "0.1.1"
-date-released: "2026-12-22"
+date-released: "2026-12-28"
 doi: "10.5281/zenodo.25387915"
 identifiers:
   - type: doi
@@ -34,8 +34,8 @@ references:
       - given-names: Adrien
         family-names: Le Guillou
         orcid: "https://orcid.org/0000-0002-4791-418X"
-    version: "0.1.0"
-    doi: "10.5281/zenodo.25245982"
-    date-released: "2026-12-15"
+    version: "0.1.1"
+    doi: "10.5281/zenodo.25717719"
+    date-released: "2026-12-28"
     license: GPL-3.0-only
     repository-code: "https://github.com/EpiModel/ergmkit"

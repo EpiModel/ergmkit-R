@@ -54,5 +54,5 @@ nrow(by_types)
 }
 \seealso{
 The two draws, and which is faster when:
-\href{https://github.com/EpiModel/ergmkit/blob/v0.1.0/docs/wiki/06-Exact-draws.md}{Exact draws}, in ergmkit's wiki.
+\href{https://github.com/EpiModel/ergmkit/blob/v0.1.1/docs/wiki/06-Exact-draws.md}{Exact draws}, in ergmkit's wiki.
 }
