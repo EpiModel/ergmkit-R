@@ -105,6 +105,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Windows: the last Rust that Rtools 45's linker supports
         config:
           - {os: ubuntu-latest, r: release, rust: stable}
           - {os: ubuntu-latest, r: release, rust: stable, label: ' offline', offline: true}
@@ -112,8 +113,8 @@ jobs:
           - {os: ubuntu-latest, r: '4.4', rust: '1.85'}
           - {os: macos-latest, r: release, rust: stable}
           - {os: macos-latest, r: release, rust: stable, label: ' offline', offline: true, binary: true}
-          - {os: windows-latest, r: release, rust: stable, target: x86_64-pc-windows-gnu}
-          - {os: windows-latest, r: release, rust: stable, target: x86_64-pc-windows-gnu, label: ' offline', offline: true, binary: true}
+          - {os: windows-latest, r: release, rust: '1.100.1', target: x86_64-pc-windows-gnu}
+          - {os: windows-latest, r: release, rust: '1.100.1', target: x86_64-pc-windows-gnu, label: ' offline', offline: true, binary: true}
     steps:
       - uses: actions/checkout@v7
 
@@ -239,6 +240,47 @@ jobs:
         run: |
           cat check/*.Rcheck/00install.out || true
           cat check/*.Rcheck/tests/testthat.Rout* || true
+
+  windows-linker:
+    if: ${{ !inputs.cran_only }}
+    name: Windows, current Rust refused or working
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Rust
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          rustup target add x86_64-pc-windows-gnu
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+
+      - uses: r-lib/actions/setup-r-dependencies@v2
+
+      - name: Install, following the message when Rust is refused
+        shell: bash
+        run: |
+          if R CMD INSTALL . 2>&1 | tee install.log; then
+            echo "The current Rust is accepted: the reference draws must pass"
+          else
+            grep -F 'needs GNU ld >= 2.44 on Windows' install.log
+            rustup toolchain install 1.100.1 --profile minimal --target x86_64-pc-windows-gnu
+            Rscript -e 'Sys.setenv(RUSTUP_TOOLCHAIN = "1.100.1")' \
+              -e 'install.packages(".", repos = NULL, type = "source")'
+          fi
+
+      - name: Reference draws
+        shell: Rscript {0}
+        run: |
+          testthat::test_file(
+            "tests/testthat/test-reference.R", package = "ergmkit",
+            load_package = "installed", reporter = "summary", stop_on_failure = TRUE
+          )
 
   lint:
     if: ${{ !inputs.cran_only }}

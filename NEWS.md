@@ -11,6 +11,8 @@ Its interface and the reference draws are unchanged.
   locked Rust dependencies, so Cargo can build offline. Builds from GitHub still use crates.io.
 - **Toolchain:** source installation checks for Cargo and rustc 1.85 or later and reports their versions.
   Installing a precompiled package and running models require no Rust toolchain.
+  On Windows, it refuses Rust 1.101 or later with GNU `ld` before 2.44 (Rtools 45 has 2.43.1): the package would
+  install, then crash R. The message says how to build with Rust 1.100.1.
 - **Attribution:** `DESCRIPTION` credits Rust contributors. `inst/COPYRIGHTS` lists the dependencies,
   copyright holders and license notices.
 

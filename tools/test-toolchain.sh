@@ -8,6 +8,7 @@ unset RUSTC CARGO USERPROFILE
 mkdir -p "$stage/bin" "$HOME/.cargo/bin" "$CARGO_HOME/bin"
 ln -s "$(command -v awk)" "$stage/bin/awk"
 ln -s "$(command -v sh)" "$stage/bin/sh"
+ln -s "$(command -v cat)" "$stage/bin/cat"
 
 mock_tool() {
     printf '#!/bin/sh\necho "%s %s"\n' "${1##*/}" "$2" > "$1"
@@ -45,3 +46,34 @@ mock_tool "$stage/bin/rustc" 1.90.0
 mock_tool "$stage/bin/cargo" 1.90.0
 test "$(PATH="$stage/bin" ./configure)" = "rustc 1.90.0
 cargo 1.90.0"
+
+# On Windows, Rust 1.101 needs GNU ld 2.44.
+export R_HOME="$stage/R home"
+mkdir -p "$R_HOME/bin"
+printf '#!/bin/sh\necho "gcc -std=gnu2x"\n' > "$R_HOME/bin/R"
+printf '#!/bin/sh\necho ld\n' > "$stage/bin/gcc"
+chmod +x "$R_HOME/bin/R" "$stage/bin/gcc"
+
+accepts() {
+    mock_tool "$stage/bin/rustc" "$1"
+    printf '#!/bin/sh\necho "%s"\n' "$2" > "$stage/bin/ld"
+    chmod +x "$stage/bin/ld"
+    PATH="$stage/bin" ./configure.win > "$stage/log" 2>&1
+}
+
+refuses() {
+    if accepts "$1" "$2"; then
+        echo "Expected configure.win to refuse Rust $1 with $2" >&2
+        exit 1
+    fi
+    grep -Fq "needs GNU ld >= 2.44 on Windows. Found: $3." "$stage/log"
+    grep -Fq 'Sys.setenv(RUSTUP_TOOLCHAIN = "1.100.1")' "$stage/log"
+}
+
+accepts 1.100.1 "GNU ld (GNU Binutils) 2.43.1"
+accepts 1.101.0 "GNU ld (GNU Binutils) 2.44"
+accepts 1.101.0 "GNU ld (GNU Binutils) 2.45.1"
+refuses 1.101.0 "GNU ld (GNU Binutils) 2.43.1" 2.43.1
+refuses 1.102.0-nightly "GNU ld (GNU Binutils) 2.43.1" 2.43.1
+refuses 1.101.0 "another linker" "no GNU ld"
+CARGO_BUILD_TARGET=aarch64-pc-windows-gnullvm accepts 1.101.0 "another linker"

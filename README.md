@@ -43,6 +43,21 @@ target than rustc's host. On Windows, the library is built for `x86_64-pc-window
 `-windows-gnullvm`, or `host-tuple` on such a host. The target must match R and its toolchain. Only
 `x86_64-pc-windows-gnu` has been verified to link and install.
 
+**On Windows with Rust 1.101 or later,** building also needs GNU `ld` 2.44 or later. Rtools 45 has 2.43.1, with
+which the package would install, then crash R, so installation stops. Install Rust 1.100.1 beside your version:
+
+```sh
+rustup toolchain install 1.100.1 --profile minimal --target x86_64-pc-windows-gnu
+```
+
+then select it in R for the installation. Running models does not need it.
+
+```r
+Sys.setenv(RUSTUP_TOOLCHAIN = "1.100.1")
+remotes::install_github("EpiModel/ergmkit-R")
+Sys.unsetenv("RUSTUP_TOOLCHAIN")
+```
+
 ### Build a release for the Comprehensive R Archive Network (CRAN)
 
 From the repository root on Linux or macOS, run `./tools/build-cran.sh` with

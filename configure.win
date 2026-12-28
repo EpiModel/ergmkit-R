@@ -1,2 +1,6 @@
 #!/bin/sh
-exec sh ./configure
+set -eu
+
+sh ./configure
+. ./src/rust/toolchain.sh
+. ./src/rust/windows-linker.sh
