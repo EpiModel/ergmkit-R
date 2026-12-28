@@ -61,5 +61,5 @@ stepping on without a sync.
 }
 \seealso{
 How a compiled model steps and what it keeps:
-\href{https://github.com/EpiModel/ergmkit/blob/v0.1.0/docs/wiki/05-Time-step.md}{The time step}, in ergmkit's wiki.
+\href{https://github.com/EpiModel/ergmkit/blob/v0.1.1/docs/wiki/05-Time-step.md}{The time step}, in ergmkit's wiki.
 }

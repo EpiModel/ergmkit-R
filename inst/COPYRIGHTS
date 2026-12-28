@@ -7,7 +7,7 @@ For crates offering a choice of licenses, this distribution uses the MIT
 license. The common permission notice follows the list of crates. Additional
 notices for unicode-ident and libm appear at the end.
 
-ergmkit 0.1.0
+ergmkit 0.1.1
     Copyright (C) 2026 Adrien Le Guillou
     GNU General Public License, version 3 only (GPL-3.0-only).
     See file.path(R.home("share"), "licenses", "GPL-3") in R.

@@ -1,11 +1,18 @@
 # ergmkit 0.1.1
 
-The R package still uses the Rust engine `ergmkit` 0.1.0. Simulation methods and reference draws are unchanged.
+The R package now uses the Rust engine `ergmkit` [0.1.1](https://github.com/EpiModel/ergmkit/blob/v0.1.1/CHANGELOG.md).
+Its interface and the reference draws are unchanged.
 
+- **Faster exact draws by node types** when only the edges coefficient changes between steps, as when it follows the
+  population's size. The engine's cache for these draws takes up to 64 MiB, from 32.
+- **Seeded draws by node types** can, rarely, differ from version 0.1.0: the edges term is now added last to the
+  linear predictor, which can change its last bit. The other samplers are unchanged.
 - **Installation:** the source archive prepared for the Comprehensive R Archive Network (CRAN) includes the
   locked Rust dependencies, so Cargo can build offline. Builds from GitHub still use crates.io.
 - **Toolchain:** source installation checks for Cargo and rustc 1.85 or later and reports their versions.
   Installing a precompiled package and running models require no Rust toolchain.
+  On Windows, it refuses Rust 1.101 or later with GNU `ld` before 2.44 (Rtools 45 has 2.43.1): the package would
+  install, then crash R. The message says how to build with Rust 1.100.1.
 - **Attribution:** `DESCRIPTION` credits Rust contributors. `inst/COPYRIGHTS` lists the dependencies,
   copyright holders and license notices.
 

@@ -13,7 +13,7 @@ crate-type = ["staticlib"]
 
 [dependencies]
 extendr-api = "0.9"
-ergmkit = { version = "0.1.0", features = ["serde"] }
+ergmkit = { version = "0.1.1", features = ["serde"] }
 # the generator of the seeded runs (ergmkit takes any rand::Rng)
 rand_xoshiro = "0.8"
 # float_roundtrip: every number read as the double its text writes
